@@ -1,0 +1,33 @@
+<!DOCTYPE html><html lang="ms"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#16200F;font-family:'Inter',sans-serif;color:#F2EEDF}
+#bg{position:absolute;inset:0;background:radial-gradient(1100px 1100px at 50% 50%,#2A3A1F,#16200F 70%)}
+#glow{position:absolute;inset:0;background:radial-gradient(700px 700px at 50% 52%,rgba(224,180,58,.28),rgba(224,180,58,0) 70%)}
+#topo{position:absolute;left:-200px;top:-300px;width:1480px;height:2600px;opacity:.14}
+#grain{position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.05) 1.2px,transparent 1.3px);background-size:36px 36px}
+.wrap{position:absolute;left:70px;right:70px;top:420px;height:1080px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.kicker{font-family:'JetBrains Mono';font-weight:800;font-size:38px;letter-spacing:.2em;color:#C8B27A}
+.q{font-family:'Inter Display';font-weight:800;font-size:86px;margin-top:30px;letter-spacing:-.01em}
+.n{font-family:'Inter Display';font-weight:900;font-size:560px;line-height:.82;color:#E0B43A;letter-spacing:-.05em;margin-top:24px;text-shadow:0 20px 60px rgba(0,0,0,.35)}
+.t{font-family:'Inter Display';font-weight:900;font-size:118px;line-height:1;letter-spacing:-.02em;margin-top:24px}
+.bar{display:flex;gap:12px;margin-top:52px}
+.bar span{font-family:'JetBrains Mono';font-weight:800;font-size:28px;letter-spacing:.06em;padding:12px 18px;border-radius:10px;color:#16200F}
+.cta{position:absolute;left:0;right:0;top:1560px;text-align:center}
+.cta b{display:inline-block;background:#E0B43A;color:#16200F;font-family:'Inter Display';font-weight:900;font-size:58px;padding:14px 38px;border-radius:20px}
+.head{position:absolute;left:0;right:0;top:250px;text-align:center;font-family:'Inter Display';font-weight:900;font-size:64px;letter-spacing:.02em;color:#F2EEDF}
+</style></head><body>
+<div id="bg"></div><div id="glow"></div><svg id="topo" viewBox="0 0 1480 2600"></svg><div id="grain"></div>
+<div class="head">KENALI TDM</div>
+<div class="wrap">
+  <div class="kicker">TENTERA DARAT MALAYSIA</div>
+  <div class="q">Ada berapa banyak?</div>
+  <div class="n">16</div>
+  <div class="t">KOR &amp; REJIMEN</div>
+  <div class="bar"><span style="background:#E4572E">TEMPUR</span><span style="background:#E0B43A">B. TEMPUR</span><span style="background:#7FB7A4">B. KHIDMAT</span><span style="background:#A9C46C">WATANIAH</span></div>
+</div>
+<div class="cta"><b>JOM KENALI!</b></div>
+<script>
+const svg=document.getElementById('topo');let s='';
+[[300,600],[1150,1500],[500,2200]].forEach(([cx,cy],ci)=>{for(let r=60;r<900;r+=48){let d='';for(let k=0;k<=72;k++){const a=k/72*Math.PI*2;const rr=r*(1+0.12*Math.sin(3*a+ci+r*0.01)+0.07*Math.sin(5*a+r*0.02+ci*2));d+=(k?'L':'M')+(cx+Math.cos(a)*rr).toFixed(1)+' '+(cy+Math.sin(a)*rr*0.8).toFixed(1);}s+=`<path d="${d}Z" fill="none" stroke="#C8B27A" stroke-width="2"/>`;}});
+svg.innerHTML=s;
+</script></body></html>
