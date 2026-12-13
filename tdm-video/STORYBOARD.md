@@ -21,3 +21,18 @@ Aksen: Tempur merah-oren #E4572E · Bantuan Tempur emas #E0B43A · Bantuan Perkh
 | 9 | 1:17–1:24 | Penutup / CTA | TENTERA DARAT MALAYSIA / **GAGAH SETIA!** / Kongsikan video ini supaya lebih ramai rakyat Malaysia kenal TDM | Tajuk zum masuk, tahan 5 s |
 
 **Nota:** Lambang/logo rasmi TDM tidak digunakan (elak salah guna lambang rasmi). Semua teks dalam zon selamat (atas 200 px, bawah 350 px, kanan 150 px).
+
+## Versi 3: dengan suara (ElevenLabs, Imran - Malay Calm Narrator)
+Skrip penuh, 3:33. Setiap babak dan kad muncul tepat ketika disebut (ikut masa perkataan dari transkripsi).
+
+| # | Babak | Mula |
+|---|-------|------|
+| 1 | Hook | 0:00 |
+| 2 | Ramai kenal tentera… / Jom kenali | 0:12 |
+| 3 | 16 Kor & Rejimen, 3 kelompok | 0:33 |
+| 4 | Kelompok Tempur | 0:58 |
+| 5 | Kelompok Bantuan Tempur | 1:31 |
+| 6 | Kelompok Bantuan Perkhidmatan | 2:02 |
+| 7 | Askar Wataniah | 2:40 |
+| 8 | Kesimpulan | 2:53 |
+| 9 | Gagah Setia! / Kongsi | 3:19 |

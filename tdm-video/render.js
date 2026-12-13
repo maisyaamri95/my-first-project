@@ -17,7 +17,8 @@ const [,,html,out,a3,a4,a5]=process.argv;
     }
   } else {
     const fps=+a4, n=Math.round(+a3*fps);
-    for(let i=0;i<n;i++){
+    const f0=+(process.env.F0||0), f1=+(process.env.F1||n);
+    for(let i=f0;i<Math.min(n,f1);i++){
       await pg.evaluate(t=>window.seek(t),i/fps);
       await pg.screenshot({path:`${out}/f${String(i).padStart(4,'0')}.png`});
     }
