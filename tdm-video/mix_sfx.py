@@ -4,10 +4,10 @@ SR=48000
 def load(f):
     raw=subprocess.run(['ffmpeg','-v','error','-i',f,'-ac','2','-ar',str(SR),'-f','f32le','-'],capture_output=True).stdout
     return np.frombuffer(raw,np.float32).reshape(-1,2).copy()
-TM=json.loads(re.search(r'window.TM=(.*);',open('timings.js').read()).group(1))
+TM=json.loads(re.search(r'window.TM=(.*);',open(sys.argv[2] if len(sys.argv)>2 else 'timings.js').read()).group(1))
 S,K,T=TM['scenes'],TM['k'],TM['total']
 out=np.zeros((int(T*SR)+SR,2),np.float32)
-vo=load('audio/vo_take1.mp3'); out[:len(vo)]+=vo
+vo=load(sys.argv[3] if len(sys.argv)>3 else 'audio/vo_take1.mp3'); out[:len(vo)]+=vo
 sfx={n:load(f'audio/sfx_{n}.mp3') for n in ['whoosh','pop','tick','boom','snare']}
 peak={'whoosh':0.364,'pop':0.06,'tick':0.16,'boom':0.02,'snare':1.838}
 ev=[]
