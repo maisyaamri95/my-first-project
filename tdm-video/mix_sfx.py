@@ -1,0 +1,29 @@
+# Mix voiceover + sound effects placed on the motion timeline (timings.js)
+import json,subprocess,numpy as np,re,sys
+SR=48000
+def load(f):
+    raw=subprocess.run(['ffmpeg','-v','error','-i',f,'-ac','2','-ar',str(SR),'-f','f32le','-'],capture_output=True).stdout
+    return np.frombuffer(raw,np.float32).reshape(-1,2).copy()
+TM=json.loads(re.search(r'window.TM=(.*);',open('timings.js').read()).group(1))
+S,K,T=TM['scenes'],TM['k'],TM['total']
+out=np.zeros((int(T*SR)+SR,2),np.float32)
+vo=load('audio/vo_take1.mp3'); out[:len(vo)]+=vo
+sfx={n:load(f'audio/sfx_{n}.mp3') for n in ['whoosh','pop','tick','boom','snare']}
+peak={'whoosh':0.364,'pop':0.06,'tick':0.16,'boom':0.02,'snare':1.838}
+ev=[]
+def at(n,t,g): ev.append((n,t,g))   # t = moment the sound should hit
+for i in range(1,9): at('whoosh',S[i]-0.05,0.75 if i in (3,4,5,6) else 0.5)
+for i in (3,4,5,6): at('snare',S[i]+0.35,0.3)
+at('boom',K['enambelas']+1.8,0.55); at('boom',S[8]+0.55,0.6)
+for k in ['q','korrej','pakaian','senjata','kenderaan','jom','simpanan','setiap','terima']: at('pop',K[k]+0.08,0.45)
+for d in (0.6,1.0,1.4,1.8): at('pop',S[7]+d+0.08,0.45)
+for k in [k for k in K if k.startswith('c_')]+['satu','dua','tiga2','r1','r2','r3','pernah']: at('tick',K[k]+0.06,0.35)
+for n,t,g in ev:
+    a=sfx[n]*g; s=int((t-peak[n])*SR)
+    if s<0: a=a[-s:]; s=0
+    out[s:s+len(a)]+=a[:len(out)-s]
+out=out[:int(T*SR)]
+m=np.abs(out).max(); 
+if m>0.98: out*=0.98/m
+out.astype(np.float32).tofile(sys.argv[1])
+print(len(ev),'events, peak',round(float(m),3))
