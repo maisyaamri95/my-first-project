@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<title>Kenali Tentera Darat Malaysia</title>
+<style>
+:root{
+  --s:1;
+  --bg:#16200F; --bg2:#22301A; --khaki:#C8B27A; --cream:#F2EEDF;
+  --c1:#E4572E; --c2:#E0B43A; --c3:#7FB7A4; --c4:#A9C46C;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:var(--bg)}
+body{font-family:'Inter',sans-serif;color:var(--cream);position:relative}
+#bg{position:absolute;inset:0;background:radial-gradient(1200px 1200px at 50% 40%,var(--bg2),var(--bg) 70%)}
+#glow{position:absolute;width:1400px;height:1400px;left:-160px;top:200px;border-radius:50%;
+  background:radial-gradient(circle,rgba(224,180,58,.22),rgba(224,180,58,0) 60%)}
+#topo{position:absolute;left:-200px;top:-300px;width:1480px;height:2600px;opacity:.13}
+#grain{position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.05) 1.2px,transparent 1.3px);background-size:36px 36px}
+#wipe{position:absolute;top:0;bottom:0;width:1300px;left:0;z-index:50;transform:translateX(-1400px)}
+#wipe i{position:absolute;top:0;bottom:0;width:140px;right:-140px;opacity:.6}
+
+/* top bar */
+#top{position:absolute;left:84px;right:140px;top:200px;z-index:10;display:flex;align-items:center;gap:18px}
+#top .lbl{font-family:'JetBrains Mono';font-weight:700;font-size:calc(var(--s)*24px);letter-spacing:.18em;color:var(--khaki);white-space:nowrap}
+#top .track{flex:1;height:6px;background:rgba(242,238,223,.14);border-radius:3px;overflow:hidden}
+#top .fill{height:100%;width:0;background:var(--khaki);border-radius:3px}
+
+.scene{position:absolute;left:84px;right:140px;top:260px;bottom:360px;display:flex;flex-direction:column;justify-content:center;z-index:5}
+.scene>*{will-change:transform,opacity}
+.a{opacity:0}
+
+.kicker{font-family:'JetBrains Mono';font-weight:700;font-size:calc(var(--s)*30px);letter-spacing:.2em;color:var(--khaki);text-transform:uppercase}
+.h1{font-family:'Inter Display';font-weight:900;font-size:calc(var(--s)*104px);line-height:1.02;letter-spacing:-.02em}
+.h2{font-family:'Inter Display';font-weight:800;font-size:calc(var(--s)*70px);line-height:1.08;letter-spacing:-.01em}
+.body{font-weight:500;font-size:calc(var(--s)*46px);line-height:1.28;color:rgba(242,238,223,.9)}
+.gold{color:var(--c2)}
+.w{display:inline-block;opacity:0}
+
+.qmark{position:absolute;right:-60px;top:40px;font-family:'Inter Display';font-weight:900;font-size:900px;line-height:1;color:var(--c2);opacity:0;z-index:-1}
+
+.chips{display:flex;flex-direction:column;gap:calc(var(--s)*20px);margin:calc(var(--s)*34px) 0}
+.chip{display:flex;align-items:center;gap:22px;align-self:flex-start;padding:calc(var(--s)*20px) calc(var(--s)*34px) calc(var(--s)*20px) calc(var(--s)*22px);
+  background:rgba(242,238,223,.08);border:2px solid rgba(242,238,223,.18);border-radius:999px;font-weight:700;font-size:calc(var(--s)*46px)}
+.chip b{width:calc(var(--s)*56px);height:calc(var(--s)*56px);border-radius:50%;background:var(--khaki);color:var(--bg);display:grid;place-items:center;font-family:'JetBrains Mono';font-size:calc(var(--s)*28px)}
+.badge{align-self:flex-start;margin-top:calc(var(--s)*36px);background:var(--c2);color:var(--bg);font-family:'Inter Display';font-weight:900;font-size:calc(var(--s)*72px);padding:calc(var(--s)*16px) calc(var(--s)*40px);border-radius:24px;letter-spacing:.01em}
+
+.count{font-family:'Inter Display';font-weight:900;font-size:calc(var(--s)*400px);line-height:.85;color:var(--c2);letter-spacing:-.04em}
+.rows{display:flex;flex-direction:column;gap:calc(var(--s)*18px);margin-top:calc(var(--s)*40px)}
+.row{display:flex;align-items:center;gap:24px;padding:calc(var(--s)*22px) calc(var(--s)*26px);border-radius:18px;background:rgba(242,238,223,.07);font-weight:800;font-size:calc(var(--s)*44px);line-height:1.1}
+.row .n{font-family:'JetBrains Mono';font-weight:800;font-size:calc(var(--s)*34px);padding:6px 14px;border-radius:10px;color:var(--bg)}
+
+.sec-tag{display:inline-flex;align-self:flex-start;font-family:'JetBrains Mono';font-weight:800;font-size:calc(var(--s)*28px);letter-spacing:.16em;padding:10px 18px;border-radius:10px;color:var(--bg)}
+.sec-title{font-family:'Inter Display';font-weight:900;font-size:calc(var(--s)*86px);line-height:1;letter-spacing:-.02em;margin-top:calc(var(--s)*16px)}
+.sec-sub{font-weight:600;font-size:calc(var(--s)*40px);line-height:1.25;color:rgba(242,238,223,.85);margin-top:calc(var(--s)*14px)}
+.cards{display:flex;flex-direction:column;gap:calc(var(--s)*10px);margin-top:calc(var(--s)*24px)}
+.card{display:flex;align-items:center;gap:calc(var(--s)*22px);padding:calc(var(--s)*12px) calc(var(--s)*20px);background:rgba(242,238,223,.07);border-radius:16px;border-left:10px solid var(--ac)}
+.card .ab{flex:0 0 calc(var(--s)*172px);font-family:'Inter Display';font-weight:900;font-size:calc(var(--s)*50px);color:var(--ac);letter-spacing:-.01em}
+.card .nm{font-weight:600;font-size:calc(var(--s)*34px);line-height:1.18}
+.roles{margin-top:calc(var(--s)*22px);font-weight:700;font-size:calc(var(--s)*36px);line-height:1.4;color:var(--ac)}
+.roles span{color:rgba(242,238,223,.4)}
+
+.eq{display:flex;align-items:flex-end;justify-content:space-between;margin:calc(var(--s)*40px) 0}
+.eq .t{display:flex;flex-direction:column;align-items:center;gap:8px}
+.eq .t b{font-family:'Inter Display';font-weight:900;font-size:calc(var(--s)*140px);line-height:.9}
+.eq .t small{font-family:'JetBrains Mono';font-weight:700;font-size:calc(var(--s)*20px);letter-spacing:.08em;color:rgba(242,238,223,.6)}
+.eq .op{font-family:'Inter Display';font-weight:800;font-size:calc(var(--s)*80px);color:rgba(242,238,223,.45);padding-bottom:calc(var(--s)*40px)}
+
+.final{align-items:center;text-align:center}
+.final .h1{font-size:calc(var(--s)*150px)}
+.share{margin-top:calc(var(--s)*60px);display:flex;align-items:center;gap:20px;background:var(--cream);color:var(--bg);padding:calc(var(--s)*20px) calc(var(--s)*40px);border-radius:999px;font-weight:800;font-size:calc(var(--s)*46px)}
+.share svg{width:calc(var(--s)*48px);height:calc(var(--s)*48px)}
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<div id="glow"></div>
+<svg id="topo" viewBox="0 0 1480 2600"></svg>
+<div id="grain"></div>
+
+<div id="top"><div class="lbl">TDM · 16 KOR &amp; REJIMEN</div><div class="track"><div class="fill" id="fill"></div></div></div>
+
+<!-- 1 HOOK -->
+<section class="scene" data-in="0" data-out="6.3">
+  <div class="qmark" id="qm">?</div>
+  <div class="kicker a" data-d=".2">Kenali Tentera Darat Malaysia</div>
+  <div class="h1 words" data-k="pernah" data-d=".5" style="margin-top:calc(var(--s)*30px);font-size:calc(var(--s)*94px)">Pernah tertanya&#8209;tanya?</div>
+  <div class="body words" data-k="berapa" data-d="1.6" style="margin-top:calc(var(--s)*40px)">Tentera Darat Malaysia ada berapa banyak</div>
+  <div class="h1 gold a" data-k="korrej" data-d="2.4" data-a="pop" style="margin-top:calc(var(--s)*10px)">Kor &amp; Rejimen?</div>
+</section>
+
+<!-- 2 HOOK 2 -->
+<section class="scene" data-in="6.3" data-out="13">
+  <div class="h2 words" data-d=".2">Ramai kenal tentera melalui…</div>
+  <div class="chips">
+    <div class="chip a" data-k="pakaian" data-d=".9" data-a="pop"><b>1</b>Pakaian seragam</div>
+    <div class="chip a" data-k="senjata" data-d="1.2" data-a="pop"><b>2</b>Senjata</div>
+    <div class="chip a" data-k="kenderaan" data-d="1.5" data-a="pop"><b>3</b>Kenderaan tentera</div>
+  </div>
+  <div class="body a" data-k="tetapi" data-d="2.8">Tapi di sebalik kekuatan itu, ada <span class="gold" style="font-weight:800">pelbagai Kor &amp; Rejimen</span> dengan kepakaran masing-masing.</div>
+  <div class="badge a" data-k="jom" data-d="4.6" data-a="pop">JOM KENALI!</div>
+</section>
+
+<!-- 3 PENGENALAN -->
+<section class="scene" data-in="13" data-out="22" data-glow="#E0B43A">
+  <div class="kicker a" data-d=".2">Secara rasminya, TDM ada</div>
+  <div class="count a" data-k="enambelas" data-d=".4" id="count">0</div>
+  <div class="h2 a" data-k="enambelas2" data-d="1.2">Kor &amp; Rejimen</div>
+  <div class="body a" data-k="tiga" data-d="2.4" style="margin-top:calc(var(--s)*24px)">dibahagikan kepada <b>3 kelompok utama</b>:</div>
+  <div class="rows">
+    <div class="row a" data-k="satu" data-d="3.0" data-a="left"><span class="n" style="background:var(--c1)">01</span>Kelompok Tempur</div>
+    <div class="row a" data-k="dua" data-d="3.4" data-a="left"><span class="n" style="background:var(--c2)">02</span>Kelompok Bantuan Tempur</div>
+    <div class="row a" data-k="tiga2" data-d="3.8" data-a="left"><span class="n" style="background:var(--c3)">03</span>Kelompok Bantuan Perkhidmatan</div>
+  </div>
+</section>
+
+<!-- 4 TEMPUR -->
+<section class="scene" data-in="22" data-out="34.5" data-wipe="#E4572E" data-glow="#E4572E" style="--ac:var(--c1)">
+  <div class="sec-tag a" data-d=".1" style="background:var(--c1)">KELOMPOK 01</div>
+  <div class="sec-title a" data-d=".3">Tempur</div>
+  <div class="sec-sub a" data-d=".7">Elemen utama yang bertugas di barisan hadapan.</div>
+  <div class="cards">
+    <div class="card a" data-k="c_ramd" data-d="1.4" data-a="left"><div class="ab">RAMD</div><div class="nm">Rejimen Askar Melayu Diraja</div></div>
+    <div class="card a" data-k="c_rrd" data-d="1.75" data-a="left"><div class="ab">RRD</div><div class="nm">Rejimen Renjer Diraja</div></div>
+    <div class="card a" data-k="c_rs" data-d="2.1" data-a="left"><div class="ab">RS</div><div class="nm">Rejimen Sempadan</div></div>
+    <div class="card a" data-k="c_kad" data-d="2.45" data-a="left"><div class="ab">KAD</div><div class="nm">Kor Armor Diraja</div></div>
+  </div>
+  <div class="roles a" data-k="r1" data-d="4.0">Infantri <span>·</span> Kawalan sempadan <span>·</span> Kenderaan berperisai</div>
+</section>
+
+<!-- 5 BANTUAN TEMPUR -->
+<section class="scene" data-in="34.5" data-out="48" data-wipe="#E0B43A" data-glow="#E0B43A" style="--ac:var(--c2)">
+  <div class="sec-tag a" data-d=".1" style="background:var(--c2)">KELOMPOK 02</div>
+  <div class="sec-title a" data-d=".3">Bantuan Tempur</div>
+  <div class="sec-sub a" data-d=".7">Sokongan kepakaran supaya operasi tempur berjalan lancar.</div>
+  <div class="cards">
+    <div class="card a" data-k="c_rsd" data-d="1.4" data-a="left"><div class="ab">RSD</div><div class="nm">Rejimen Semboyan Diraja</div></div>
+    <div class="card a" data-k="c_rajd" data-d="1.75" data-a="left"><div class="ab">RAJD</div><div class="nm">Rejimen Askar Jurutera Diraja</div></div>
+    <div class="card a" data-k="c_rad" data-d="2.1" data-a="left"><div class="ab">RAD</div><div class="nm">Rejimen Artileri Diraja</div></div>
+    <div class="card a" data-k="c_kptd" data-d="2.45" data-a="left"><div class="ab">KPTD</div><div class="nm">Kor Polis Tentera Diraja</div></div>
+    <div class="card a" data-k="c_krd" data-d="2.8" data-a="left"><div class="ab">KRD</div><div class="nm">Kor Risik Diraja</div></div>
+  </div>
+  <div class="roles a" data-k="r2" data-d="4.4">Komunikasi <span>·</span> Kejuruteraan <span>·</span> Artileri <span>·</span> Polis tentera <span>·</span> Risikan</div>
+</section>
+
+<!-- 6 BANTUAN PERKHIDMATAN -->
+<section class="scene" data-in="48" data-out="63" data-wipe="#7FB7A4" data-glow="#7FB7A4" style="--ac:var(--c3)">
+  <div class="sec-tag a" data-d=".1" style="background:var(--c3)">KELOMPOK 03</div>
+  <div class="sec-title a" data-d=".3">Bantuan Perkhidmatan</div>
+  <div class="sec-sub a" data-k="jangan" data-d=".7">Bukan barisan hadapan, tapi <b style="color:var(--c3)">sangat penting!</b></div>
+  <div class="cards">
+    <div class="card a" data-k="c_kjljd" data-d="1.6" data-a="left"><div class="ab">KJLJD</div><div class="nm">Kor Jurutera Elektrik dan Jentera Diraja</div></div>
+    <div class="card a" data-k="c_kpa" data-d="1.95" data-a="left"><div class="ab">KPA</div><div class="nm">Kor Perkhidmatan Am</div></div>
+    <div class="card a" data-k="c_kpd" data-d="2.3" data-a="left"><div class="ab">KPD</div><div class="nm">Kor Perkhidmatan Diraja</div></div>
+    <div class="card a" data-k="c_kod" data-d="2.65" data-a="left"><div class="ab">KOD</div><div class="nm">Kor Ordnans Diraja</div></div>
+    <div class="card a" data-k="c_kkd" data-d="3.0" data-a="left"><div class="ab">KKD</div><div class="nm">Kor Kesihatan Diraja</div></div>
+    <div class="card a" data-k="c_kagat" data-d="3.35" data-a="left"><div class="ab">KAGAT</div><div class="nm">Kor Agama Angkatan Tentera</div></div>
+  </div>
+  <div class="roles a" data-k="r3" data-d="5.0">Teknikal <span>·</span> Pentadbiran <span>·</span> Logistik <span>·</span> Bekalan <span>·</span> Kesihatan <span>·</span> Agama</div>
+</section>
+
+<!-- 7 WATANIAH -->
+<section class="scene" data-in="63" data-out="70" data-wipe="#A9C46C" data-glow="#A9C46C" style="--ac:var(--c4)">
+  <div class="kicker a" data-d=".2">Selain itu…</div>
+  <div class="h1 a" data-d=".5" style="margin-top:calc(var(--s)*24px)">Rejimen <span style="color:var(--c4)">Askar Wataniah</span></div>
+  <div class="badge a" data-k="simpanan" data-d="1.4" data-a="pop" style="background:var(--c4);font-size:calc(var(--s)*48px)">PASUKAN SIMPANAN SUKARELA</div>
+  <div class="body a" data-k="membantu" data-d="2.2" style="margin-top:calc(var(--s)*44px)">Membantu pertahanan negara dan menyokong angkatan tetap apabila diperlukan.</div>
+</section>
+
+<!-- 8 KESIMPULAN -->
+<section class="scene" data-in="70" data-out="77.5" data-glow="#E0B43A">
+  <div class="kicker a" data-d=".2">Kesimpulannya</div>
+  <div class="eq">
+    <div class="t a" data-d=".6" data-a="pop"><b style="color:var(--c1)">4</b><small>TEMPUR</small></div>
+    <div class="op a" data-d=".8">+</div>
+    <div class="t a" data-d="1.0" data-a="pop"><b style="color:var(--c2)">5</b><small>B.TEMPUR</small></div>
+    <div class="op a" data-d="1.2">+</div>
+    <div class="t a" data-d="1.4" data-a="pop"><b style="color:var(--c3)">6</b><small>B.KHIDMAT</small></div>
+    <div class="op a" data-d="1.6">+</div>
+    <div class="t a" data-d="1.8" data-a="pop"><b style="color:var(--c4)">1</b><small>WATANIAH</small></div>
+  </div>
+  <div class="h1 a" data-k="setiap" data-d="2.3" data-a="pop">= <span class="gold">16</span> Kor &amp; Rejimen</div>
+  <div class="body a" data-k="daripada" data-d="3.3" style="margin-top:calc(var(--s)*36px)">Saling melengkapi. Dari pasukan tempur hingga sokongan, semuanya mempertahankan <b class="gold">kedaulatan negara</b>.</div>
+</section>
+
+<!-- 9 PENUTUP -->
+<section class="scene final" data-in="77.5" data-out="999" data-glow="#E0B43A">
+  <div class="kicker a" data-d=".2">Tentera Darat Malaysia</div>
+  <div class="h1 gold a" data-d=".5" data-a="zoom" style="margin-top:calc(var(--s)*24px)">GAGAH<br>SETIA!</div>
+  <div class="share a" data-k="terima" data-d="1.8" data-a="pop">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg>
+    Kongsikan video ini
+  </div>
+  <div class="body a" data-k="kongsi" data-d="2.4" style="margin-top:calc(var(--s)*30px);font-size:calc(var(--s)*38px)">supaya lebih ramai rakyat Malaysia mengenali Tentera Darat kita.</div>
+</section>
+
+<div id="wipe"><i></i></div>
+
+<script src="timings.js"></script>
+<script>
+const TM=window.TM||null;
+const S=parseFloat(new URLSearchParams(location.search).get('s')||'1');
+document.documentElement.style.setProperty('--s',S);
+const TOTAL=TM?TM.total:84;
+const clamp=x=>Math.max(0,Math.min(1,x));
+const p=(t,a,b)=>clamp((t-a)/(b-a));
+const outCubic=x=>1-Math.pow(1-x,3);
+const inCubic=x=>x*x*x;
+const outBack=x=>{const c=1.6;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2);};
+const inOut=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+
+// split words
+document.querySelectorAll('.words').forEach(el=>{
+  const base=+el.dataset.d; const kk=el.dataset.k; const html=el.textContent.trim().split(/\s+/);
+  el.innerHTML=html.map((w,i)=>`<span class="w a"${kk?` data-k="${kk}" data-o="${(i*0.08).toFixed(2)}"`:""} data-d="${(base+i*0.08).toFixed(2)}">${w}</span>`).join(' ');
+  el.removeAttribute('data-d');
+});
+
+// topo contour lines (deterministic)
+(function(){
+  const svg=document.getElementById('topo'); let s='';
+  const centers=[[300,600],[1150,1500],[500,2200]];
+  centers.forEach(([cx,cy],ci)=>{
+    for(let r=60;r<900;r+=48){
+      let d='';
+      for(let k=0;k<=72;k++){
+        const a=k/72*Math.PI*2;
+        const rr=r*(1+0.12*Math.sin(3*a+ci+r*0.01)+0.07*Math.sin(5*a+r*0.02+ci*2));
+        d+=(k?'L':'M')+(cx+Math.cos(a)*rr).toFixed(1)+' '+(cy+Math.sin(a)*rr*0.8).toFixed(1);
+      }
+      s+=`<path d="${d}Z" fill="none" stroke="#C8B27A" stroke-width="2"/>`;
+    }
+  });
+  svg.innerHTML=s;
+})();
+
+const scenes=[...document.querySelectorAll('.scene')].map((el,i,arr)=>({el,in:TM?TM.scenes[i]:+el.dataset.in,out:TM?(i<arr.length-1?TM.scenes[i+1]-0.45:999):+el.dataset.out,wipe:el.dataset.wipe,glow:el.dataset.glow,items:[...el.querySelectorAll('.a')]}));
+const qm=document.getElementById('qm'), count=document.getElementById('count');
+const wipe=document.getElementById('wipe'), glow=document.getElementById('glow'), fill=document.getElementById('fill');
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+
+window.seek=t=>{
+  const FIN=scenes[8].in; fill.style.width=(clamp(t/FIN)*100)+'%';
+  document.getElementById('top').style.opacity=S>1.1?1-clamp(p(t,scenes[5].in-0.6,scenes[5].in-0.2))+clamp(p(t,scenes[6].in-0.6,scenes[6].in-0.1)):1;
+  document.getElementById('topo').style.transform=`translateY(${-t*3}px) rotate(${t*0.04}deg)`;
+  let g='#E0B43A';
+  scenes.forEach(sc=>{
+    const vis=t>=sc.in-0.05 && t<sc.out+0.5;
+    sc.el.style.display=vis?'flex':'none';
+    if(t>=sc.in && sc.glow) g=sc.glow;
+    if(!vis) return;
+    const ko=inCubic(p(t,sc.out,sc.out+0.45));
+    sc.el.style.opacity=1-ko;
+    sc.el.style.transform=`translateY(${-ko*60}px)`;
+    sc.items.forEach(el=>{
+      const kt=TM&&el.dataset.k&&TM.k[el.dataset.k]!=null?TM.k[el.dataset.k]+(+el.dataset.o||0):null;
+      const a=kt!=null?kt:sc.in+(+el.dataset.d||0), type=el.dataset.a||'up';
+      const x=p(t,a,a+0.6), k=outCubic(x);
+      let tr='';
+      if(type==='up') tr=`translateY(${(1-k)*50}px)`;
+      else if(type==='left') tr=`translateX(${(1-k)*-120}px)`;
+      else if(type==='pop') tr=`scale(${x>0?0.6+0.4*outBack(x):0.6})`;
+      else if(type==='zoom') tr=`scale(${1.6-0.6*outCubic(p(t,a,a+0.9))})`;
+      el.style.opacity=type==='zoom'?outCubic(p(t,a,a+0.5)):clamp(x*1.6);
+      el.style.transform=tr;
+    });
+  });
+  // giant ? on hook
+  const QA=TM&&TM.k.q!=null?TM.k.q:2.8; const qx=p(t,QA,QA+0.7); qm.style.opacity=0.16*outCubic(qx);
+  qm.style.transform=`scale(${0.5+0.5*outBack(qx)}) rotate(${8-8*outCubic(qx)+Math.sin(t*1.5)*2}deg)`;
+  // counter
+  const CA=TM&&TM.k.enambelas!=null?TM.k.enambelas:13.4; count.textContent=Math.round(16*outCubic(p(t,CA,CA+1.8)));
+  // glow colour + pulse
+  const [r,gg,b]=hex(g);
+  glow.style.background=`radial-gradient(circle,rgba(${r},${gg},${b},.20),rgba(${r},${gg},${b},0) 60%)`;
+  glow.style.transform=`translate(${Math.sin(t*0.4)*80}px,${Math.cos(t*0.3)*60}px)`;
+  // wipe at section starts
+  let wx=-1500, wc='#000';
+  scenes.forEach(sc=>{ if(!sc.wipe) return;
+    const x=p(t,sc.in-0.45,sc.in+0.35);
+    if(x>0 && x<1){ wx=-1450+inOut(x)*(1080+1450+160); wc=sc.wipe; }
+  });
+  wipe.style.transform=`translateX(${wx}px)`;
+  wipe.style.background=wc; wipe.firstChild.style.background=wc;
+};
+window.TOTAL=TOTAL;
+seek(0);
+</script>
+<script src="fx.js"></script>
+<script src="fx2.js"></script>
+<script src="fx3.js"></script>
+<script src="fx4.js"></script>
+</body>
+</html>

@@ -13,6 +13,7 @@ const [,,html,out,a3,a4,a5]=process.argv;
   if(stills){
     for(const t of a4.split(',').map(Number)){
       await pg.evaluate(t=>window.seek(t),t);
+      await pg.evaluate(()=>Promise.all([...document.images].filter(i=>!i.complete).map(i=>new Promise(r=>{i.onload=i.onerror=r;}))));
       await pg.screenshot({path:`${out}/t${String(t).padStart(5,'0')}.png`});
     }
   } else {
@@ -20,6 +21,7 @@ const [,,html,out,a3,a4,a5]=process.argv;
     const f0=+(process.env.F0||0), f1=+(process.env.F1||n);
     for(let i=f0;i<Math.min(n,f1);i++){
       await pg.evaluate(t=>window.seek(t),i/fps);
+      await pg.evaluate(()=>Promise.all([...document.images].filter(i=>!i.complete).map(i=>new Promise(r=>{i.onload=i.onerror=r;}))));
       await pg.screenshot({path:`${out}/f${String(i).padStart(4,'0')}.png`});
     }
   }

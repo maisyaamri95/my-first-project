@@ -32,6 +32,9 @@ if os.environ.get('GLITCH'):
     sfx['glitch']=load(os.environ['GLITCH']); peak['glitch']=0.0
     for i in range(1,9): at('glitch',S[i]-0.08,0.5)
     at('glitch',K['enambelas']+1.8,0.35)
+if os.environ.get('CRESTS'):
+    for t0 in [K[k] for k in K if k.startswith('c_')]+[S[6]+0.45]:
+        at('boom',t0+0.05,0.22); at('pop',t0+0.05,0.5); at('whoosh',t0+0.8,0.3)
 if os.environ.get('BEAT'):
     bt=load(os.environ['BEAT']); out[:len(bt)]+=bt[:len(out)]*float(os.environ.get('BEATG','0.16'))
 for n,t,g in ev:
