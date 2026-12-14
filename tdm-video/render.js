@@ -7,7 +7,7 @@ const [,,html,out,a3,a4,a5]=process.argv;
   const stills=a3==='--stills';
   const scale=stills?a5:a5; 
   const pg=await b.newPage({viewport:{width:1080,height:1920}});
-  await pg.goto('file://'+path.resolve(html)+'?s='+(stills?(a5||1):(a5||1)));
+  await pg.goto('file://'+path.resolve(html)+'?s='+(stills?(a5||1):(a5||1))+(process.env.QS||''));
   await pg.evaluate(()=>document.fonts.ready);
   require('fs').mkdirSync(out,{recursive:true});
   if(stills){

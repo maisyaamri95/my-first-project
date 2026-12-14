@@ -21,7 +21,8 @@ for ac in ['R-A-M-D','R-R-D','R-S','K-A-D']:
     j=rm('atau '+ac,ac,j)
 rm('Inilah keunikan','kekuatan Tentera Darat Malaysia')
 keep=[i for i in range(len(W)) if i not in drop]
-MAXGAP,JOIN,PRE,POST=0.42,0.38,0.04,0.06
+import os
+MAXGAP,JOIN,PRE,POST=float(os.environ.get('MAXGAP',0.42)),float(os.environ.get('JOIN',0.38)),0.04,0.06
 runs=[]; cur=[keep[0]]
 for a_,b_ in zip(keep,keep[1:]):
     if b_!=a_+1 or W[b_]['start']-W[a_]['end']>MAXGAP: runs.append(cur); cur=[b_]

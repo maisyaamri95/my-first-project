@@ -33,8 +33,9 @@ def put(x,t,g=1.0,pan=0.0):
     e=min(N,s+len(x));
     if e<=s: return
     L[s:e]+=x[:e-s]*g*(1-max(0,pan)); R[s:e]+=x[:e-s]*g*(1+min(0,pan))
-BPM=140; b=60/BPM; bar=4*b
-cuts=S[1:]; end=S[8]+4.5   # beat stops after the final shout
+import os
+BPM=float(os.environ.get('BPM',140)); b=60/BPM; bar=4*b
+cuts=S[1:]; end=float(os.environ['END']) if os.environ.get('END') else S[8]+4.5   # beat stops after the final shout
 K,B8,HT,CL=kick(),bass808(),None,clap()
 def muted(t): return any(c-0.55<=t<c for c in cuts) or t>=end
 # pattern per bar (in 16ths): kick, clap, hats with rolls
@@ -48,7 +49,7 @@ while t0<T:
         if st in kpat: put(K,t,0.9); put(B8 if st==0 else bass808(43.65*(1.335 if barn%2 else 1),0.5),t,0.8)
         if st in cpat: put(CL,t,0.9)
         if st%2==0: put(hat(),t,0.9 if st%4==2 else 0.55, pan=0.25)
-        if barn%2==1 and st in (13,14,15): put(hat(0.03,0.18),t,0.8,pan=0.25); put(hat(0.03,0.18),t+b/8,0.7,pan=0.25)
+        if os.environ.get('ROLLS','1')=='1' and barn%2==1 and st in (13,14,15): put(hat(0.03,0.18),t,0.8,pan=0.25); put(hat(0.03,0.18),t+b/8,0.7,pan=0.25)
     t0+=bar; barn+=1
 for c in cuts:
     put(riser(0.55),c-0.55,1.0); put(K,c,1.1); put(crash(),c,1.0)
