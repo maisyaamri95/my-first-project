@@ -28,12 +28,12 @@ const rnd=(n)=>{const x=Math.sin(n*127.1+311.7)*43758.5453; return x-Math.floor(
 const ST=[
  [K.korrej, 'TEKA DULU!', 'KOMEN JAWAPAN', '#E0B43A', 640, 330, 7, 0],
  [K.jom, 'GAS!', '', '#E4572E', 790, 1330, -9, 1],
- [K.enambelas2, '16 TAU!', 'BUKAN 3, BUKAN 5', '#E0B43A', 640, 330, 8, 2],
+ [K.enambelas!=null?K.enambelas+1.75:null, '16 TAU!', 'BUKAN 3, BUKAN 5', '#E0B43A', 640, 330, 8, 2],
  [K.r1, 'BARISAN DEPAN', 'MODE: TEMPUR', '#E4572E', 560, 300, 6, 3],
  [K.r2, 'PAKAR SOKONGAN', 'MODE: SUPPORT', '#E0B43A', 440, 212, -4, 4],
  [K.r3, 'TULANG BELAKANG', 'TANPA MEREKA? TAK JALAN', '#7FB7A4', 480, 188, 3, 5],
  [K.simpanan, 'SUKARELA', 'SEDIA BILA DIPANGGIL', '#A9C46C', 640, 212, -5, 6],
- [K.setiap, 'SALING LENGKAP', 'FAKTA', '#F2EEDF', 560, 1330, -6, 7],
+ [K.setiap, 'SALING LENGKAP', 'FAKTA', '#F2EEDF', 520, 212, -5, 7],
  [K.kongsi, 'SHARE KAT GENG!', 'JANGAN SIMPAN SORANG', '#E0B43A', 330, 1350, -5, 8],
 ];
 const stk=ST.filter(s=>s[0]!=null).map(([t,txt,sm,bg,x,y,r,si])=>{
