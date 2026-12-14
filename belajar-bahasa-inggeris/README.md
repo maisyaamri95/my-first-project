@@ -2,6 +2,8 @@
 
 Selamat datang! Modul ini dibuat khas untuk **pemula**. Semua penerangan dalam **Bahasa Melayu** supaya mudah faham.
 
+> 🎯 **Matlamat besar: fasih!** Lihat [Pelan Belajar Sampai Fasih](00-pelan-sampai-fasih.md) untuk peta perjalanan penuh.
+
 ## 🗺️ Cara Guna Modul Ini
 
 1. Ikut pelajaran **mengikut nombor** (1 → 8). Jangan lompat.
