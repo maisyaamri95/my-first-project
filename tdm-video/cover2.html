@@ -1,0 +1,61 @@
+<!DOCTYPE html><html lang="ms"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#16200F;font-family:'Inter',sans-serif;color:#F2EEDF;position:relative}
+#bg{position:absolute;inset:0;background:radial-gradient(1100px 1100px at 50% 48%,#2A3A1F,#16200F 70%)}
+#glow{position:absolute;inset:0;background:radial-gradient(620px 620px at 50% 47%,rgba(224,180,58,.30),rgba(224,180,58,0) 70%)}
+.wall{position:absolute;left:-500px;right:-500px;top:-400px;bottom:-400px;transform:rotate(-9deg);display:flex;flex-direction:column;justify-content:center;gap:10px}
+.wall div{white-space:nowrap;font-family:'Inter Display';font-weight:900;font-size:150px;line-height:1}
+.o{color:transparent;-webkit-text-stroke:2px rgba(200,178,122,.20)}.f{color:rgba(200,178,122,.06)}.g{color:transparent;-webkit-text-stroke:2px rgba(224,180,58,.30)}
+.hero{position:absolute;color:#C8B27A;opacity:.16}
+.hero svg,.ic svg{width:100%;height:100%;display:block}
+#parts i{position:absolute;border-radius:50%;background:#E0B43A}
+.search{position:absolute;left:90px;right:90px;top:300px;display:flex;align-items:center;gap:20px;background:#F2EEDF;color:#16200F;border-radius:999px;padding:22px 26px;font-weight:600;font-size:36px;box-shadow:0 24px 60px rgba(0,0,0,.4);transform:perspective(1200px) rotateX(8deg)}
+.search svg{width:44px;height:44px;flex:0 0 auto}
+.search .q{flex:1;line-height:1.2}
+.search .go{background:#E0B43A;color:#16200F;border-radius:999px;padding:12px 26px;font-weight:800;font-size:30px}
+.cursor{position:absolute;left:880px;top:370px;width:80px;height:80px;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45))}
+.ripple{position:absolute;left:845px;top:335px;width:110px;height:110px;border:4px solid #E0B43A;border-radius:50%;opacity:.7}
+.orbit{position:absolute;left:0;right:0;top:560px;height:640px}
+.path{position:absolute;left:50%;top:50%;border:2px dashed rgba(242,238,223,.2);border-radius:50%}
+.n16{position:absolute;left:0;right:0;top:50%;transform:translateY(-52%);text-align:center;font-family:'Inter Display';font-weight:900;font-size:470px;line-height:.82;letter-spacing:-.05em;color:#E0B43A;text-shadow:0 20px 60px rgba(0,0,0,.4)}
+.it{position:absolute;left:50%;top:50%;font-family:'Inter Display';font-weight:900;font-size:30px;padding:6px 14px;border-radius:12px;color:#16200F;white-space:nowrap}
+.kicker{position:absolute;left:0;right:0;top:500px;text-align:center;font-family:'JetBrains Mono';font-weight:800;font-size:32px;letter-spacing:.22em;color:#C8B27A}
+.t{position:absolute;left:0;right:0;top:1215px;text-align:center;font-family:'Inter Display';font-weight:900;font-size:116px;line-height:1;letter-spacing:-.02em}
+.pills{position:absolute;left:60px;right:60px;top:1370px;display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
+.pill{display:inline-flex;align-items:center;gap:10px;padding:8px 20px 8px 10px;border-radius:999px;font-weight:800;font-size:30px;border:2px solid}
+.pill b{width:38px;height:38px;border-radius:50%;display:grid;place-items:center}
+.pill b svg{width:70%;height:70%;color:#16200F}
+.cta{position:absolute;left:0;right:0;top:1545px;text-align:center}
+.cta b{display:inline-block;background:#E0B43A;color:#16200F;font-family:'Inter Display';font-weight:900;font-size:60px;padding:14px 40px;border-radius:20px;transform:rotate(-2deg);box-shadow:0 16px 40px rgba(0,0,0,.35)}
+</style></head><body>
+<div id="bg"></div><div id="glow"></div>
+<div class="wall" id="wall"></div>
+<div id="parts"></div>
+<div class="hero" style="left:-120px;top:1450px;width:560px;height:560px" id="h1"></div>
+<div class="hero" style="right:-150px;top:60px;width:420px;height:420px;opacity:.12" id="h2"></div>
+<div class="hero" style="right:-120px;top:1500px;width:460px;height:460px" id="h3"></div>
+<div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14z"/><path d="M21 21l-6-6"/></svg><span class="q">Tentera Darat Malaysia ada berapa Kor &amp; Rejimen?</span><span class="go">Cari</span></div>
+<div class="ripple"></div>
+<div class="cursor"><svg viewBox="0 0 24 24"><path d="M4 2l15 11-6.5 1 3.6 7-3 1.5-3.6-7L4 20z" fill="#F2EEDF" stroke="#16200F" stroke-width="1.4" stroke-linejoin="round"/></svg></div>
+<div class="kicker">KENALI TENTERA DARAT MALAYSIA</div>
+<div class="orbit" id="orb"><div class="path"></div><div class="path"></div><div class="n16">16</div></div>
+<div class="t">KOR &amp; REJIMEN</div>
+<div class="pills" id="pills"></div>
+<div class="cta"><b>JOM KENALI!</b></div>
+<script>
+const I={tank:'M2 15h18l2 3-2 3H4l-2-3z M6 15v-3h9v3 M15 13h7',radio:'M12 10v11 M8 21l4-11 4 11 M9.4 17h5.2 M8.5 6.5a5 5 0 0 1 7 0 M5.5 3.5a9 9 0 0 1 13 0 M11 9a1 1 0 1 0 2 0a1 1 0 1 0-2 0',
+ helmet:'M4 15a8 8 0 0 1 16 0 M2 15h20 M6 15v2a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-2 M12 7v3'};
+const svg=(n,sw)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${I[n].split(/ (?=M)/).map(d=>`<path d="${d}"/>`).join('')}</svg>`;
+h1.innerHTML=svg('tank',.5); h2.innerHTML=svg('radio',.6); h3.innerHTML=svg('helmet',.5);
+const cls=['o','f','g','o'];
+for(let i=0;i<11;i++){const d=document.createElement('div');d.className=cls[i%4];d.textContent='KOR & REJIMEN • TENTERA DARAT • '.repeat(5);d.style.transform=`translateX(${(i%2?-1:1)*120*i-400}px)`;wall.appendChild(d);}
+let s=7;const r=()=>{s=(s*16807)%2147483647;return s/2147483647};
+for(let i=0;i<40;i++){const e=document.createElement('i');const z=2+r()*5;e.style.width=e.style.height=z+'px';e.style.left=r()*1080+'px';e.style.top=r()*1920+'px';e.style.opacity=.15+r()*.4;parts.appendChild(e);}
+const CK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+[['Tempur','#E4572E'],['Bantuan Tempur','#E0B43A'],['Bantuan Perkhidmatan','#7FB7A4'],['Wataniah','#A9C46C']].forEach(([t,c])=>{pills.insertAdjacentHTML('beforeend',`<span class="pill" style="border-color:${c};background:${c}22;color:${c}"><b style="background:${c}">${CK}</b>${t}</span>`)});
+const OR=[['RAMD','#E4572E'],['RRD','#E4572E'],['RS','#E4572E'],['KAD','#E4572E'],['RSD','#E0B43A'],['RAJD','#E0B43A'],['RAD','#E0B43A'],['KPTD','#E0B43A'],['KRD','#E0B43A'],['KJLJD','#7FB7A4'],['KPA','#7FB7A4'],['KPD','#7FB7A4'],['KOD','#7FB7A4'],['KKD','#7FB7A4'],['KAGAT','#7FB7A4'],['AW','#A9C46C']];
+const RX=430,RY=250; document.querySelectorAll('.path').forEach((p,i)=>{const f=i?0.7:1;p.style.width=RX*2*f+'px';p.style.height=RY*2*f+'px';p.style.marginLeft=-RX*f+'px';p.style.marginTop=-RY*f+'px';});
+OR.forEach(([n,c],i)=>{const inner=i%3===1,f=inner?0.7:1,a=i/OR.length*Math.PI*2+0.3,x=Math.cos(a)*RX*f,y=Math.sin(a)*RY*f,dep=(Math.sin(a)+1)/2;
+ const d=document.createElement('div');d.className='it';d.textContent=n;d.style.background=c;d.style.transform=`translate(-50%,-50%) translate(${x}px,${y}px) scale(${0.75+0.4*dep})`;d.style.zIndex=dep>0.5?3:0;d.style.opacity=0.55+0.45*dep;if(dep<0.3)d.style.filter='blur(1px)';orb.appendChild(d);});
+document.querySelector('.n16').style.zIndex=2;
+</script></body></html>
