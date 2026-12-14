@@ -26,6 +26,14 @@ while t<tEnd: at('tick',t,0.12); t+=0.11
 at('pop',kr-0.05,0.55)
 for k in ('satu','dua','tiga2'): at('pop',K[k]+0.42,0.3)
 at('whoosh',S[6]+1.0,0.4); at('whoosh',0.15,0.35)
+# Gen Z extras (v9+): glitch hit on every cut + beat bed, via env GLITCH / BEAT
+import os
+if os.environ.get('GLITCH'):
+    sfx['glitch']=load(os.environ['GLITCH']); peak['glitch']=0.0
+    for i in range(1,9): at('glitch',S[i]-0.08,0.5)
+    at('glitch',K['enambelas']+1.8,0.35)
+if os.environ.get('BEAT'):
+    bt=load(os.environ['BEAT']); out[:len(bt)]+=bt[:len(out)]*float(os.environ.get('BEATG','0.16'))
 for n,t,g in ev:
     a=sfx[n]*g; s=int((t-peak[n])*SR)
     if s<0: a=a[-s:]; s=0
