@@ -17,7 +17,9 @@ for i in (3,4,5,6): at('snare',S[i]+0.35,0.3)
 at('boom',K['enambelas']+1.8,0.55); at('boom',S[8]+0.55,0.6)
 for k in ['q','korrej','pakaian','senjata','kenderaan','jom','simpanan','setiap','terima']: at('pop',K[k]+0.08,0.45)
 for d in (0.6,1.0,1.4,1.8): at('pop',S[7]+d+0.08,0.45)
-for k in [k for k in K if k.startswith('c_')]+['satu','dua','tiga2','r1','r2','r3','pernah']: at('tick',K[k]+0.06,0.35)
+for k in [k for k in K if k.startswith('c_')]+['satu','dua','tiga2','pernah']: at('tick',K[k]+0.06,0.35)
+for k,n in (('r1',3),('r2',5),('r3',6)):
+    for i in range(n): at('pop',K[k]+i*0.14+0.1,0.3)
 for n,t,g in ev:
     a=sfx[n]*g; s=int((t-peak[n])*SR)
     if s<0: a=a[-s:]; s=0
