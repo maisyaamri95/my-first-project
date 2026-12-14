@@ -115,7 +115,7 @@ window.seek=t=>{
   let sh=0; hits.forEach(h=>{const x=t-h; if(x>0&&x<0.35) sh=Math.max(sh,(1-x/0.35));});
   SC.forEach(sc=>{ if(sc.el.style.display==='none') return;
     const len=Math.max(1,(sc.out===999?TOTAL:sc.out)-sc.in), z=1+0.035*clamp((t-sc.in)/len);
-    const sx=sh?Math.sin(t*90)*10*sh:0, sy=sh?Math.cos(t*77)*8*sh:0;
+    const sh2=window.NO_SHAKE?0:sh, sx=sh2?Math.sin(t*90)*10*sh2:0, sy=sh2?Math.cos(t*77)*8*sh2:0;
     sc.el.style.transform+=` translate(${sx}px,${sy}px) scale(${z})`; });
   // particles drift up
   P.forEach(o=>{const y=((o.y-t*o.v)%2000+2000)%2000-40; o.e.style.transform=`translate(${o.x+Math.sin(t*0.6+o.ph)*30}px,${y}px)`; o.e.style.opacity=o.a*(0.6+0.4*Math.sin(t*1.3+o.ph));});
