@@ -15,7 +15,7 @@ def find(phrase,nth=1):
 F=float(sys.argv[3])
 scenes=[0,find('Ramai antara'),find('Secara rasminya'),find('Kita mulakan'),find('Seterusnya ialah'),find('Kemudian kita'),find('Selain itu'),find('Kesimpulannya'),find('Tentera Darat Malaysia Gagah')]
 A=dict(pernah='Pernah tak',berapa='*sebenarnya Tentera',korrej='banyak *Kor dan Rejimen Ramai',pakaian='pakaian seragam',senjata='senjata dan',kenderaan='kenderaan tentera',
- tetapi='Tetapi tahukah',jom='Jom kita',enambelas='enam belas',enambelas2='belas *Kor',tiga='*yang dibahagikan',satu='Satu Kelompok',dua='Dua Kelompok',tiga2='Tiga Kelompok',
+ tetapi='Tetapi tahukah',jom='Jom kita',enambelas='enam belas',enambelas2='belas *Kor',tiga='*yang dibahagikan',satu='Satu Kelompok',dua='Dua Kelompok',tiga2='Tiga Kelompok Bantuan Perkhidmatan',
  c_ramd='ialah *Rejimen',c_rrd='Rejimen Renjer',c_rs='Rejimen Sempadan',c_kad='Kor Armor',r1='Secara ringkasnya',
  c_rsd='Rejimen Semboyan',c_rajd='Rejimen Askar Jurutera',c_rad='Rejimen Artileri',c_kptd='Kor Polis',c_krd='Kor Risik',r2='Setiap pasukan',
  jangan='Jangan salah',c_kjljd='Kor Jurutera Elektrik',c_kpa='Kor Perkhidmatan Am',c_kpd='Kor Perkhidmatan Diraja',c_kod='Kor Ordnans',c_kkd='Kor Kesihatan',c_kagat='Kor Agama',r3='Mereka bertanggungjawab',

@@ -20,6 +20,12 @@ for d in (0.6,1.0,1.4,1.8): at('pop',S[7]+d+0.08,0.45)
 for k in [k for k in K if k.startswith('c_')]+['satu','dua','tiga2','pernah']: at('tick',K[k]+0.06,0.35)
 for k,n in (('r1',3),('r2',5),('r3',6)):
     for i in range(n): at('pop',K[k]+i*0.14+0.1,0.3)
+# v7 motion styles: typing, cursor clicks, orbit, headline wall
+kb,kr=K['berapa'],K['korrej']; tEnd=max(kb+1.2,kr-0.5); t=kb+0.3
+while t<tEnd: at('tick',t,0.12); t+=0.11
+at('pop',kr-0.05,0.55)
+for k in ('satu','dua','tiga2'): at('pop',K[k]+0.42,0.3)
+at('whoosh',S[6]+1.0,0.4); at('whoosh',0.15,0.35)
 for n,t,g in ev:
     a=sfx[n]*g; s=int((t-peak[n])*SR)
     if s<0: a=a[-s:]; s=0
