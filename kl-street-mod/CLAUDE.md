@@ -45,7 +45,7 @@ All five phases are implemented:
 - All cars: door shut-lines, door handles, gloss-black B-pillar, belt trim, wipers, aerial, rounded mirrors
   (`trimGeo`, `beltGeo`, `sideX` follows the curved body skin).
 - Road has a roughness map (polished tyre tracks, damp patches) so it reflects the sky.
-- Depth: ground at y -0.08, apron -0.01, road ribbon 0.02, camera near 0.3 (avoids road/grass z-fighting).
+- Depth: ground at y -0.08 (with a positive polygon offset so it never shows through the apron near the camera), apron -0.01, road ribbon 0.02, camera near 0.3 (avoids road/grass z-fighting).
 
 ## Photo mode (`systems/PhotoMode.ts`, key P or FOTO button)
 Four sets styled after automotive render prompts; HUD hidden, "Simpan Gambar" downloads a PNG.
@@ -66,6 +66,22 @@ Touching a car or wall fails; more than 3 fallen cones fails; time out fails. Wi
 heading within 0.2 rad, slow, held 1.2 s. Stars: 3 = no cones and under 60% of the time, 2 = at most 1 cone, else 1.
 Reward 150 + level*100 + stars*50 (25% when the stars don't beat the best). Best stars in `save.parking`.
 Levels unlock in order. G leaves the lot (back to the spawn).
+
+## Petrol station & fuel (`world/FuelStation.ts`)
+Fictional brand "MINYAK KITA" (teal/orange, no real company's name or colours) at CX,CZ = (100, -266) on the east of the apron:
+canopy with light panels, two pump islands along x (z = CZ±4), three fuel lanes (`station.lanes`, z = CZ+7.6, CZ, CZ-7.6),
+24-hour kiosk at (110, -285) with its door at `station.kiosk`, price pylon by the highway. Colliders are pushed into `world.colliders`.
+Fuel: litres per car in `save.fuel[id]`, tank size `tankOf(id)` (Saga 40 L). Burn rate scales with throttle x rpm, Stage and torque;
+none is burned in races, parking or on foot. Empty tank = no throttle; G calls a tow truck (RM50, +5 L, to lane 0).
+Stop inside a lane and press E for the fuel panel (`#fuelUI`): RON95 RM1.99/L or RON97 RM3.18/L, RM10/20/50/PENUH, pumps 6 L/s.
+HUD bar `#fuelHud` (blinks under 15%); minimap icon "M".
+
+## On foot (`systems/OnFoot.ts`, key F or KELUAR/MASUK button)
+Stop (< 6 km/h) and press F to step out of the driver's door (right side). `Walker`: capsule body, arm/leg swing,
+W walk, Shift run, A D turn, S step back; collides with `world.colliders` and car OBBs (moving traffic shoves you).
+Third-person camera behind the walker; speedo hidden (`body.on-foot`). E on foot: kiosk (air tin RM2.50), Kedai Mamak
+counter at (-25, -289.6) (teh tarik RM2.80), fuel panel when your car is in a fuel lane. F near the car gets back in.
+Parking, photo mode and races need you in the car. Context prompts come from `findAct()` in `main.ts` (keys E/F/R/G).
 
 ## Cameras (C cycles)
 belakang (chase) · jauh (far chase) · dalam (cockpit at `car.eye`, right-hand drive, steering wheel turns with steer,
@@ -92,11 +108,11 @@ The engine model `torqueAt()` is shared by physics, the stat bars and the dyno.
 
 ## Controls
 W/↑ throttle · S/↓ brake & reverse · A D / ← → steer · Space handbrake · E Bengkel
-(in the blue ring) · R start/cancel race · C camera (4 views) · K parking · P photo mode · M auto/manual · Shift/X gear up ·
+(in the blue ring) · R start/cancel race · C camera (4 views) · F out of / into the car · K parking · P photo mode · M auto/manual · Shift/X gear up ·
 Ctrl/Z gear down · H horn · T skip time · G back to the Bengkel. Touch devices get
 on-screen buttons; the prompt pill is tappable for E/R.
 
 ## Debug
-`window.kl` exposes `scene`, `camera`, `car`, `switchCar(id)`, `enterPhoto(preset)`, `exitPhoto`, `photo`, `composer`, `phys`, `race`, `world`, `traffic`, `save`, `enterGarage`, `exitGarage`, `parking`, `startPark(i)`, `exitPark`, `setCam(m)`.
+`window.kl` exposes `scene`, `camera`, `car`, `switchCar(id)`, `enterPhoto(preset)`, `exitPhoto`, `photo`, `composer`, `phys`, `race`, `world`, `traffic`, `save`, `enterGarage`, `exitGarage`, `parking`, `startPark(i)`, `exitPark`, `setCam(m)`, `station`, `walker`, `toggleFoot`, `openFuel`, `closeFuel`, `onFoot`.
 Headless Chromium renders at ~4 fps, so frame dt is capped at 0.05 and the game runs in
 slow motion there; step `kl.phys.step(1/60, input)` directly to test physics.

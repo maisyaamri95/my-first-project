@@ -16,13 +16,18 @@ export interface SaveData {
   races: number;
   wins: number;
   parking: number[]; // best stars per parking level
+  fuel: Record<string, number>; // litres in each car's tank
 }
 const KEY = 'klstreetmod_v1';
+
+/** fuel tank size in litres */
+export const tankOf = (id: string) => ({ saga: 40, pelanduk: 36, merbok: 40, rimau: 50, seladang: 60 } as Record<string, number>)[id] ?? 45;
 
 export function loadSave(from?: unknown): SaveData {
   let s: Partial<SaveData> | null = (from as Partial<SaveData>) ?? null;
   if (!s) { try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { s = null; } }
-  const d: SaveData = { money: 3000, car: 'saga', cars: ['saga', 'pelanduk'], tune: {}, parts: {}, dyno: {}, races: 0, wins: 0, parking: [], ...(s || {}) };
+  const d: SaveData = { money: 3000, car: 'saga', cars: ['saga', 'pelanduk'], tune: {}, parts: {}, dyno: {}, races: 0, wins: 0, parking: [], fuel: {}, ...(s || {}) };
+  d.fuel = d.fuel || {};
   // older saves: hand over the Saga once and drive it
   if (!d.cars.includes('saga')) { d.cars.unshift('saga'); d.car = 'saga'; }
   for (const c of CARS) {
@@ -30,6 +35,7 @@ export function loadSave(from?: unknown): SaveData {
     if (d.tune[c.id].plate === 'WXY 1234') d.tune[c.id].plate = 'BRW 2346'; // old default plate
     d.parts[c.id] = d.parts[c.id] || [];
     d.dyno[c.id] = d.dyno[c.id] || [];
+    if (typeof d.fuel[c.id] !== 'number') d.fuel[c.id] = tankOf(c.id);
   }
   if (!d.cars.includes(d.car)) d.car = d.cars[0];
   return d;

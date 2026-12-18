@@ -255,7 +255,7 @@ export function buildWorld(scene: Scene): World {
     }
   }), true);
   grass.repeat.set(600, 600);
-  const ground = new Mesh(new PlaneGeometry(6000, 6000), new MeshStandardMaterial({ map: grass, roughness: 1 }));
+  const ground = new Mesh(new PlaneGeometry(6000, 6000), new MeshStandardMaterial({ map: grass, roughness: 1, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 8 }));
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.08;
   ground.receiveShadow = true;

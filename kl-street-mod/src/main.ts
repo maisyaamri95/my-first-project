@@ -16,7 +16,9 @@ import { CarPhysics, DriveInput } from './vehicle/CarPhysics';
 import { SkidMarks, Smoke } from './vehicle/Effects';
 import { carById, redlineOf, Tuning } from './vehicle/TuningData';
 import { RaceSystem, Traffic, fmtTime, AICar, PlayerInfo } from './systems/RaceSystem';
-import { GarageUI, loadSave, writeSave } from './systems/GarageUI';
+import { GarageUI, loadSave, writeSave, tankOf } from './systems/GarageUI';
+import { buildFuelStation, FUEL_PRICES, FuelType } from './world/FuelStation';
+import { Walker, OBB } from './systems/OnFoot';
 import { EngineAudio } from './audio/EngineAudio';
 import { PhotoMode, Preset } from './systems/PhotoMode';
 import { ParkingSystem, LEVELS } from './systems/ParkingSystem';
@@ -42,6 +44,8 @@ function boot(hotData: unknown): void {
   const pmrem = new PMREMGenerator(renderer);
 
   const world = buildWorld(scene);
+  const station = buildFuelStation(scene);
+  world.colliders.push(...station.colliders);
 
   // reflections come from the game's own sky, re-baked as the light changes
   const envScene = new Scene();
@@ -116,12 +120,13 @@ function boot(hotData: unknown): void {
     tune = save.tune[id];
     const { x, z } = phys.pos, h = phys.heading;
     car = new CarModel(spec, tune, true);
-    car.setInterior(camMode === 2);
+    car.setInterior(camMode === 2 && !onFoot);
     scene.add(car.root);
     phys = new CarPhysics(spec, tune);
     phys.place(x, z, h);
     attachLights();
     if (orbit) orbit.target.set(x, 0.7, z);
+    renderFuel();
   };
 
   // parked cars in front of the shops (static obstacles)
@@ -212,6 +217,7 @@ function boot(hotData: unknown): void {
     $('photoHint').hidden = p === 'rolling';
   };
   function enterPhoto(p: Preset = 'studio'): void {
+    if (onFoot) { toast('Masuk kereta dulu (F)'); return; }
     if (race.active) { toast('Habiskan lumba dulu'); return; }
     if (mode === 'garage') exitGarage();
     if (mode !== 'photo') {
@@ -256,6 +262,7 @@ function boot(hotData: unknown): void {
   let parkFrom = { x: 0, z: 0, h: 0 };
   const starStr = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
   function openParkMenu(): void {
+    if (onFoot) { toast('Masuk kereta dulu (F)'); return; }
     if (race.active) { toast('Habiskan lumba dulu'); return; }
     if (mode === 'garage') exitGarage();
     if (mode === 'photo') exitPhoto();
@@ -307,12 +314,12 @@ function boot(hotData: unknown): void {
   let timeT = 0;
   const cycleCam = () => {
     camMode = (camMode + 1) % 4;
-    car.setInterior(camMode === 2);
+    car.setInterior(camMode === 2 && !onFoot);
     toast(['Kamera: belakang', 'Kamera: jauh', 'Kamera: dalam kereta', 'Kamera: atas'][camMode]);
   };
   const skipTime = () => { timeT += 60; toast('Masa dilangkau'); };
   const onR = () => {
-    if (mode !== 'drive' || parking.active) return;
+    if (mode !== 'drive' || parking.active || onFoot) return;
     if (race.active) { race.cancel(); $('race').hidden = true; $('count').hidden = true; toast('Lumba dibatalkan'); return; }
     const p = race.start(traffic);
     phys.place(p.x, p.z, p.h);
@@ -325,8 +332,9 @@ function boot(hotData: unknown): void {
     keys.add(e.code);
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (e.repeat) return;
-    if (e.code === 'KeyE' && mode !== 'photo') { if (mode === 'garage') exitGarage(); else if (nearBengkel()) enterGarage(); }
-    if (e.code === 'Escape') { exitGarage(); exitPhoto(); }
+    if (e.code === 'KeyE' && mode !== 'photo') { if (mode === 'garage') exitGarage(); else if (!fuelUI.hidden) closeFuel(); else if (act?.key === 'E') act.fn(); }
+    if (e.code === 'KeyF' && mode === 'drive') toggleFoot();
+    if (e.code === 'Escape') { exitGarage(); exitPhoto(); closeFuel(); }
     if (e.code === 'KeyP') { if (mode === 'photo') exitPhoto(); else enterPhoto(); }
     if (e.code === 'KeyK' && mode !== 'photo') { if (!pkMenu.hidden) pkMenu.hidden = true; else openParkMenu(); }
     if (e.code === 'KeyR') onR();
@@ -334,9 +342,11 @@ function boot(hotData: unknown): void {
     if (e.code === 'KeyT') skipTime();
     if (e.code === 'KeyH') audio.horn(true);
     if (e.code === 'KeyG' && parking.active) { exitPark(); return; }
+    if (e.code === 'KeyG' && act?.key === 'G') { act.fn(); return; }
+    if (e.code === 'KeyG' && onFoot) return;
     if (e.code === 'KeyG' && mode === 'drive' && !race.active) { phys.place(world.spawn.x, world.spawn.z, world.spawn.h); camHead = world.spawn.h; }
     if (e.code === 'KeyM' && mode === 'drive') { tune.manual = !tune.manual; writeSave(save); toast(tune.manual ? 'Gearbox: MANUAL (Shift/X naik, Ctrl/Z turun)' : 'Gearbox: AUTO'); updateTouchGears(); }
-    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyX') shiftUpEdge = true;
+    if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyX') && !onFoot) shiftUpEdge = true;
     if (e.code === 'ControlLeft' || e.code === 'ControlRight' || e.code === 'KeyZ') shiftDownEdge = true;
   });
   addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'KeyH') audio.horn(false); });
@@ -372,10 +382,7 @@ function boot(hotData: unknown): void {
   // prompt button acts like E / R on touch
   const promptEl = $('prompt');
   promptEl.style.pointerEvents = 'auto';
-  promptEl.addEventListener('click', () => {
-    if (nearBengkel()) enterGarage();
-    else if (race.nearStart(phys.pos) && !race.active) onR();
-  });
+  promptEl.addEventListener('click', () => { act?.fn(); });
 
   const nearBengkel = () => Math.hypot(phys.pos.x - world.bengkel.x, phys.pos.z - world.bengkel.z) < 5.5;
 
@@ -397,6 +404,168 @@ function boot(hotData: unknown): void {
     };
     shiftUpEdge = shiftDownEdge = false;
     return inp;
+  };
+
+  // ---------------------------------------------------------------- fuel
+  const fuelHud = $('fuelHud'), fuelBar = $('fuelBar'), fuelTxt = $('fuelTxt');
+  let lowWarned = false, emptyWarned = false;
+  const fuelL = () => save.fuel[spec.id] ?? tankOf(spec.id);
+  const renderFuel = () => {
+    const tank = tankOf(spec.id), l = fuelL(), f = l / tank;
+    fuelBar.style.width = (f * 100).toFixed(1) + '%';
+    fuelBar.style.background = f < 0.15 ? '#ff3b2f' : f < 0.3 ? '#ff9a2a' : '#3ee07a';
+    fuelTxt.textContent = l.toFixed(1) + ' L';
+    fuelHud.classList.toggle('low', f < 0.15);
+  };
+  const fuelUI = $('fuelUI');
+  let fuelType: FuelType = 'ron95', fuelAmt = 0, pumping = false, pumped = 0, pumpTick = 0;
+  const renderFuelUI = () => {
+    const tank = tankOf(spec.id), l = fuelL();
+    $('fuState').textContent = `${spec.name} · tangki ${l.toFixed(1)} / ${tank} L`;
+    ($('fuTankBar')).style.width = (l / tank * 100).toFixed(1) + '%';
+    $('fuL').textContent = pumped.toFixed(2);
+    $('fuRM').textContent = 'RM' + (pumped * FUEL_PRICES[fuelType]).toFixed(2);
+    fuelUI.querySelectorAll<HTMLButtonElement>('[data-t]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.t === fuelType)); b.disabled = pumping; });
+    fuelUI.querySelectorAll<HTMLButtonElement>('[data-a]').forEach(b => { b.setAttribute('aria-pressed', String(Number(b.dataset.a) === fuelAmt)); b.disabled = pumping; });
+    ($('fuGo') as HTMLButtonElement).textContent = pumping ? 'BERHENTI' : 'ISI MINYAK';
+  };
+  const openFuel = () => {
+    if (mode !== 'drive') return;
+    pumped = 0; pumping = false;
+    fuelUI.hidden = false; phys.frozen = true;
+    renderFuelUI();
+  };
+  const finishPump = () => {
+    if (!pumping) return;
+    pumping = false; station.setPumping(false);
+    const cost = pumped * FUEL_PRICES[fuelType];
+    if (pumped > 0.01) { audio.cash(); toast(`Siap isi ${pumped.toFixed(1)} L ${fuelType.toUpperCase()} · RM${cost.toFixed(2)}`); }
+    writeSave(save); renderFuelUI();
+  };
+  function closeFuel(): void {
+    if (fuelUI.hidden) return;
+    finishPump();
+    fuelUI.hidden = true;
+    if (!race.active) phys.frozen = false;
+  }
+  fuelUI.addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest('button');
+    if (!b) return;
+    if (b.dataset.t) fuelType = b.dataset.t as FuelType;
+    if (b.dataset.a) fuelAmt = Number(b.dataset.a);
+    if (b.id === 'fuClose') { closeFuel(); return; }
+    if (b.id === 'fuGo') {
+      if (pumping) { finishPump(); return; }
+      if (fuelL() > tankOf(spec.id) - 0.2) { toast('Tangki dah penuh'); return; }
+      if (save.money < FUEL_PRICES[fuelType]) { toast('Duit tak cukup'); return; }
+      pumped = 0; pumping = true; pumpTick = 0; station.setPumping(true);
+    }
+    renderFuelUI();
+  });
+  const pump = (dt: number) => {
+    if (!pumping) return;
+    const price = FUEL_PRICES[fuelType], tank = tankOf(spec.id);
+    let add = 6 * dt;
+    add = Math.min(add, tank - fuelL(), save.money / price);
+    if (fuelAmt > 0) add = Math.min(add, fuelAmt / price - pumped);
+    add = Math.max(0, add);
+    save.fuel[spec.id] = fuelL() + add;
+    save.money -= add * price;
+    pumped += add;
+    pumpTick += add;
+    if (pumpTick > 1) { pumpTick -= 1; audio.beep(1500, 0.04); }
+    renderCash(); renderFuel(); renderFuelUI();
+    if (add < 1e-4) finishPump();
+    if (fuelL() > tank * 0.15) lowWarned = emptyWarned = false;
+  };
+  const burnFuel = (dt: number) => {
+    const rl = redlineOf(spec, tune);
+    const burn = (0.0012 + phys.throttle * (phys.rpm / rl) * 0.045) * (1 + tune.stage * 0.2) * Math.sqrt(spec.torque / 150);
+    save.fuel[spec.id] = Math.max(0, fuelL() - burn * dt);
+    const f = fuelL() / tankOf(spec.id);
+    if (f < 0.15 && !lowWarned) { lowWarned = true; toast('Minyak rendah! Pergi Stesen Minyak KITA (M di peta)'); }
+    if (fuelL() <= 0 && !emptyWarned) { emptyWarned = true; toast('Minyak habis! Tekan G untuk panggil tunda (RM50)'); }
+  };
+  const tow = () => {
+    const l = station.lanes[0];
+    phys.place(l.x - 2.5, l.z, Math.PI / 2);
+    camHead = Math.PI / 2;
+    save.fuel[spec.id] = fuelL() + 5;
+    save.money = Math.max(0, save.money - 50);
+    renderCash(); renderFuel(); writeSave(save);
+    toast('Lori tunda hantar ke stesen minyak (RM50) + 5 L percuma');
+  };
+  const buy = (what: string, price: number) => {
+    if (save.money < price) { toast('Duit tak cukup'); return; }
+    save.money -= price; renderCash(); audio.cash(); writeSave(save);
+    toast(`${what}. Sedap! −RM${price.toFixed(2)}`);
+  };
+  renderFuel();
+
+  // ---------------------------------------------------------------- on foot
+  const walker = new Walker(scene);
+  let onFoot = false;
+  const MAMAK = new Vector3(-25, 0, -289.6);
+  const footLabels = () => {
+    $('tGas').textContent = onFoot ? 'JALAN' : 'GAS';
+    $('tBrake').textContent = onFoot ? 'UNDUR' : 'BREK';
+    $('tHB').textContent = onFoot ? 'LARI' : 'HB';
+    $('bFoot').textContent = onFoot ? 'MASUK' : 'KELUAR';
+    document.body.classList.toggle('on-foot', onFoot);
+  };
+  const nearCar = () => Math.hypot(walker.pos.x - phys.pos.x, walker.pos.z - phys.pos.z) < spec.L / 2 + 1.4;
+  function toggleFoot(): void {
+    if (mode !== 'drive') return;
+    if (!onFoot) {
+      if (race.active || parking.active) { toast('Tak boleh keluar kereta masa lumba atau parking'); return; }
+      if (phys.kmh > 6) { toast('Berhenti dulu sebelum keluar kereta'); return; }
+      closeFuel();
+      // driver's door is on the right (local -x) in a right-hand-drive car
+      const h = phys.heading, o = spec.W / 2 + 0.5;
+      walker.place(phys.pos.x - Math.cos(h) * o + Math.sin(h) * 0.3, phys.pos.z + Math.sin(h) * o + Math.cos(h) * 0.3, h);
+      onFoot = true; walker.root.visible = true;
+      car.setInterior(false);
+      camHead = h;
+      audio.thud(2.5);
+      toast(touch ? 'Keluar kereta. JALAN / LARI, ◀ ▶ pusing' : 'Keluar kereta. W jalan, Shift lari, A D pusing, F masuk semula');
+    } else {
+      if (!nearCar()) { toast('Pergi dekat kereta dulu untuk masuk'); return; }
+      onFoot = false; walker.root.visible = false;
+      car.setInterior(camMode === 2);
+      camHead = phys.heading;
+      audio.thud(2.5);
+    }
+    footLabels();
+  }
+  $('bFoot').onclick = () => toggleFoot();
+  const walkObstacles = (): OBB[] => [
+    { x: phys.pos.x, z: phys.pos.z, h: phys.heading, hw: spec.W / 2, hl: spec.L / 2 },
+    ...statics.map(o => ({ x: o.pos.x, z: o.pos.z, h: o.heading, hw: 0.85, hl: 2.0 })),
+    ...traffic.cars.map(c => ({ x: c.pos.x, z: c.pos.z, h: c.heading, hw: 0.9, hl: 2.1, speed: c.speed })),
+    ...race.rivals.filter(r => r.model.root.visible).map(c => ({ x: c.pos.x, z: c.pos.z, h: c.heading, hw: 0.9, hl: 2.1, speed: c.speed })),
+  ];
+
+  // ---------------------------------------------------------------- context action (E / F / R / G)
+  type Act = { key: string; text: string; fn: () => void } | null;
+  let act: Act = null;
+  const findAct = (): Act => {
+    if (mode !== 'drive' || parking.active || !fuelUI.hidden) return null;
+    if (onFoot) {
+      const w = walker.pos;
+      if (Math.hypot(w.x - station.kiosk.x, w.z - station.kiosk.z) < 2.6) return { key: 'E', text: 'beli air tin sejuk (RM2.50)', fn: () => buy('Air tin sejuk', 2.5) };
+      if (Math.hypot(w.x - MAMAK.x, w.z - MAMAK.z) < 3.2) return { key: 'E', text: 'order teh tarik (RM2.80)', fn: () => buy('Teh tarik kurang manis', 2.8) };
+      if (nearCar() && station.inLane(phys.pos.x, phys.pos.z)) return { key: 'E', text: 'isi minyak', fn: openFuel };
+      if (nearCar()) return { key: 'F', text: 'masuk kereta', fn: toggleFoot };
+      return null;
+    }
+    if (nearBengkel()) return { key: 'E', text: 'masuk Bengkel', fn: enterGarage };
+    if (station.inLane(phys.pos.x, phys.pos.z)) {
+      if (phys.kmh < 3) return { key: 'E', text: 'isi minyak', fn: openFuel };
+      return { key: '', text: 'Berhenti dalam petak untuk isi minyak', fn: () => {} };
+    }
+    if (race.nearStart(phys.pos) && !race.active) return { key: 'R', text: 'mula lumba (2 pusingan)', fn: onR };
+    if (fuelL() <= 0 && !race.active) return { key: 'G', text: 'panggil lori tunda (RM50)', fn: tow };
+    return null;
   };
 
   // ---------------------------------------------------------------- collisions
@@ -529,8 +698,12 @@ function boot(hotData: unknown): void {
       c.fillStyle = '#ff9a2a';
       for (const r of race.rivals) { c.beginPath(); c.arc(mx(r.pos.x), mz(r.pos.z), 5, 0, 7); c.fill(); }
     }
+    c.fillStyle = '#0d7f78'; c.beginPath(); c.arc(mx(station.center.x), mz(station.center.z), 7, 0, 7); c.fill();
+    c.fillStyle = '#fff'; c.fillText('M', mx(station.center.x), mz(station.center.z) + 4);
+    if (onFoot) { c.fillStyle = '#ffd21f'; c.fillRect(mx(phys.pos.x) - 3, mz(phys.pos.z) - 3, 6, 6); }
     // player arrow
-    c.save(); c.translate(mx(phys.pos.x), mz(phys.pos.z)); c.rotate(phys.heading + Math.PI);
+    const pp = onFoot ? walker.pos : phys.pos, ph = onFoot ? walker.heading : phys.heading;
+    c.save(); c.translate(mx(pp.x), mz(pp.z)); c.rotate(ph + Math.PI);
     c.fillStyle = '#ffd21f'; c.beginPath(); c.moveTo(0, -10); c.lineTo(7, 8); c.lineTo(-7, 8); c.closePath(); c.fill();
     c.restore();
   };
@@ -568,6 +741,7 @@ function boot(hotData: unknown): void {
     // day / night: starts at sunset, night at 150 s, back to sunset at 300 s
     const nightK = mode === 'photo' ? photo.nightK : (1 - Math.cos(timeT / 300 * Math.PI * 2)) / 2;
     world.setNight(nightK);
+    station.setNight(nightK);
     if (mode === 'photo' && photo.env) {
       scene.environment = photo.env;
       scene.environmentIntensity = photo.envIntensity;
@@ -584,12 +758,25 @@ function boot(hotData: unknown): void {
     spot.castShadow = false;
 
     const inp = readInput(dt);
+    if (onFoot) { inp.throttle = 0; inp.brake = 0; inp.steer = 0; inp.handbrake = true; }
+    else if (mode === 'drive' && fuelL() <= 0) inp.throttle = 0;
     if (mode === 'garage') {
       inp.throttle = dyno.on ? dyno.throttle : 0;
     }
     phys.step(dt, inp);
     if (mode === 'garage' && dyno.on) phys.rpm = dyno.rpm;
     if (phys.lastShift) audio.shift();
+    if (mode === 'drive' && !parking.active && !race.active && !onFoot) burnFuel(dt);
+    pump(dt);
+    if (onFoot && mode === 'drive') {
+      const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || !!tbtn.hb;
+      walker.update(dt, {
+        fwd: (keys.has('KeyW') || keys.has('ArrowUp') || tbtn.g ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') || tbtn.b ? 1 : 0),
+        turn: (keys.has('KeyA') || keys.has('ArrowLeft') || tbtn.l ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') || tbtn.r ? 1 : 0),
+        run,
+      }, world.colliders, walkObstacles());
+      if (walker.bumped > 0.55) { audio.thud(5); toast('Aduh! Hati-hati melintas jalan.'); }
+    }
     const impact = mode === 'drive' ? collide() : 0;
     if (impact > 4) { audio.thud(impact); phys.kick(-impact * 0.08); if (driftScore > 0) { driftScore = 0; toast('Drift gagal, langgar!'); } }
     if (!surfaceRoad && phys.kmh > 15 && Math.random() < dt * 8) phys.kick((Math.random() - 0.5) * 0.8);
@@ -690,11 +877,9 @@ function boot(hotData: unknown): void {
     }
 
     // prompts
+    act = findAct();
     let prompt = '';
-    if (mode === 'drive') {
-      if (nearBengkel()) prompt = touch ? 'Ketik sini untuk masuk Bengkel' : 'Tekan <kbd>E</kbd> untuk masuk Bengkel';
-      else if (race.nearStart(phys.pos) && !race.active) prompt = touch ? 'Ketik sini untuk mula lumba' : 'Tekan <kbd>R</kbd> untuk mula lumba (2 pusingan)';
-    }
+    if (act) prompt = !act.key ? act.text : touch ? 'Ketik sini untuk ' + act.text : `Tekan <kbd>${act.key}</kbd> untuk ${act.text}`;
     promptEl.hidden = !prompt;
     if (prompt && promptEl.innerHTML !== prompt) promptEl.innerHTML = prompt;
 
@@ -734,15 +919,23 @@ function boot(hotData: unknown): void {
         camera.position.lerp(camPos, 1 - Math.exp(-dt * 10));
         look.set(phys.pos.x + Math.sin(camHead) * 3, 0.9, phys.pos.z + Math.cos(camHead) * 3);
       }
+      if (onFoot) {
+        let wd = walker.heading - camHead; wd = Math.atan2(Math.sin(wd), Math.cos(wd));
+        camHead += wd * Math.min(1, dt * 4);
+        const wp = walker.pos;
+        camPos.set(wp.x - Math.sin(camHead) * 3.6, 2.1, wp.z - Math.cos(camHead) * 3.6);
+        camera.position.lerp(camPos, 1 - Math.exp(-dt * 8));
+        look.set(wp.x + Math.sin(camHead) * 1.6, 1.35, wp.z + Math.cos(camHead) * 1.6);
+      }
       camera.lookAt(look);
-      const fov = camMode === 2 ? 72 : camMode === 3 ? 50 : 62 + Math.min(16, phys.kmh * 0.075);
+      const fov = onFoot ? 58 : camMode === 2 ? 72 : camMode === 3 ? 50 : 62 + Math.min(16, phys.kmh * 0.075);
       if (Math.abs(camera.fov - fov) > 0.1) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
     }
 
     // shadows follow the car
     tmp.set(-0.45, 0.42, 0.89).normalize();
     if (nightK > 0.5) tmp.set(0.5, 0.6, -0.6).normalize();
-    const focus = mode === 'photo' ? car.root.position : phys.pos;
+    const focus = mode === 'photo' ? car.root.position : onFoot ? walker.pos : phys.pos;
     world.sun.position.set(focus.x + tmp.x * 120, tmp.y * 120, focus.z + tmp.z * 120);
     world.sun.target.position.set(focus.x, 0, focus.z);
     world.update(dt, clock, camera.position);
@@ -756,7 +949,7 @@ function boot(hotData: unknown): void {
   };
 
   // handle for automated tests and the browser console
-  (window as unknown as { kl: unknown }).kl = { scene, camera, get phys() { return phys; }, race, world, traffic, save, enterGarage, exitGarage, garage, switchCar, enterPhoto, exitPhoto, photo, composer, parking, startPark, exitPark, setCam: (m: number) => { camMode = m; car.setInterior(m === 2); }, get car() { return car; } };
+  (window as unknown as { kl: unknown }).kl = { scene, camera, get phys() { return phys; }, race, world, traffic, save, enterGarage, exitGarage, garage, switchCar, enterPhoto, exitPhoto, photo, composer, parking, startPark, exitPark, station, walker, toggleFoot, openFuel, closeFuel, get onFoot() { return onFoot; }, setCam: (m: number) => { camMode = m; car.setInterior(m === 2); }, get car() { return car; } };
 
   $('loading').hidden = true;
   requestAnimationFrame(frame);

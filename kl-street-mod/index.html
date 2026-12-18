@@ -22,6 +22,18 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--yel);outline-of
 #tl{top:12px;left:12px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 .pill{background:rgba(10,11,15,.72);border-radius:12px;padding:6px 12px;backdrop-filter:blur(4px)}
 #cash{font-size:24px;color:var(--yel)}
+#fuelHud{display:flex;align-items:center;gap:8px;font-size:14px;font-family:"Chakra Petch"}
+#fuelHud .fb{width:88px;height:8px;border-radius:4px;background:#2b2e38;overflow:hidden}#fuelHud .fb i{display:block;height:100%;width:100%}
+#fuelHud.low{animation:blink 1s steps(2) infinite}@keyframes blink{50%{opacity:.35}}
+body.on-foot #speedo{display:none!important}
+#fuelUI{position:fixed;left:14px;top:50%;transform:translateY(-50%);z-index:7;width:min(360px,calc(100vw - 28px));background:var(--panel);border-radius:18px;padding:18px;border-top:5px solid #0d7f78;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+#fuelUI h2{font-size:20px}#fuState{color:var(--mute);margin:4px 0 0;font-size:14px}
+.seg{display:flex;gap:6px;margin-top:12px}.seg button{flex:1;background:var(--card);font-weight:700;padding:6px 4px;display:flex;flex-direction:column;align-items:center;line-height:1.2}
+.seg button small{font-weight:500;color:var(--mute);font-size:12px}.seg button[aria-pressed=true]{background:var(--yel);color:#111}.seg button[aria-pressed=true] small{color:#333}
+.seg button:disabled{opacity:.5;cursor:default}
+.fuTank{height:10px;border-radius:5px;background:#2b2e38;overflow:hidden;margin-top:8px}.fuTank i{display:block;height:100%;background:#3ee07a;width:0}
+.fuMeter{display:flex;gap:8px;margin-top:12px}.fuMeter span{flex:1;background:#06140f;border-radius:10px;padding:6px 12px;color:var(--mute);font-size:12px;display:flex;flex-direction:column}
+.fuMeter b{font-size:28px;color:#3ee07a;font-family:"Chakra Petch"}
 #drift{font-size:17px;color:#fff;background:rgba(255,59,47,.85)}
 #tr{top:12px;right:12px;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 #mini{width:190px;height:130px;border-radius:14px;background:rgba(10,11,15,.72)}
@@ -138,12 +150,14 @@ body.in-parking #mini,body.in-parking #prompt{display:none!important}
 
 <div class="hud" id="tl">
   <div class="pill num" id="cash">RM0</div>
+  <div class="pill" id="fuelHud" title="Minyak"><span>⛽</span><div class="fb"><i id="fuelBar"></i></div><span id="fuelTxt">40.0 L</span></div>
   <div class="pill num" id="drift" hidden></div>
 </div>
 <div class="hud" id="tr">
   <canvas id="mini" width="380" height="260"></canvas>
   <div class="icons">
     <button id="bQual" title="Kualiti grafik">HD</button>
+    <button id="bFoot" title="Keluar / masuk kereta (F)">KELUAR</button>
     <button id="bPark" title="Mod Parking (K)">PARKING</button>
     <button id="bPhoto" title="Mod Foto (P)">FOTO</button>
     <button id="bCam" title="Tukar kamera (C)">CAM</button>
@@ -197,6 +211,16 @@ body.in-parking #mini,body.in-parking #prompt{display:none!important}
   </div>
 </div>
 
+<div id="fuelUI" hidden>
+  <h2>STESEN MINYAK KITA</h2>
+  <p id="fuState">Tangki</p>
+  <div class="fuTank"><i id="fuTankBar"></i></div>
+  <div class="seg"><button data-t="ron95">RON95<small>RM1.99 / L</small></button><button data-t="ron97">RON97<small>RM3.18 / L</small></button></div>
+  <div class="seg"><button data-a="10">RM10</button><button data-a="20">RM20</button><button data-a="50">RM50</button><button data-a="0">PENUH</button></div>
+  <div class="fuMeter num"><span>Liter<b id="fuL">0.00</b></span><span>Bayar<b id="fuRM">RM0.00</b></span></div>
+  <div class="btnrow"><button class="go2" id="fuGo">ISI MINYAK</button><button id="fuClose">Tutup</button></div>
+</div>
+
 <div id="photo" hidden>
   <button data-p="studio">Studio</button><button data-p="wet">Malam Basah KL</button>
   <button data-p="rolling">Rolling Shot</button><button data-p="stance">Stance Parking</button>
@@ -211,7 +235,7 @@ body.in-parking #mini,body.in-parking #prompt{display:none!important}
     <div class="keys">
       <span><b>W / ↑</b> minyak</span><span><b>S / ↓</b> brek / reverse</span>
       <span><b>A D / ← →</b> stereng</span><span><b>Space</b> handbrake (drift)</span>
-      <span><b>E</b> masuk bengkel</span><span><b>R</b> mula / batal lumba</span>
+      <span><b>E</b> bengkel / isi minyak / beli</span><span><b>F</b> keluar / masuk kereta (jalan kaki)</span><span><b>Shift</b> lari (masa jalan kaki)</span><span><b>Peta</b> ikon M = stesen minyak</span><span><b>R</b> mula / batal lumba</span>
       <span><b>C</b> tukar kamera</span><span><b>M</b> auto / manual</span>
       <span><b>Shift · Ctrl</b> naik · turun gear</span><span><b>H</b> hon</span>
       <span><b>T</b> langkau masa</span><span><b>G</b> balik ke bengkel</span>
