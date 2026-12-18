@@ -62,7 +62,7 @@ Bloom strength drops in photo mode (punctual lights on glossy glass/floors were 
 Saga MC2 1.3 (start car, silver metallic sedan styled after the Malaysian Saga MC2 press photo: swept headlamps,
 honeycomb upper grille with a red V accent line, wide honeycomb lower grille, slanted LED DRL strips, body-colour lip,
 gloss-black mirrors, 15" dual-tone 'premium' rims as standard, wedge tail lamps + boot chrome strip,
-chrome belt line, 14" twin-spoke 'oem' alloys, 4-speed auto; no maker logos/badges; `style: 'saga'`
+chrome belt line, 14" twin-spoke 'oem' alloys, 4-speed auto; PROTON and SAGA chrome lettering on the boot (plain text, no emblem); `style: 'saga'`
 drives `CarModel.sagaFace`). Premium trim in the Bengkel: rim 'premium' (15" dual-tone: gloss-black
 spokes + machined face in the rim colour), kit 'blackRoof' (gloss-black roof & mirrors), Saga paint colours. Older saves get the Saga added and selected once.
 Pelanduk 660 (free, boxy mini hatch), Merbok 1.5 (compact hatch, RM15k),

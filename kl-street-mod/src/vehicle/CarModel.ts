@@ -427,7 +427,7 @@ function seatsGeo(spec: CarSpec): BufferGeometry {
       const bench = new BoxGeometry(spec.W - 0.4, 0.5, 0.12);
       bench.rotateX(-0.25); bench.translate(0, belt - 0.02, rz);
       parts.push(bench);
-      for (const sx of [1, -1]) { const h = new BoxGeometry(0.22, 0.13, 0.08); h.translate(sx * spec.W * 0.22, belt + 0.28, rz - 0.07); parts.push(h); }
+      for (const sx of [1, -1]) { const h = new BoxGeometry(0.18, 0.1, 0.07); h.translate(sx * spec.W * 0.22, belt + 0.24, rz - 0.07); parts.push(h); }
     }
     const dash = new BoxGeometry(spec.W - 0.25, 0.16, 0.42);
     dash.translate(0, interp(top, cab[0][0]) + 0.02, cab[0][0] - 0.3);
@@ -671,6 +671,19 @@ export class CarModel {
     for (const dy of [-0.035, 0.0, 0.035]) place(new Mesh(new BoxGeometry(0.86, 0.01, 0.02), gloBlack), 0, gy + dy, true, 0.012);
     place(new Mesh(new BoxGeometry(spec.W * 0.84, 0.03, 0.09), this.paint), 0, spec.bottom + 0.035, true, -0.02);
     place(new Mesh(new BoxGeometry(spec.W * 0.8, 0.014, 0.1), gloBlack), 0, spec.bottom + 0.012, true, -0.012);
+    // chrome lettering on the boot lid
+    const word = (text: string, w: number, h: number) => {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 96;
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#fff'; g.font = '700 74px "Chakra Petch", Barlow, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      (g as unknown as { letterSpacing: string }).letterSpacing = '14px';
+      g.fillText(text, 256, 50);
+      const t = new CanvasTexture(c);
+      const m = new MeshStandardMaterial({ color: 0x55585e, metalness: 1, roughness: 0.12, alphaMap: t, transparent: true, depthWrite: false });
+      return new Mesh(new PlaneGeometry(w, h), m);
+    };
+    place(word('PROTON', 0.42, 0.08), 0, ty + 0.05, false, 0.006);
+    place(word('SAGA', 0.2, 0.045), -0.34, ty - 0.13, false, 0.006);
     // chrome strip on the boot lid between the tail lamps, and the plate recess
     place(new Mesh(new BoxGeometry(0.62, 0.02, 0.02), chromeMat), 0, ty + 0.0, false, 0.0);
     place(new Mesh(new BoxGeometry(0.58, 0.17, 0.02), darkMat), 0, spec.bottom + 0.3, false, -0.008);
