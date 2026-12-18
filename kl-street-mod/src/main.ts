@@ -19,6 +19,7 @@ import { RaceSystem, Traffic, fmtTime, AICar, PlayerInfo } from './systems/RaceS
 import { GarageUI, loadSave, writeSave } from './systems/GarageUI';
 import { EngineAudio } from './audio/EngineAudio';
 import { PhotoMode, Preset } from './systems/PhotoMode';
+import { ParkingSystem, LEVELS } from './systems/ParkingSystem';
 
 type Hot = { snapshot(fn: () => unknown): void; ready(fn: (d: unknown) => void): void; data?: unknown };
 const hot = (window as unknown as { claude?: { hot?: Hot } }).claude?.hot;
@@ -115,6 +116,7 @@ function boot(hotData: unknown): void {
     tune = save.tune[id];
     const { x, z } = phys.pos, h = phys.heading;
     car = new CarModel(spec, tune, true);
+    car.setInterior(camMode === 2);
     scene.add(car.root);
     phys = new CarPhysics(spec, tune);
     phys.place(x, z, h);
@@ -136,6 +138,8 @@ function boot(hotData: unknown): void {
 
   const traffic = new Traffic(scene, track, touch ? 10 : 14);
   const race = new RaceSystem(scene, world);
+  const parking = new ParkingSystem(scene);
+  let parkCrash = false;
   const audio = new EngineAudio();
   race.onBeep = f => audio.beep(f, f > 1000 ? 0.5 : 0.2);
   const skids = new SkidMarks(scene);
@@ -247,16 +251,68 @@ function boot(hotData: unknown): void {
     toast('Gambar disimpan');
   };
 
+  // ---------------------------------------------------------------- parking mode
+  const pkMenu = $('pkMenu'), pkRes = $('pkRes'), pkHud = $('pkHud'), pkBtns = $('pkBtns');
+  let parkFrom = { x: 0, z: 0, h: 0 };
+  const starStr = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
+  function openParkMenu(): void {
+    if (race.active) { toast('Habiskan lumba dulu'); return; }
+    if (mode === 'garage') exitGarage();
+    if (mode === 'photo') exitPhoto();
+    const best = save.parking;
+    $('pkGrid').innerHTML = LEVELS.map((L, i) => {
+      const locked = i > 0 && !(best[i - 1] > 0);
+      return `<button data-l="${i}" ${locked ? 'disabled' : ''}><b>${i + 1}. ${L.name}</b><small>${L.hint}</small><span class="st">${locked ? '🔒' : starStr(best[i] || 0)}</span></button>`;
+    }).join('');
+    $('pkGrid').querySelectorAll<HTMLButtonElement>('[data-l]').forEach(b => { b.onclick = () => startPark(+b.dataset.l!); });
+    pkRes.hidden = true;
+    pkMenu.hidden = false;
+  }
+  function startPark(i: number): void {
+    if (!parking.active) parkFrom = { x: phys.pos.x, z: phys.pos.z, h: phys.heading };
+    pkMenu.hidden = pkRes.hidden = true;
+    parking.start(i, phys, spec);
+    camHead = phys.heading;
+    document.body.classList.add('in-parking');
+    pkHud.hidden = pkBtns.hidden = false;
+    $('pkLvl').textContent = String(i + 1);
+    $('pkHint').textContent = LEVELS[i].hint;
+    driftScore = 0;
+  }
+  function exitPark(): void {
+    if (!parking.active) { pkMenu.hidden = true; return; }
+    parking.exit();
+    pkMenu.hidden = pkRes.hidden = pkHud.hidden = pkBtns.hidden = true;
+    document.body.classList.remove('in-parking');
+    phys.place(parkFrom.x, parkFrom.z, parkFrom.h);
+    phys.frozen = false;
+    camHead = parkFrom.h;
+    lastPos.set(0, -999, 0);
+  }
+  $('bPark').onclick = openParkMenu;
+  $('pkClose').onclick = () => { pkMenu.hidden = true; };
+  $('pkRetry').onclick = () => startPark(parking.level);
+  $('pkList').onclick = openParkMenu;
+  $('pkQuit').onclick = exitPark;
+  $('pkAgain').onclick = () => startPark(parking.level);
+  $('pkMenuBtn').onclick = openParkMenu;
+  $('pkOut').onclick = exitPark;
+  $('pkNext').onclick = () => startPark(Math.min(LEVELS.length - 1, parking.level + 1));
+
   // ---------------------------------------------------------------- input
   const keys = new Set<string>();
   const tbtn: Record<string, boolean> = {};
   let shiftUpEdge = false, shiftDownEdge = false;
   let camMode = 0;
   let timeT = 0;
-  const cycleCam = () => { camMode = (camMode + 1) % 3; toast(['Kamera: belakang', 'Kamera: jauh', 'Kamera: bonet'][camMode]); };
+  const cycleCam = () => {
+    camMode = (camMode + 1) % 4;
+    car.setInterior(camMode === 2);
+    toast(['Kamera: belakang', 'Kamera: jauh', 'Kamera: dalam kereta', 'Kamera: atas'][camMode]);
+  };
   const skipTime = () => { timeT += 60; toast('Masa dilangkau'); };
   const onR = () => {
-    if (mode !== 'drive') return;
+    if (mode !== 'drive' || parking.active) return;
     if (race.active) { race.cancel(); $('race').hidden = true; $('count').hidden = true; toast('Lumba dibatalkan'); return; }
     const p = race.start(traffic);
     phys.place(p.x, p.z, p.h);
@@ -272,10 +328,12 @@ function boot(hotData: unknown): void {
     if (e.code === 'KeyE' && mode !== 'photo') { if (mode === 'garage') exitGarage(); else if (nearBengkel()) enterGarage(); }
     if (e.code === 'Escape') { exitGarage(); exitPhoto(); }
     if (e.code === 'KeyP') { if (mode === 'photo') exitPhoto(); else enterPhoto(); }
+    if (e.code === 'KeyK' && mode !== 'photo') { if (!pkMenu.hidden) pkMenu.hidden = true; else openParkMenu(); }
     if (e.code === 'KeyR') onR();
     if (e.code === 'KeyC') cycleCam();
     if (e.code === 'KeyT') skipTime();
     if (e.code === 'KeyH') audio.horn(true);
+    if (e.code === 'KeyG' && parking.active) { exitPark(); return; }
     if (e.code === 'KeyG' && mode === 'drive' && !race.active) { phys.place(world.spawn.x, world.spawn.z, world.spawn.h); camHead = world.spawn.h; }
     if (e.code === 'KeyM' && mode === 'drive') { tune.manual = !tune.manual; writeSave(save); toast(tune.manual ? 'Gearbox: MANUAL (Shift/X naik, Ctrl/Z turun)' : 'Gearbox: AUTO'); updateTouchGears(); }
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyX') shiftUpEdge = true;
@@ -346,6 +404,13 @@ function boot(hotData: unknown): void {
   const lastPos = new Vector3(world.spawn.x, 0, world.spawn.z);
   const RAIL = world.halfW + 0.7, CARR = 0.95;
   const collide = (): number => {
+    if (parking.active) {
+      const r = parking.collide(phys, spec);
+      parkCrash = r.crash;
+      surfaceRoad = true; phys.surfaceGrip = 1; phys.surfaceDrag = 0;
+      lastPos.copy(phys.pos);
+      return r.impact;
+    }
     let impact = 0;
     for (const b of world.colliders) {
       const x = phys.pos.x, z = phys.pos.z, m = 1.2;
@@ -528,6 +593,30 @@ function boot(hotData: unknown): void {
     const impact = mode === 'drive' ? collide() : 0;
     if (impact > 4) { audio.thud(impact); phys.kick(-impact * 0.08); if (driftScore > 0) { driftScore = 0; toast('Drift gagal, langgar!'); } }
     if (!surfaceRoad && phys.kmh > 15 && Math.random() < dt * 8) phys.kick((Math.random() - 0.5) * 0.8);
+    if (parking.active && mode === 'drive') {
+      const res = parking.update(dt, phys, spec, parkCrash);
+      parkCrash = false;
+      $('pkTime').textContent = String(Math.max(0, Math.ceil(parking.timer)));
+      $('pkCone').textContent = String(parking.coneHits);
+      ($('pkBar').firstElementChild as HTMLElement).style.width = Math.min(100, parking.hold / 1.2 * 100) + '%';
+      if (res) {
+        const lv = parking.level, best = save.parking[lv] || 0;
+        let pay = 0;
+        if (res.win) {
+          pay = res.stars > best ? res.reward : Math.round(res.reward * 0.25);
+          save.parking[lv] = Math.max(best, res.stars);
+          save.money += pay; renderCash(); audio.cash();
+        } else audio.thud(6);
+        writeSave(save);
+        $('pkResTitle').textContent = res.win ? `Level ${lv + 1} lulus!` : 'Gagal';
+        $('pkStars').innerHTML = res.win ? '★'.repeat(res.stars) + `<span class="off">${'★'.repeat(3 - res.stars)}</span>` : '';
+        $('pkResText').textContent = res.win
+          ? `${res.reason} Masa ${res.time.toFixed(1)} s · kon jatuh ${res.cones} · +RM${pay.toLocaleString('en-MY')}${res.stars <= best ? ' (main semula)' : ''}`
+          : res.reason;
+        $('pkNext').hidden = !res.win || lv >= LEVELS.length - 1;
+        pkRes.hidden = false;
+      }
+    }
 
     // car visuals
     if (mode === 'photo') photo.update(dt, clock, car);
@@ -557,7 +646,7 @@ function boot(hotData: unknown): void {
     smoke.update(dt);
 
     // drift scoring
-    if (mode === 'drive' && sliding && phys.kmh > 35 && phys.slipRear > 0.22) {
+    if (mode === 'drive' && !parking.active && sliding && phys.kmh > 35 && phys.slipRear > 0.22) {
       driftScore += dt * phys.kmh * phys.slipRear * 8;
       driftIdle = 0;
     } else if (driftScore > 0) {
@@ -627,19 +716,26 @@ function boot(hotData: unknown): void {
       let want = phys.heading;
       if (vel > 4 && phys.vx > 0) { let dd = velHead - phys.heading; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); want = phys.heading + dd * 0.55; }
       let dh = want - camHead; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
-      camHead += dh * Math.min(1, dt * (camMode === 2 ? 20 : 5));
+      camHead += dh * Math.min(1, dt * (camMode === 2 ? 20 : camMode === 3 ? 2.5 : 5));
       const dist = camMode === 1 ? 9.5 : 5.6 + phys.kmh * 0.008, hgt = camMode === 1 ? 3.6 : 1.9;
       if (camMode === 2) {
-        camPos.set(phys.pos.x + Math.sin(phys.heading) * 0.2, 1.25 + phys.bounce, phys.pos.z + Math.cos(phys.heading) * 0.2);
-        camera.position.copy(camPos);
-        look.set(phys.pos.x + Math.sin(camHead) * 20, 1.0, phys.pos.z + Math.cos(camHead) * 20);
+        // driver's seat (right-hand drive), looking down the road
+        car.root.updateMatrixWorld();
+        camera.position.copy(car.eye); car.body.localToWorld(camera.position);
+        look.set(car.eye.x, car.eye.y - 0.12, car.eye.z + 10); car.body.localToWorld(look);
+      } else if (camMode === 3) {
+        // high top-down view for parking, rotated with the car
+        const f = 1 - Math.exp(-dt * 6);
+        camPos.set(phys.pos.x - Math.sin(camHead) * 5, 19, phys.pos.z - Math.cos(camHead) * 5);
+        camera.position.lerp(camPos, f);
+        look.set(phys.pos.x + Math.sin(camHead) * 1.5, 0, phys.pos.z + Math.cos(camHead) * 1.5);
       } else {
         camPos.set(phys.pos.x - Math.sin(camHead) * dist, hgt, phys.pos.z - Math.cos(camHead) * dist);
         camera.position.lerp(camPos, 1 - Math.exp(-dt * 10));
         look.set(phys.pos.x + Math.sin(camHead) * 3, 0.9, phys.pos.z + Math.cos(camHead) * 3);
       }
       camera.lookAt(look);
-      const fov = 62 + Math.min(16, phys.kmh * 0.075);
+      const fov = camMode === 2 ? 72 : camMode === 3 ? 50 : 62 + Math.min(16, phys.kmh * 0.075);
       if (Math.abs(camera.fov - fov) > 0.1) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
     }
 
@@ -660,7 +756,7 @@ function boot(hotData: unknown): void {
   };
 
   // handle for automated tests and the browser console
-  (window as unknown as { kl: unknown }).kl = { scene, camera, get phys() { return phys; }, race, world, traffic, save, enterGarage, exitGarage, garage, switchCar, enterPhoto, exitPhoto, photo, composer, get car() { return car; } };
+  (window as unknown as { kl: unknown }).kl = { scene, camera, get phys() { return phys; }, race, world, traffic, save, enterGarage, exitGarage, garage, switchCar, enterPhoto, exitPhoto, photo, composer, parking, startPark, exitPark, setCam: (m: number) => { camMode = m; car.setInterior(m === 2); }, get car() { return car; } };
 
   $('loading').hidden = true;
   requestAnimationFrame(frame);

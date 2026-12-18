@@ -112,6 +112,21 @@ body.in-photo .hud,body.in-photo #touch{display:none!important}
 #photo button[aria-pressed=true]{background:var(--yel);color:#111}
 #photo .shot{background:#fff;color:#111}
 #photo.clean{opacity:0;pointer-events:none}
+body.in-parking #mini,body.in-parking #prompt{display:none!important}
+#pkHud{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:4;text-align:center;pointer-events:none;min-width:260px}
+#pkHud .row{display:flex;gap:8px;justify-content:center}
+#pkHud .pill{display:flex;flex-direction:column;align-items:center;min-width:74px}
+#pkHud small{color:var(--mute);font-size:12px}#pkHud b{font-family:"Chakra Petch";font-size:22px}
+#pkHint{margin-top:6px;font-size:14px;color:var(--ink)}
+#pkBar{height:6px;border-radius:3px;background:#2b2e38;margin:6px auto 0;width:200px;overflow:hidden}#pkBar i{display:block;height:100%;width:0;background:#2bff88}
+#pkBtns{position:fixed;right:12px;top:50%;transform:translateY(-50%);z-index:4;display:flex;flex-direction:column;gap:6px}
+#pkBtns button{background:rgba(10,11,15,.78);padding:0 14px;font-weight:700}
+.lvls{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:14px 0}
+.lvls button{background:var(--card);padding:10px;text-align:left;display:flex;flex-direction:column;gap:2px}
+.lvls button b{font-family:"Chakra Petch";font-size:18px}.lvls button small{color:var(--mute)}
+.lvls button .st{color:var(--yel);letter-spacing:2px}.lvls button:disabled{opacity:.4;cursor:not-allowed}
+.stars{font-size:40px;color:var(--yel);letter-spacing:6px}.stars .off{color:#3a3d46}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.btnrow button{background:var(--card);padding:0 16px;font-weight:700}.btnrow button.go2{background:var(--yel);color:#111}
 #photoHint{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:6;font-size:13px;color:var(--mute);background:rgba(10,11,15,.6);padding:4px 12px;border-radius:10px}
 #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-family:"Chakra Petch";font-size:22px;color:var(--yel);background:var(--bg);z-index:20}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -129,6 +144,7 @@ body.in-photo .hud,body.in-photo #touch{display:none!important}
   <canvas id="mini" width="380" height="260"></canvas>
   <div class="icons">
     <button id="bQual" title="Kualiti grafik">HD</button>
+    <button id="bPark" title="Mod Parking (K)">PARKING</button>
     <button id="bPhoto" title="Mod Foto (P)">FOTO</button>
     <button id="bCam" title="Tukar kamera (C)">CAM</button>
     <button id="bTime" title="Langkau masa (T)">MASA</button>
@@ -158,6 +174,29 @@ body.in-photo .hud,body.in-photo #touch{display:none!important}
 
 <aside id="garage" hidden></aside>
 
+<div id="pkHud" hidden>
+  <div class="row"><div class="pill"><small>Level</small><b id="pkLvl">1</b></div><div class="pill"><small>Masa</small><b id="pkTime">0</b></div><div class="pill"><small>Kon</small><b id="pkCone">0</b></div></div>
+  <div id="pkHint" class="pill"></div>
+  <div id="pkBar"><i></i></div>
+</div>
+<div id="pkBtns" hidden><button id="pkRetry">ULANG</button><button id="pkList">LEVEL</button><button id="pkQuit">KELUAR</button></div>
+<div class="over" id="pkMenu" hidden>
+  <div class="card">
+    <h2>MOD PARKING</h2>
+    <p>Parking dalam petak hijau, ikut arah anak panah. Jangan sentuh kereta atau dinding. Kon jatuh kurangkan bintang. Tip: tekan C untuk kamera atas atau dalam kereta.</p>
+    <div class="lvls" id="pkGrid"></div>
+    <div class="btnrow"><button id="pkClose">Tutup</button></div>
+  </div>
+</div>
+<div class="over" id="pkRes" hidden>
+  <div class="card">
+    <h2 id="pkResTitle">Parking cantik!</h2>
+    <div class="stars" id="pkStars"></div>
+    <p id="pkResText"></p>
+    <div class="btnrow"><button class="go2" id="pkNext">Level seterusnya ▶</button><button id="pkAgain">Ulang</button><button id="pkMenuBtn">Senarai level</button><button id="pkOut">Keluar</button></div>
+  </div>
+</div>
+
 <div id="photo" hidden>
   <button data-p="studio">Studio</button><button data-p="wet">Malam Basah KL</button>
   <button data-p="rolling">Rolling Shot</button><button data-p="stance">Stance Parking</button>
@@ -176,6 +215,7 @@ body.in-photo .hud,body.in-photo #touch{display:none!important}
       <span><b>C</b> tukar kamera</span><span><b>M</b> auto / manual</span>
       <span><b>Shift · Ctrl</b> naik · turun gear</span><span><b>H</b> hon</span>
       <span><b>T</b> langkau masa</span><span><b>G</b> balik ke bengkel</span>
+      <span><b>K</b> Mod Parking (8 level)</span><span><b>C</b> kamera: belakang / jauh / dalam / atas</span>
       <span><b>P</b> Mod Foto (render)</span><span><b>Bengkel</b> rim Premium, bumbung hitam</span>
     </div>
     <p>Duit masuk dari lumba (tempat 1 = RM2,500) dan drift. Bengkel ada di depan deretan kedai, ikut bulatan biru. Malaysia pandu sebelah kiri, jaga-jaga trafik!</p>

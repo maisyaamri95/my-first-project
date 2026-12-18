@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CircleGeometry, ConeGeometry, ExtrudeGeometry, Shape, CylinderGeometry, DoubleSide, Quaternion,
+  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CircleGeometry, ConeGeometry, ExtrudeGeometry, Shape, CylinderGeometry, DoubleSide, FrontSide, Quaternion,
   Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry,
   TorusGeometry, Vector2, Vector3, CanvasTexture, RepeatWrapping, SRGBColorSpace,
 } from 'three';
@@ -459,6 +459,11 @@ export class CarModel {
   private cabinGeo!: BufferGeometry;
   private cabinKind!: Uint8Array;
   private roofMesh!: Mesh;
+  private interior = false;
+  private lastTune!: Tuning;
+  steerSpin = new Group();
+  // driver's eye in body space (right-hand drive: driver sits on the -x side)
+  eye = new Vector3();
 
   constructor(public spec: CarSpec, t: Tuning, public detail = true) {
     this.paint = new MeshPhysicalMaterial({ color: t.paint });
@@ -473,6 +478,34 @@ export class CarModel {
     const inner = new Mesh(cachedGeo('inner:' + spec.id, () => loft(cabinSections(spec, -0.09).map(sc => ({ ...sc, y1: sc.y1 - 0.08 })))), interiorMat);
     this.body.add(inner);
     this.body.add(new Mesh(seatsGeo(spec), seatMat));
+    {
+      const zB = bPillarZ(spec), belt = interp(bodyTop(spec), zB);
+      const dx = -Math.min(0.36, spec.W * 0.2);
+      this.eye.set(dx, belt + 0.34, zB + 0.28);
+      if (detail) {
+        // steering wheel: tilted column, the rim spins with the steering
+        const col = new Group();
+        col.position.set(dx, belt + 0.12, zB + 0.72);
+        col.rotation.x = 0.42;
+        const rim = new Mesh(cachedGeo('swRim', () => new TorusGeometry(0.17, 0.022, 8, 28)), darkMat);
+        this.steerSpin.add(rim);
+        for (const a of [0, Math.PI * 0.8, -Math.PI * 0.8]) {
+          const sp = new Mesh(cachedGeo('swSpoke', () => new BoxGeometry(0.03, 0.15, 0.02).translate(0, -0.08, 0)), darkMat);
+          sp.rotation.z = a;
+          this.steerSpin.add(sp);
+        }
+        const hub = new Mesh(cachedGeo('swHub', () => new CylinderGeometry(0.055, 0.06, 0.05, 16).rotateX(Math.PI / 2)), darkMat);
+        this.steerSpin.add(hub);
+        col.add(this.steerSpin);
+        this.body.add(col);
+        // gauge cluster glow behind the wheel
+        const gauge = new Mesh(cachedGeo('gauge', () => new PlaneGeometry(0.3, 0.09)), new MeshBasicMaterial({ color: 0x2a4a7a }));
+        gauge.position.set(dx, belt + 0.2, zB + 0.95);
+        gauge.rotation.y = Math.PI;
+        gauge.rotation.x = 0.3;
+        this.body.add(gauge);
+      }
+    }
     const cg = loft(cabinSections(spec));
     this.cabinKind = cabinKinds(spec, cg);
     cg.setAttribute('color', new BufferAttribute(new Float32Array(cg.getAttribute('position').count * 4), 4));
@@ -689,7 +722,18 @@ export class CarModel {
     place(new Mesh(new BoxGeometry(0.58, 0.17, 0.02), darkMat), 0, spec.bottom + 0.3, false, -0.008);
   }
 
+  // camera inside the car: see the glass from the inside, much clearer
+  setInterior(on: boolean): void {
+    if (on === this.interior) return;
+    this.interior = on;
+    this.cabinMat.side = on ? DoubleSide : FrontSide;
+    this.paint.side = on ? DoubleSide : FrontSide;
+    this.cabinMat.needsUpdate = this.paint.needsUpdate = true;
+    if (this.lastTune) this.apply(this.lastTune);
+  }
+
   apply(t: Tuning): void {
+    this.lastTune = t;
     const spec = this.spec;
     // paint
     const p = this.paint;
@@ -702,7 +746,7 @@ export class CarModel {
     cm.color.copy(p.color); cm.metalness = p.metalness; cm.roughness = p.roughness;
     cm.clearcoat = 1; cm.clearcoatRoughness = 0.05;
     const col = this.cabinGeo.getAttribute('color') as BufferAttribute;
-    const glassA = 0.72 + t.tint * 0.28;
+    const glassA = this.interior ? 0.1 + t.tint * 0.25 : 0.72 + t.tint * 0.28;
     // glass keeps a fixed dark tint whatever the paint colour: divide the paint back out
     const pc = p.color, gl = 0.035;
     const inv = (c: number) => Math.min(1, gl / Math.max(0.02, c));
@@ -823,6 +867,7 @@ export class CarModel {
       w.spin.rotation.x = spin;
     }
     this.body.rotation.set(pitch, 0, roll);
+    this.steerSpin.rotation.z = -steer * 9;
     this.body.position.y = (this.body.userData.ride ?? 0) + bounce;
   }
 

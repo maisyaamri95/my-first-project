@@ -58,6 +58,19 @@ Four sets styled after automotive render prompts; HUD hidden, "Simpan Gambar" do
 - Stance Parking: underground car park "B2" at (5200,0,0), concrete, hazard-striped pillars, fluorescent RectAreaLights.
 Bloom strength drops in photo mode (punctual lights on glossy glass/floors were blowing out the frame).
 
+## Parking mode (`systems/ParkingSystem.ts`, key K or PARKING button)
+Genre-style parking challenges in a lot at LOT = (0,0,-760), south of the shops (120 x 100 m, kerbs, lamps, sign).
+8 levels (`LEVELS`): Asas, Mundur Masuk, Selekoh 90°, Parking Selari, Slalom Kon, Tiang Sempit, Garaj, Pakar.
+Each level: time limit, start pose, green target bay [x,z,heading], parked cars, cones, walls (OBBs).
+Touching a car or wall fails; more than 3 fallen cones fails; time out fails. Win = all four corners in the bay,
+heading within 0.2 rad, slow, held 1.2 s. Stars: 3 = no cones and under 60% of the time, 2 = at most 1 cone, else 1.
+Reward 150 + level*100 + stars*50 (25% when the stars don't beat the best). Best stars in `save.parking`.
+Levels unlock in order. G leaves the lot (back to the spawn).
+
+## Cameras (C cycles)
+belakang (chase) · jauh (far chase) · dalam (cockpit at `car.eye`, right-hand drive, steering wheel turns with steer,
+`car.setInterior(true)` makes glass see-through and paint double-sided) · atas (top-down, good for parking).
+
 ## Cars
 Saga MC2 1.3 (start car, silver metallic sedan styled after the Malaysian Saga MC2 press photo: swept headlamps,
 honeycomb upper grille with a red V accent line, wide honeycomb lower grille, slanted LED DRL strips, body-colour lip,
@@ -79,11 +92,11 @@ The engine model `torqueAt()` is shared by physics, the stat bars and the dyno.
 
 ## Controls
 W/↑ throttle · S/↓ brake & reverse · A D / ← → steer · Space handbrake · E Bengkel
-(in the blue ring) · R start/cancel race · C camera · M auto/manual · Shift/X gear up ·
+(in the blue ring) · R start/cancel race · C camera (4 views) · K parking · P photo mode · M auto/manual · Shift/X gear up ·
 Ctrl/Z gear down · H horn · T skip time · G back to the Bengkel. Touch devices get
 on-screen buttons; the prompt pill is tappable for E/R.
 
 ## Debug
-`window.kl` exposes `scene`, `camera`, `car`, `switchCar(id)`, `enterPhoto(preset)`, `exitPhoto`, `photo`, `composer`, `phys`, `race`, `world`, `traffic`, `save`, `enterGarage`, `exitGarage`.
+`window.kl` exposes `scene`, `camera`, `car`, `switchCar(id)`, `enterPhoto(preset)`, `exitPhoto`, `photo`, `composer`, `phys`, `race`, `world`, `traffic`, `save`, `enterGarage`, `exitGarage`, `parking`, `startPark(i)`, `exitPark`, `setCam(m)`.
 Headless Chromium renders at ~4 fps, so frame dt is capped at 0.05 and the game runs in
 slow motion there; step `kl.phys.step(1/60, input)` directly to test physics.

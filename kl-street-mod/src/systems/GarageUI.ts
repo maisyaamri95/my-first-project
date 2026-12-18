@@ -15,13 +15,14 @@ export interface SaveData {
   dyno: Record<string, DynoRun[]>;
   races: number;
   wins: number;
+  parking: number[]; // best stars per parking level
 }
 const KEY = 'klstreetmod_v1';
 
 export function loadSave(from?: unknown): SaveData {
   let s: Partial<SaveData> | null = (from as Partial<SaveData>) ?? null;
   if (!s) { try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { s = null; } }
-  const d: SaveData = { money: 3000, car: 'saga', cars: ['saga', 'pelanduk'], tune: {}, parts: {}, dyno: {}, races: 0, wins: 0, ...(s || {}) };
+  const d: SaveData = { money: 3000, car: 'saga', cars: ['saga', 'pelanduk'], tune: {}, parts: {}, dyno: {}, races: 0, wins: 0, parking: [], ...(s || {}) };
   // older saves: hand over the Saga once and drive it
   if (!d.cars.includes('saga')) { d.cars.unshift('saga'); d.car = 'saga'; }
   for (const c of CARS) {
