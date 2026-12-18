@@ -3,7 +3,7 @@
 // thing everywhere.
 
 export type TireType = 'standard' | 'semislick' | 'drift';
-export type RimStyle = 'steelie' | 'spoke5' | 'spoke6' | 'mesh';
+export type RimStyle = 'oem' | 'steelie' | 'spoke5' | 'spoke6' | 'mesh';
 export type Finish = 'gloss' | 'metallic' | 'matte';
 export type Exhaust = 'stock' | 'sport' | 'straight';
 export type Susp = 'stock' | 'sport' | 'coilover';
@@ -64,10 +64,20 @@ export interface CarSpec {
   headY: number;
   tailY: number;
   stockRim: number;
+  style?: 'saga';
 }
 
-// Names are original; shapes nod to the small cars you see everywhere in Malaysia.
+// Shapes nod to the cars you see everywhere in Malaysia (no maker logos or badges).
 export const CARS: CarSpec[] = [
+  {
+    id: 'saga', name: 'Saga MC2 1.3', desc: 'Sedan rakyat paling banyak atas jalan. Silver, auto 4 kelajuan, jimat minyak, senang jaga.',
+    price: 0, mass: 1010, torque: 120, peakRpm: 4000, redline: 6300, turbo: 0, drive: 'FWD',
+    gears: [2.88, 1.57, 1.0, 0.7], fd: 4.07, cd: 0.37,
+    L: 4.33, W: 1.69, wb: 2.465, track: 1.46, rw: 0.29, bottom: 0.2, hatch: false,
+    upper: [[2.16, 0.26], [2.19, 0.52], [2.1, 0.69], [1.65, 0.78], [1.02, 0.87], [-1.3, 0.94], [-1.95, 1.0], [-2.13, 0.97], [-2.15, 0.62], [-2.12, 0.3]],
+    cabin: [[1.02, 0.86], [0.22, 1.45], [-0.82, 1.47], [-1.5, 0.96]],
+    headY: 0.66, tailY: 0.82, stockRim: 14, style: 'saga',
+  },
   {
     id: 'pelanduk', name: 'Pelanduk 660', desc: 'Hatchback kotak kecil. Ringan, murah, kereta pertama semua orang.',
     price: 0, mass: 680, torque: 62, peakRpm: 4000, redline: 7000, turbo: 0, drive: 'FWD',
@@ -112,10 +122,10 @@ export function carById(id: string): CarSpec {
 
 export function defaultTuning(spec: CarSpec): Tuning {
   return {
-    tire: 'standard', rim: 'steelie', rimColor: '#c8c8cc', rimSize: spec.stockRim,
+    tire: 'standard', rim: spec.style === 'saga' ? 'oem' : 'steelie', rimColor: '#c8c8cc', rimSize: spec.stockRim,
     rideHeight: 0, camberF: 0, camberR: 0, spacer: 0, susp: 'stock', brakes: 'stock',
-    paint: spec.id === 'pelanduk' ? '#c81e1e' : spec.id === 'merbok' ? '#f2f2f2' : spec.id === 'rimau' ? '#1d3f8f' : '#111214',
-    finish: 'gloss', tint: 0.2, wing: false, lip: false, carbonHood: false, scoop: false, skirts: false,
+    paint: spec.id === 'saga' ? '#b4b8bd' : spec.id === 'pelanduk' ? '#c81e1e' : spec.id === 'merbok' ? '#f2f2f2' : spec.id === 'rimau' ? '#1d3f8f' : '#111214',
+    finish: spec.id === 'saga' ? 'metallic' : 'gloss', tint: 0.2, wing: false, lip: false, carbonHood: false, scoop: false, skirts: false,
     underglow: '', stage: 0, exhaust: 'stock', finalDrive: spec.fd, manual: false,
     plate: 'WXY 1234',
   };
@@ -130,7 +140,8 @@ export const TIRES: Option<TireType>[] = [
   { id: 'drift', name: 'Tayar Drift', price: 1200, note: 'Belakang licin, senang sideways. Asap banyak.' },
 ];
 export const RIMS: Option<RimStyle>[] = [
-  { id: 'steelie', name: 'Rim Besi', price: 0, note: 'Rim kilang dengan penutup.' },
+  { id: 'oem', name: 'Alloy Kilang', price: 0, note: 'Rim alloy 14" jejari berkembar, standard kereta rakyat.' },
+  { id: 'steelie', name: 'Rim Besi', price: 0, note: 'Rim besi dengan penutup.' },
   { id: 'spoke5', name: '5 Jejari', price: 800, note: 'Rim sport ringkas.' },
   { id: 'spoke6', name: '6 Jejari Racing', price: 2200, note: 'Gaya rim forged 6 jejari, ringan.' },
   { id: 'mesh', name: 'Mesh', price: 2600, note: 'Jejari bersilang gaya klasik JDM.' },

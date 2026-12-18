@@ -1,4 +1,4 @@
-import {
+import { NoColorSpace,
   AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, ConeGeometry,
   CylinderGeometry, DirectionalLight, DodecahedronGeometry, DoubleSide, Fog, Group, HemisphereLight, InstancedMesh,
   Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, PointLight, Scene, ShaderMaterial,
@@ -279,6 +279,24 @@ export function buildWorld(scene: Scene): World {
     for (const d of [-3.5, 3.5]) c.fillRect(X(d) - 2.5, 0, 5, 160);
   }), true);
   roadTex.anisotropy = 8;
+  // roughness: polished tyre tracks and damp patches catch the sky like real tarmac after rain
+  const roadRough = tex(canvas(256, 512, c => {
+    c.fillStyle = '#d8d8d8'; c.fillRect(0, 0, 256, 512);
+    const X = (d: number) => (d + halfW) / (halfW * 2) * 256;
+    for (const lc of [-5.25, -1.75, 1.75, 5.25]) for (const o of [-0.8, 0.8]) {
+      const g = c.createLinearGradient(X(lc + o) - 7, 0, X(lc + o) + 7, 0);
+      g.addColorStop(0, 'rgba(120,120,120,0)'); g.addColorStop(0.5, 'rgba(120,120,120,.8)'); g.addColorStop(1, 'rgba(120,120,120,0)');
+      c.fillStyle = g; c.fillRect(X(lc + o) - 7, 0, 14, 512);
+    }
+    for (let i = 0; i < 14; i++) {
+      const x = Math.random() * 256, y = Math.random() * 512, r = 10 + Math.random() * 30;
+      const g = c.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, 'rgba(70,70,70,.9)'); g.addColorStop(1, 'rgba(70,70,70,0)');
+      c.fillStyle = g; c.beginPath(); c.ellipse(x, y, r * 0.6, r * 1.6, 0, 0, Math.PI * 2); c.fill();
+    }
+    for (let i = 0; i < 4000; i++) { const v = 150 + Math.random() * 105; c.fillStyle = `rgb(${v},${v},${v})`; c.fillRect(Math.random() * 256, Math.random() * 512, 1, 1); }
+  }), true);
+  roadRough.colorSpace = NoColorSpace;
   {
     const pos: number[] = [], uv: number[] = [], idx: number[] = [];
     for (let i = 0; i <= N; i++) {
@@ -292,7 +310,7 @@ export function buildWorld(scene: Scene): World {
     g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
     g.setIndex(idx);
     g.computeVertexNormals();
-    const road = new Mesh(g, new MeshStandardMaterial({ map: roadTex, roughness: 0.82, polygonOffset: true, polygonOffsetFactor: -1 }));
+    const road = new Mesh(g, new MeshStandardMaterial({ map: roadTex, roughnessMap: roadRough, roughness: 1, envMapIntensity: 1.3, polygonOffset: true, polygonOffsetFactor: -1 }));
     road.receiveShadow = true;
     scene.add(road);
   }

@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Quaternion,
+  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CircleGeometry, ConeGeometry, ExtrudeGeometry, Shape, SphereGeometry, CylinderGeometry, DoubleSide, Quaternion,
   Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry,
   TorusGeometry, Vector2, Vector3,
 } from 'three';
@@ -87,23 +87,34 @@ function loft(sections: Section[], K = 32, caps = true): BufferGeometry {
   return g;
 }
 
+function bodySection(spec: CarSpec, z: number): Section {
+  const top = bodyTop(spec), { zf, zr } = bodyEnds(spec);
+  const saga = spec.style === 'saga';
+  const R = spec.rw + 0.055, endLen = saga ? 0.36 : 0.5;
+  const ef = smooth01(zf - endLen, zf, z), er = smooth01(zr + endLen, zr, z), e = Math.max(ef, er);
+  let y0 = spec.bottom + e * e * 0.07;
+  for (const zw of [spec.wb / 2, -spec.wb / 2]) {
+    const dz = z - zw;
+    if (Math.abs(dz) < R) y0 = Math.max(y0, spec.rw + Math.sqrt(R * R - dz * dz) * 0.92);
+  }
+  const y1 = interp(top, z);
+  y0 = Math.min(y0, y1 - 0.1);
+  return { z, y0, y1, w: spec.W / 2 * (1 - (saga ? 0.08 : 0.15) * e ** 2.2), n: saga ? 5 : 4.2, tumble: 0.12, pinch: 0.05 };
+}
+
+// x of the body's outer skin at (z, y): used to stick trim onto the curved sides
+function sideX(spec: CarSpec, z: number, y: number): number {
+  const sec = bodySection(spec, z);
+  const yc = (sec.y0 + sec.y1) / 2, h = (sec.y1 - sec.y0) / 2;
+  const cy = Math.max(-0.999, Math.min(0.999, (y - yc) / h));
+  const cx = (1 - Math.abs(cy) ** sec.n) ** (1 / sec.n);
+  return sec.w * cx * (1 - sec.tumble * Math.max(0, cy) ** 1.6 - sec.pinch * Math.max(0, -cy) ** 2);
+}
+
 function bodyGeo(spec: CarSpec): BufferGeometry {
   return cachedGeo('body2:' + spec.id, () => {
-    const top = bodyTop(spec), { zf, zr } = bodyEnds(spec);
-    const R = spec.rw + 0.055, M = 110, secs: Section[] = [];
-    const endLen = 0.5;
-    for (let i = 0; i <= M; i++) {
-      const z = zr + (zf - zr) * i / M;
-      const ef = smooth01(zf - endLen, zf, z), er = smooth01(zr + endLen, zr, z), e = Math.max(ef, er);
-      let y0 = spec.bottom + e * e * 0.07;
-      for (const zw of [spec.wb / 2, -spec.wb / 2]) {
-        const dz = z - zw;
-        if (Math.abs(dz) < R) y0 = Math.max(y0, spec.rw + Math.sqrt(R * R - dz * dz) * 0.92);
-      }
-      const y1 = interp(top, z);
-      y0 = Math.min(y0, y1 - 0.1);
-      secs.push({ z, y0, y1, w: spec.W / 2 * (1 - 0.15 * e ** 2.2), n: 4.2, tumble: 0.12, pinch: 0.05 });
-    }
+    const { zf, zr } = bodyEnds(spec), M = 110, secs: Section[] = [];
+    for (let i = 0; i <= M; i++) secs.push(bodySection(spec, zr + (zf - zr) * i / M));
     return loft(secs);
   });
 }
@@ -141,28 +152,113 @@ function roofGeo(spec: CarSpec): BufferGeometry {
   });
 }
 
-function seg(a: Vector3, b: Vector3, thick: number, wide: number): BufferGeometry {
+function seg(a: Vector3, b: Vector3, thick: number, wide: number, toward?: Vector3): BufferGeometry {
   const d = b.clone().sub(a), len = d.length();
   const g = new BoxGeometry(thick, len, wide);
-  const q = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d.normalize());
+  const q = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d.clone().normalize());
   g.applyQuaternion(q);
-  g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+  const mid = a.clone().add(b).multiplyScalar(0.5);
+  if (toward) {
+    // shift the band sideways (in the y-z plane) so it lies on the glass toward `toward`
+    const dn = d.clone().normalize();
+    const perp = new Vector3(0, -dn.z, dn.y);
+    if (perp.dot(toward.clone().sub(mid)) < 0) perp.negate();
+    mid.addScaledVector(perp, wide / 2 - 0.01);
+  }
+  g.translate(mid.x, mid.y, mid.z);
   return g;
 }
 
-function pillarGeo(spec: CarSpec): BufferGeometry {
-  return cachedGeo('pillars2:' + spec.id, () => {
+function pillarGeo(spec: CarSpec, which: 'ac' | 'b'): BufferGeometry {
+  return cachedGeo('pillars4:' + which + spec.id, () => {
     const [c0, c1, c2, c3] = spec.cabin;
     const wB = spec.W / 2 - 0.085, wT = (spec.W / 2 - 0.07) * (1 - 0.26) + 0.012;
     const parts: BufferGeometry[] = [];
-    const zm = (c1[0] + c2[0]) / 2 - 0.1;
+    const zm = bPillarZ(spec);
     const belt = interp(bodyTop(spec), zm);
     for (const sx of [1, -1]) {
-      parts.push(seg(new Vector3(sx * wB, c0[1] + 0.01, c0[0] - 0.04), new Vector3(sx * wT, c1[1] - 0.01, c1[0] + 0.02), 0.04, 0.08));
-      parts.push(seg(new Vector3(sx * wB, c3[1] + 0.01, c3[0] + 0.06), new Vector3(sx * wT, c2[1] - 0.01, c2[0] - 0.03), 0.04, spec.hatch ? 0.14 : 0.2));
-      parts.push(seg(new Vector3(sx * (wB + 0.005), belt, zm), new Vector3(sx * wT, interp([...spec.cabin].sort((a, b) => a[0] - b[0]) as P2[], zm) - 0.01, zm), 0.04, 0.09));
+      if (which === 'ac') {
+        const mid = new Vector3(0, belt + 0.15, zm);
+        parts.push(seg(new Vector3(sx * wB, c0[1] + 0.01, c0[0] - 0.04), new Vector3(sx * wT, c1[1] - 0.01, c1[0] + 0.02), 0.04, 0.08, mid));
+        parts.push(seg(new Vector3(sx * wB, c3[1] + 0.01, c3[0] + 0.06), new Vector3(sx * wT, c2[1] - 0.01, c2[0] - 0.03), 0.04, spec.hatch ? 0.14 : 0.2, mid));
+      } else {
+        parts.push(seg(new Vector3(sx * (wB + 0.005), belt, zm), new Vector3(sx * wT, interp([...spec.cabin].sort((a, b) => a[0] - b[0]) as P2[], zm) - 0.01, zm), 0.045, 0.1));
+      }
     }
     return mergeGeometries(parts)!;
+  });
+}
+
+function bPillarZ(spec: CarSpec): number {
+  const [, c1, c2] = spec.cabin;
+  return (c1[0] + c2[0]) / 2 - 0.1;
+}
+
+// z of the nose (front) or tail (rear) face at height y, following the side profile
+function endZ(spec: CarSpec, y: number, front: boolean): number {
+  const up = spec.upper;
+  // below the top of the end cap the face is flat at the very end of the car
+  const cap = front ? up[1] : up[up.length - 2];
+  if (y <= cap[1]) return front ? bodyEnds(spec).zf : bodyEnds(spec).zr;
+  const pts = front ? up.slice(0, 4) : up.slice(-4).reverse();
+  for (let i = 1; i < pts.length; i++) {
+    const [z0, y0] = pts[i - 1], [z1, y1] = pts[i];
+    if (y >= Math.min(y0, y1) && y <= Math.max(y0, y1)) return z0 + (z1 - z0) * (y - y0) / ((y1 - y0) || 1);
+  }
+  return front ? bodyEnds(spec).zf : bodyEnds(spec).zr;
+}
+
+// door shut-lines, belt trim, wipers and other small parts, merged per car
+function trimGeo(spec: CarSpec): BufferGeometry {
+  return cachedGeo('trim:' + spec.id, () => {
+    const parts: BufferGeometry[] = [];
+    const top = bodyTop(spec), cab = spec.cabin;
+    const R = spec.rw + 0.06;
+    const zB = bPillarZ(spec);
+    const seams = [Math.min(cab[0][0] - 0.05, spec.wb / 2 - R - 0.03), zB];
+    if (!spec.hatch) seams.push(Math.max(cab[3][0] + 0.18, -spec.wb / 2 + R + 0.03));
+    else seams.push(Math.max(cab[3][0] + 0.05, -spec.wb / 2 + R + 0.03));
+    for (const sx of [1, -1]) {
+      for (const z of seams) {
+        const sec = bodySection(spec, z);
+        const ya = sec.y0 + 0.05, yb = interp(top, z) - 0.03;
+        let prev: Vector3 | null = null;
+        for (let k = 0; k <= 4; k++) {
+          const y = ya + (yb - ya) * k / 4;
+          const v = new Vector3(sx * (sideX(spec, z, y) + 0.002), y, z);
+          if (prev) parts.push(seg(prev, v, 0.008, 0.008));
+          prev = v;
+        }
+      }
+      // lower door line along the sill
+      const yl = spec.bottom + 0.16;
+      parts.push(seg(new Vector3(sx * (sideX(spec, seams[0], yl) + 0.002), yl, seams[0]), new Vector3(sx * (sideX(spec, seams[2], yl) + 0.002), yl, seams[2]), 0.008, 0.008));
+    }
+    // wipers resting at the base of the windscreen
+    const wz = cab[0][0] - 0.08, wy = cab[0][1] + 0.03;
+    for (const x0 of [-0.55, 0.05]) parts.push(seg(new Vector3(x0, wy, wz), new Vector3(x0 + 0.5, wy + 0.02, wz - 0.06), 0.015, 0.02));
+    // roof aerial
+    parts.push(seg(new Vector3(0, interp([...cab].sort((a, b) => a[0] - b[0]) as P2[], cab[2][0] + 0.12) + 0.01, cab[2][0] + 0.12), new Vector3(0, interp([...cab].sort((a, b) => a[0] - b[0]) as P2[], cab[2][0] + 0.12) + 0.2, cab[2][0] - 0.05), 0.008, 0.008));
+    return mergeGeometries(parts.map(p => p.index ? p.toNonIndexed() : p))!;
+  });
+}
+
+// chrome (Saga) or black strip along the bottom of the side windows
+function beltGeo(spec: CarSpec): BufferGeometry {
+  return cachedGeo('belt:' + spec.id, () => {
+    const parts: BufferGeometry[] = [];
+    const top = bodyTop(spec), cab = spec.cabin;
+    const z0 = cab[3][0] + 0.05, z1 = cab[0][0] - 0.05;
+    for (const sx of [1, -1]) {
+      let prev: Vector3 | null = null;
+      for (let k = 0; k <= 12; k++) {
+        const z = z0 + (z1 - z0) * k / 12, y = interp(top, z) - 0.012;
+        const v = new Vector3(sx * (sideX(spec, z, y) * 0.985 + 0.004), y, z);
+        if (prev) parts.push(seg(prev, v, 0.014, 0.022));
+        prev = v;
+      }
+    }
+    return mergeGeometries(parts.map(p => p.index ? p.toNonIndexed() : p))!;
   });
 }
 
@@ -214,6 +310,20 @@ function rimGeo(style: string, rimR: number, w: number): BufferGeometry {
       const cap = new CylinderGeometry(rimR * 0.55, rimR * 0.62, 0.05, 24);
       cap.rotateZ(Math.PI / 2); cap.translate(face, 0, 0);
       parts.push(cap);
+    } else if (style === 'oem') {
+      // factory 14" alloy: twin thin spokes, flat face
+      for (let i = 0; i < 6; i++) for (const o of [-0.13, 0.13]) {
+        const b = new BoxGeometry(0.03, rimR * 0.78, 0.028);
+        b.translate(face, rimR * 0.39 + 0.05, 0);
+        b.rotateX(i * Math.PI / 3 + o);
+        parts.push(b);
+      }
+      const ring = new TorusGeometry(rimR * 0.9, 0.02, 5, 28);
+      ring.rotateY(Math.PI / 2); ring.translate(face - 0.005, 0, 0);
+      parts.push(ring);
+      const cap = new CylinderGeometry(0.07, 0.08, 0.05, 18);
+      cap.rotateZ(Math.PI / 2); cap.translate(face + 0.01, 0, 0);
+      parts.push(cap);
     } else if (style === 'spoke5') {
       spoke(5, 0.04, 0.075, 0);
     } else if (style === 'spoke6') {
@@ -239,6 +349,11 @@ const tireMat = new MeshStandardMaterial({ color: 0x151515, roughness: 0.92 });
 const chromeMat = new MeshStandardMaterial({ color: 0xdddddd, metalness: 1, roughness: 0.18 });
 const discMat = new MeshStandardMaterial({ color: 0x8a8a90, metalness: 0.8, roughness: 0.35 });
 const aoMat = new MeshBasicMaterial({ map: aoTex(), transparent: true, depthWrite: false, opacity: 0.85, polygonOffset: true, polygonOffsetFactor: -2 });
+const gloBlack = new MeshPhysicalMaterial({ color: 0x08090a, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 });
+const mirrorMat = new MeshStandardMaterial({ color: 0xc8d0d8, metalness: 1, roughness: 0.04 });
+const lensMat = new MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, transmission: 0, transparent: true, opacity: 0.35, clearcoat: 1, depthWrite: false });
+const reflMat = new MeshStandardMaterial({ color: 0xbfc6cc, metalness: 1, roughness: 0.2 });
+const amberMat = new MeshStandardMaterial({ color: 0x6a3a00, emissive: 0xff8a00, emissiveIntensity: 0.15 });
 const interiorMat = new MeshStandardMaterial({ color: 0x050506, roughness: 0.9 });
 const carbonMat = new MeshStandardMaterial({ map: carbonTex(), roughness: 0.35, metalness: 0.3 });
 export const headMat = new MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff3d6, emissiveIntensity: 0.4 });
@@ -278,7 +393,10 @@ export class CarModel {
     const roof = new Mesh(roofGeo(spec), this.paint);
     roof.castShadow = true;
     this.body.add(roof);
-    this.body.add(new Mesh(pillarGeo(spec), this.paint));
+    this.body.add(new Mesh(pillarGeo(spec, 'ac'), this.paint));
+    this.body.add(new Mesh(pillarGeo(spec, 'b'), gloBlack));
+    this.body.add(new Mesh(trimGeo(spec), darkMat));
+    this.body.add(new Mesh(beltGeo(spec), spec.style === 'saga' ? chromeMat : gloBlack));
 
     // under-tray and dark wheel wells so you can't see through the arches
     const floor = new Mesh(new BoxGeometry(spec.W - 0.25, 0.05, spec.L - 0.6), darkMat);
@@ -294,26 +412,44 @@ export class CarModel {
     const top = bodyTop(spec), { zf, zr } = bodyEnds(spec);
     const hy = Math.min(spec.headY, interp(top, zf - 0.1) - 0.06);
     const ty = Math.min(spec.tailY, interp(top, zr + 0.1) - 0.07);
-    const wf = spec.W / 2 * 0.85;
-    const lampGeo = cachedGeo('lamp', () => new CapsuleGeometry(0.055, 0.22, 4, 10).rotateZ(Math.PI / 2));
-    for (const sx of [1, -1]) {
-      const housing = new Mesh(new BoxGeometry(0.4, 0.15, 0.06), darkMat);
-      housing.position.set(sx * (wf - 0.26), hy, zf - 0.035);
-      this.body.add(housing);
-      const hl = new Mesh(lampGeo, headMat);
-      hl.position.set(sx * (wf - 0.26), hy, zf - 0.005);
-      this.body.add(hl);
-      const tl = new Mesh(lampGeo, this.tail);
-      tl.scale.set(1.1, 0.9, 1);
-      tl.position.set(sx * (wf - 0.22), ty, zr + 0.005);
-      this.body.add(tl);
+    if (spec.style === 'saga') this.sagaFace(hy, ty);
+    else {
+      const wf = spec.W / 2 * 0.85;
+      const lampGeo = cachedGeo('lamp', () => new CapsuleGeometry(0.055, 0.22, 4, 10).rotateZ(Math.PI / 2));
+      for (const sx of [1, -1]) {
+        const housing = new Mesh(new BoxGeometry(0.4, 0.15, 0.06), darkMat);
+        housing.position.set(sx * (wf - 0.26), hy, zf - 0.035);
+        this.body.add(housing);
+        const hl = new Mesh(lampGeo, headMat);
+        hl.position.set(sx * (wf - 0.26), hy, zf - 0.005);
+        this.body.add(hl);
+        const tl = new Mesh(lampGeo, this.tail);
+        tl.scale.set(1.1, 0.9, 1);
+        tl.position.set(sx * (wf - 0.22), ty, zr + 0.005);
+        this.body.add(tl);
+      }
+      const grille = new Mesh(new BoxGeometry(spec.W * 0.36, 0.1, 0.05), darkMat);
+      grille.position.set(0, hy - 0.02, zf - 0.02);
+      this.body.add(grille);
+      const intake = new Mesh(new BoxGeometry(spec.W * 0.55, 0.07, 0.05), darkMat);
+      intake.position.set(0, spec.bottom + 0.16, zf - 0.03);
+      this.body.add(intake);
     }
-    const grille = new Mesh(new BoxGeometry(spec.W * 0.36, 0.1, 0.05), darkMat);
-    grille.position.set(0, hy - 0.02, zf - 0.02);
-    this.body.add(grille);
-    const intake = new Mesh(new BoxGeometry(spec.W * 0.55, 0.07, 0.05), darkMat);
-    intake.position.set(0, spec.bottom + 0.16, zf - 0.03);
-    this.body.add(intake);
+
+    // door handles: dark recess + painted pull
+    const top2 = bodyTop(spec), zB = bPillarZ(spec);
+    const handles = [zB - 0.12];
+    if (!spec.hatch) handles.push(spec.cabin[3][0] + 0.32);
+    for (const sx of [1, -1]) for (const z of handles) {
+      const y = interp(top2, z) - 0.1;
+      const x = sideX(spec, z, y);
+      const rec = new Mesh(cachedGeo('hrec', () => new BoxGeometry(0.01, 0.045, 0.16)), darkMat);
+      rec.position.set(sx * (x + 0.001), y, z);
+      this.body.add(rec);
+      const h = new Mesh(cachedGeo('hpull', () => new CapsuleGeometry(0.014, 0.12, 3, 8).rotateX(Math.PI / 2)), spec.style === 'saga' ? chromeMat : this.paint);
+      h.position.set(sx * (x + 0.012), y, z);
+      this.body.add(h);
+    }
 
     // soft contact shadow (ambient occlusion under the car)
     const ao = new Mesh(new PlaneGeometry(spec.W + 0.7, spec.L + 0.6).rotateX(-Math.PI / 2), aoMat);
@@ -321,11 +457,22 @@ export class CarModel {
     ao.renderOrder = -1;
     this.root.add(ao);
 
-    if (detail) {
-      for (const sx of [1, -1]) {
-        const mir = new Mesh(new BoxGeometry(0.13, 0.08, 0.07), this.paint);
-        mir.position.set(sx * (spec.W / 2 + 0.03), spec.cabin[0][1] + 0.1, spec.cabin[0][0] - 0.18);
-        this.body.add(mir);
+    // door mirrors: rounded housing on a short black arm
+    for (const sx of [1, -1]) {
+      const c0 = spec.cabin[0];
+      const z = c0[0] - 0.2, y = c0[1] + 0.1;
+      const x = spec.W / 2 - 0.06;
+      const arm = new Mesh(cachedGeo('marm', () => new BoxGeometry(0.1, 0.05, 0.08)), darkMat);
+      arm.position.set(sx * (x + 0.02), y - 0.03, z + 0.03);
+      this.body.add(arm);
+      const mir = new Mesh(cachedGeo('mhouse', () => { const g = new SphereGeometry(1, 16, 10); g.scale(0.1, 0.065, 0.06); return g; }), this.paint);
+      mir.position.set(sx * (x + 0.11), y, z);
+      mir.castShadow = true;
+      this.body.add(mir);
+      if (detail) {
+        const glassM = new Mesh(cachedGeo('mglass', () => { const g = new CircleGeometry(1, 16); g.scale(0.085, 0.05, 1); g.rotateY(Math.PI); return g; }), mirrorMat);
+        glassM.position.set(sx * (x + 0.11), y, z - 0.055);
+        this.body.add(glassM);
       }
     }
 
@@ -359,6 +506,72 @@ export class CarModel {
       this.wheels.push({ pivot, camber, spin, side, front });
     }
     this.apply(t);
+  }
+
+  // Saga-style front & rear: swept headlamps joined by a chrome bar, wide lower
+  // grille with fog lamp pods, wedge tail lamps with a chrome strip on the boot.
+  private sagaFace(hy: number, ty: number): void {
+    const spec = this.spec;
+    const ext = (pts: [number, number][], depth: number) => {
+      const sh = new Shape();
+      pts.forEach(([u, v], i) => i ? sh.lineTo(u, v) : sh.moveTo(u, v));
+      sh.closePath();
+      const g = new ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 2 });
+      g.translate(0, 0, -depth);
+      return g;
+    };
+    // the nose leans back: tilt parts to the profile's slope there
+    const slope = (y: number, front: boolean) => Math.atan2(endZ(spec, y + 0.05, front) - endZ(spec, y - 0.05, front), 0.1);
+    const place = (m: Mesh, x: number, y: number, front: boolean, out = 0) => {
+      m.position.set(x, y, endZ(spec, y, front) + (front ? out : -out));
+      m.rotation.x = slope(y, front);
+      if (!front) m.rotation.y = Math.PI;
+      this.body.add(m);
+      return m;
+    };
+    const headPts: [number, number][] = [[0, -0.03], [0.3, -0.035], [0.44, 0.02], [0.47, 0.085], [0.05, 0.06]];
+    const headGeo = cachedGeo('sagaHead', () => ext(headPts, 0.05));
+    const projGeo = cachedGeo('sagaProj', () => new CapsuleGeometry(0.032, 0.05, 4, 10).rotateZ(Math.PI / 2));
+    const drlGeo = cachedGeo('sagaDrl', () => ext([[0.06, 0.035], [0.42, 0.06], [0.43, 0.072], [0.06, 0.05]], 0.012));
+    for (const sx of [1, -1]) {
+      const x0 = sx * 0.2;
+      const shell = place(new Mesh(headGeo, reflMat), x0, hy - 0.02, true, -0.03);
+      shell.scale.x = sx;
+      const lens = place(new Mesh(headGeo, lensMat), x0, hy - 0.02, true, 0.004);
+      lens.scale.set(sx, 1, 0.2);
+      lens.renderOrder = 3;
+      const drl = place(new Mesh(drlGeo, headMat), x0, hy - 0.02, true, -0.005);
+      drl.scale.x = sx;
+      for (const u of [0.15, 0.27]) place(new Mesh(projGeo, headMat), x0 + sx * u, hy - 0.01, true, -0.012);
+      const ind = place(new Mesh(cachedGeo('sagaInd', () => new BoxGeometry(0.07, 0.035, 0.02)), amberMat), x0 + sx * 0.39, hy + 0.035, true, -0.012);
+      ind.rotation.z = sx * 0.3;
+      // fog lamp pods in the bumper corners
+      const fy = spec.bottom + 0.15;
+      place(new Mesh(cachedGeo('sagaFogPod', () => new BoxGeometry(0.22, 0.09, 0.03)), gloBlack), sx * 0.6, fy, true, 0.004);
+      place(new Mesh(cachedGeo('sagaFog', () => new CylinderGeometry(0.03, 0.03, 0.02, 14).rotateX(Math.PI / 2)), headMat), sx * 0.6, fy, true, 0.016);
+
+      // tail lamp wedge: wraps from the boot lid edge round the corner
+      const tl = place(new Mesh(cachedGeo('sagaTail', () => ext([[0.0, -0.06], [0.32, -0.08], [0.4, 0.04], [0.38, 0.07], [0.02, 0.06]], 0.05)), this.tail), sx * 0.3, ty - 0.02, false, 0.004);
+      tl.scale.x = -sx;
+      const rev = place(new Mesh(cachedGeo('sagaRev', () => new BoxGeometry(0.09, 0.04, 0.02)), reflMat), sx * 0.42, ty - 0.08, false, 0.006);
+      rev.scale.y = 0.8;
+      const side = new Mesh(cachedGeo('sagaTailSide', () => new BoxGeometry(0.012, 0.1, 0.16)), this.tail);
+      const zs = bodyEnds(spec).zr + 0.12;
+      side.position.set(sx * (sideX(spec, zs, ty - 0.02) + 0.002), ty - 0.02, zs);
+      this.body.add(side);
+      // bumper reflectors
+      place(new Mesh(cachedGeo('sagaRefl', () => new BoxGeometry(0.12, 0.03, 0.02)), this.tail), sx * 0.62, spec.bottom + 0.2, false, 0.004);
+    }
+    // chrome wing across the grille, black slot behind it
+    place(new Mesh(new BoxGeometry(0.5, 0.075, 0.03), gloBlack), 0, hy - 0.005, true, -0.012);
+    place(new Mesh(new BoxGeometry(0.52, 0.022, 0.02), chromeMat), 0, hy + 0.03, true, 0.0);
+    // big trapezoid lower grille with slats
+    const gy = spec.bottom + 0.14;
+    place(new Mesh(cachedGeo('sagaGrille', () => ext([[-0.38, -0.06], [0.38, -0.06], [0.46, 0.07], [-0.46, 0.07]], 0.04)), darkMat), 0, gy, true, 0.004);
+    for (const dy of [-0.025, 0.015]) place(new Mesh(new BoxGeometry(0.8, 0.012, 0.02), gloBlack), 0, gy + dy, true, 0.01);
+    // chrome strip on the boot lid between the tail lamps, and the plate recess
+    place(new Mesh(new BoxGeometry(0.62, 0.02, 0.02), chromeMat), 0, ty + 0.0, false, 0.0);
+    place(new Mesh(new BoxGeometry(0.58, 0.17, 0.02), darkMat), 0, spec.bottom + 0.3, false, -0.008);
   }
 
   apply(t: Tuning): void {

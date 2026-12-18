@@ -39,10 +39,17 @@ All five phases are implemented:
 - Reflections: `scene.environment` is a PMREM bake of the sky shader + ground, re-baked when the
   day/night value changes by > 0.04.
 - Quality button HD/LITE (`#bQual`, localStorage `klsm_quality`) turns post-processing off on weak phones.
+- All cars: door shut-lines, door handles, gloss-black B-pillar, belt trim, wipers, aerial, rounded mirrors
+  (`trimGeo`, `beltGeo`, `sideX` follows the curved body skin).
+- Road has a roughness map (polished tyre tracks, damp patches) so it reflects the sky.
 - Depth: ground at y -0.08, apron -0.01, road ribbon 0.02, camera near 0.3 (avoids road/grass z-fighting).
 
-## Cars (original names)
-Pelanduk 660 (start, boxy mini hatch), Merbok 1.5 (compact hatch, RM15k),
+## Cars
+Saga MC2 1.3 (start car, silver metallic sedan styled after the Malaysian Saga MC2: swept headlamps
+joined by a chrome bar, trapezoid lower grille with fog lamps, wedge tail lamps + boot chrome strip,
+chrome belt line, 14" twin-spoke 'oem' alloys, 4-speed auto; no maker logos/badges; `style: 'saga'`
+drives `CarModel.sagaFace`). Older saves get the Saga added and selected once.
+Pelanduk 660 (free, boxy mini hatch), Merbok 1.5 (compact hatch, RM15k),
 Rimau 1.6 (sedan, RM22k), Seladang 2.0T (RWD turbo coupe, RM60k).
 The engine model `torqueAt()` is shared by physics, the stat bars and the dyno.
 

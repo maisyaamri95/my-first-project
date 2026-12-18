@@ -21,7 +21,9 @@ const KEY = 'klstreetmod_v1';
 export function loadSave(from?: unknown): SaveData {
   let s: Partial<SaveData> | null = (from as Partial<SaveData>) ?? null;
   if (!s) { try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { s = null; } }
-  const d: SaveData = { money: 3000, car: 'pelanduk', cars: ['pelanduk'], tune: {}, parts: {}, dyno: {}, races: 0, wins: 0, ...(s || {}) };
+  const d: SaveData = { money: 3000, car: 'saga', cars: ['saga', 'pelanduk'], tune: {}, parts: {}, dyno: {}, races: 0, wins: 0, ...(s || {}) };
+  // older saves: hand over the Saga once and drive it
+  if (!d.cars.includes('saga')) { d.cars.unshift('saga'); d.car = 'saga'; }
   for (const c of CARS) {
     d.tune[c.id] = { ...defaultTuning(c), ...(d.tune[c.id] || {}) };
     d.parts[c.id] = d.parts[c.id] || [];
