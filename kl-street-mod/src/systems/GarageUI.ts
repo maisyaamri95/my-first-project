@@ -26,6 +26,7 @@ export function loadSave(from?: unknown): SaveData {
   if (!d.cars.includes('saga')) { d.cars.unshift('saga'); d.car = 'saga'; }
   for (const c of CARS) {
     d.tune[c.id] = { ...defaultTuning(c), ...(d.tune[c.id] || {}) };
+    if (d.tune[c.id].plate === 'WXY 1234') d.tune[c.id].plate = 'BRW 2346'; // old default plate
     d.parts[c.id] = d.parts[c.id] || [];
     d.dyno[c.id] = d.dyno[c.id] || [];
   }
@@ -162,7 +163,7 @@ export class GarageUI {
   private onChange(e: Event): void {
     const inp = e.target as HTMLInputElement;
     if (inp.id === 'gPlate') {
-      this.tune.plate = inp.value.toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 9) || 'WXY 1234';
+      this.tune.plate = inp.value.toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 9) || 'BRW 2346';
       this.commit();
     }
     if (inp.id === 'gPaint') { this.tune.paint = inp.value; this.commit(); }

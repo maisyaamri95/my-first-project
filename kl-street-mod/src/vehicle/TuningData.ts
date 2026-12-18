@@ -128,7 +128,7 @@ export function defaultTuning(spec: CarSpec): Tuning {
     paint: spec.id === 'saga' ? '#b4b8bd' : spec.id === 'pelanduk' ? '#c81e1e' : spec.id === 'merbok' ? '#f2f2f2' : spec.id === 'rimau' ? '#1d3f8f' : '#111214',
     finish: spec.id === 'saga' ? 'metallic' : 'gloss', tint: 0.2, wing: false, lip: false, carbonHood: false, scoop: false, skirts: false, blackRoof: false,
     underglow: '', stage: 0, exhaust: 'stock', finalDrive: spec.fd, manual: false,
-    plate: 'WXY 1234',
+    plate: 'BRW 2346',
   };
 }
 
