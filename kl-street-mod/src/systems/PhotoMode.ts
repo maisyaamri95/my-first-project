@@ -62,49 +62,63 @@ export class PhotoMode {
     RectAreaLightUniformsLib.init();
     const rw = renderer.domElement.width * 0.5, rh = renderer.domElement.height * 0.5;
 
-    // ---- studio: dark cyclorama, glossy floor, three overhead softboxes
+    // ---- studio: grey cyclorama, polished concrete floor, two big square ceiling lightboxes
     {
       const g = this.studio;
-      const wall = new Mesh(new CylinderGeometry(22, 22, 14, 64, 1, true), new MeshStandardMaterial({ color: 0x0b0c0f, roughness: 0.95, side: BackSide }));
-      wall.position.y = 7;
+      const wallTex = tex(canvas(64, 256, c => {
+        const gr = c.createLinearGradient(0, 0, 0, 256);
+        gr.addColorStop(0, '#1e1f22'); gr.addColorStop(0.5, '#55575c'); gr.addColorStop(0.85, '#3e4044'); gr.addColorStop(1, '#2e2f33');
+        c.fillStyle = gr; c.fillRect(0, 0, 64, 256);
+      }));
+      const wall = new Mesh(new CylinderGeometry(20, 20, 12, 64, 1, true), new MeshBasicMaterial({ map: wallTex, side: BackSide }));
+      wall.position.y = 6;
       g.add(wall);
-      const ceil = new Mesh(new CircleGeometry(22, 48).rotateX(Math.PI / 2), new MeshStandardMaterial({ color: 0x08090b }));
-      ceil.position.y = 14;
+      const ceil = new Mesh(new CircleGeometry(20, 48).rotateX(Math.PI / 2), new MeshStandardMaterial({ color: 0x141518 }));
+      ceil.position.y = 7.5;
       g.add(ceil);
-      const refl = wetFloor(new PlaneGeometry(44, 44), rw, rh);
+      const refl = wetFloor(new PlaneGeometry(40, 40), rw, rh);
       refl.position.y = -0.02;
       g.add(refl);
-      const floor = new Mesh(new CircleGeometry(22, 64).rotateX(-Math.PI / 2),
-        new MeshPhysicalMaterial({ color: 0x0c0d10, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.15, transparent: true, opacity: 0.8 }));
+      const conc = tex(canvas(512, 512, c => {
+        c.fillStyle = '#3a3b3e'; c.fillRect(0, 0, 512, 512);
+        for (let i = 0; i < 7000; i++) { const v = 45 + Math.random() * 30; c.fillStyle = `rgba(${v},${v},${v + 2},.6)`; c.fillRect(Math.random() * 512, Math.random() * 512, 2, 2); }
+        for (let i = 0; i < 16; i++) {
+          const x = Math.random() * 512, y = Math.random() * 512, r = 30 + Math.random() * 80;
+          const gr = c.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(25,25,27,.35)'); gr.addColorStop(1, 'rgba(25,25,27,0)');
+          c.fillStyle = gr; c.fillRect(x - r, y - r, r * 2, r * 2);
+        }
+      }), true);
+      conc.repeat.set(5, 5);
+      const floor = new Mesh(new CircleGeometry(20, 64).rotateX(-Math.PI / 2),
+        new MeshPhysicalMaterial({ map: conc, roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.25, transparent: true, opacity: 0.78 }));
       floor.receiveShadow = true;
       g.add(floor);
-      const boxMat = new MeshBasicMaterial({ color: new Color(0xffffff).multiplyScalar(1.3) });
-      for (const [x, z, w, d] of [[0, 0, 7, 1.8], [-3.2, 0, 1.2, 6], [3.2, 0, 1.2, 6]]) {
-        const box = new Mesh(new PlaneGeometry(w, d).rotateX(Math.PI / 2), boxMat);
-        box.position.set(x, 6.5, z);
+      const boxMat = new MeshBasicMaterial({ color: new Color(0xffffff).multiplyScalar(1.6) });
+      for (const [x, z] of [[-2.6, -1.2], [3.2, 2.2]]) {
+        const box = new Mesh(new PlaneGeometry(4.6, 4.6).rotateX(Math.PI / 2), boxMat);
+        box.position.set(x, 7.45, z);
         g.add(box);
-        const l = new RectAreaLight(0xffffff, 4.5, w, d);
-        l.position.set(x, 6.45, z);
+        const l = new RectAreaLight(0xffffff, 5, 4.6, 4.6);
+        l.position.set(x, 7.4, z);
         l.lookAt(x, 0, z);
         g.add(l);
       }
-      const fill = new RectAreaLight(0xffffff, 3.5, 4, 3);
-      fill.position.set(7, 2.6, 7.5);
+      const fill = new RectAreaLight(0xffffff, 2.2, 5, 3);
+      fill.position.set(-7, 2.4, 7.5);
       fill.lookAt(0, 0.7, 0);
       g.add(fill);
-      const rim = new RectAreaLight(0xcfe0ff, 4, 8, 2.5);
-      rim.position.set(0, 2.2, -9);
+      const rim = new RectAreaLight(0xdfe6ff, 2.5, 8, 2.5);
+      rim.position.set(4, 2.2, -8);
       rim.lookAt(0, 0.8, 0);
       g.add(rim);
       g.position.copy(STUDIO);
       g.visible = false;
       scene.add(g);
-      this.envStudio = envFrom(pmrem, 0x050608, [
-        { pos: [0, 12, 0], size: [10, 0.2, 3], color: 0xffffff, k: 2 },
-        { pos: [-6, 11, 0], size: [2, 0.2, 10], color: 0xffffff, k: 1.6 },
-        { pos: [6, 11, 0], size: [2, 0.2, 10], color: 0xffffff, k: 1.6 },
-        { pos: [16, 3, 16], size: [7, 5, 7], color: 0xffffff, k: 1.2 },
-        { pos: [0, 3, -20], size: [14, 4, 0.2], color: 0xcfe0ff, k: 0.8 },
+      this.envStudio = envFrom(pmrem, 0x2a2b2f, [
+        { pos: [-4, 12, -2], size: [7, 0.2, 7], color: 0xffffff, k: 2.2 },
+        { pos: [5, 12, 3], size: [7, 0.2, 7], color: 0xffffff, k: 2.2 },
+        { pos: [-16, 3, 16], size: [8, 5, 8], color: 0xffffff, k: 0.8 },
+        { pos: [0, -3, 0], size: [40, 0.1, 40], color: 0x3a3b3e, k: 1 },
       ]);
     }
 
@@ -258,8 +272,8 @@ export class PhotoMode {
     if (p === 'studio') {
       this.studio.visible = true;
       this.env = this.envStudio; this.envIntensity = 1; this.nightK = 1;
-      r.position.copy(STUDIO); r.rotation.y = 0.2;
-      this.orbitAround(r.position, 0.6, new Vector3(6.2, 1.15, 5.2), 30, 5, 14);
+      r.position.copy(STUDIO); r.rotation.y = -0.35;
+      this.orbitAround(r.position, 0.62, new Vector3(-6.6, 1.3, 3.9), 32, 4.5, 13);
     } else if (p === 'stance') {
       this.park.visible = true;
       this.env = this.envPark; this.envIntensity = 0.9; this.nightK = 1;

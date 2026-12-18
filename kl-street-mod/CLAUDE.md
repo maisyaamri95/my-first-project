@@ -39,6 +39,9 @@ All five phases are implemented:
 - Reflections: `scene.environment` is a PMREM bake of the sky shader + ground, re-baked when the
   day/night value changes by > 0.04.
 - Quality button HD/LITE (`#bQual`, localStorage `klsm_quality`) turns post-processing off on weak phones.
+- Greenhouse is ONE lofted skin (`cabinKinds`): per-vertex colour/alpha marks glass (dark, see-through, alpha from tint),
+  paint (roof, A/C pillars) and the gloss-black B-pillar, so roof and pillars join the glass. Seats + dash sit inside.
+  `roofMesh` (gloss black) only shows with the black-roof option.
 - All cars: door shut-lines, door handles, gloss-black B-pillar, belt trim, wipers, aerial, rounded mirrors
   (`trimGeo`, `beltGeo`, `sideX` follows the curved body skin).
 - Road has a roughness map (polished tyre tracks, damp patches) so it reflects the sky.
@@ -46,7 +49,7 @@ All five phases are implemented:
 
 ## Photo mode (`systems/PhotoMode.ts`, key P or FOTO button)
 Four sets styled after automotive render prompts; HUD hidden, "Simpan Gambar" downloads a PNG.
-- Studio: dark cyclorama at (0,0,5200), Reflector floor under a glossy see-through disc, RectAreaLight softboxes + fill + rim,
+- Studio (matches the Saga press photo): grey self-lit cyclorama at (0,0,5200), polished concrete floor, two square ceiling lightboxes, Reflector floor under a glossy see-through disc, RectAreaLight softboxes + fill + rim,
   own PMREM env. Car spotlight off, headlamps dimmed so glossy floors don't blow out the bloom.
 - Malam Basah KL: night on the apron in front of the shops; apron goes see-through over a Reflector, rain lines,
   warm lamp + pink/cyan neon RectAreaLights and a neon env.
@@ -56,8 +59,9 @@ Four sets styled after automotive render prompts; HUD hidden, "Simpan Gambar" do
 Bloom strength drops in photo mode (punctual lights on glossy glass/floors were blowing out the frame).
 
 ## Cars
-Saga MC2 1.3 (start car, silver metallic sedan styled after the Malaysian Saga MC2: swept headlamps
-joined by a chrome bar, trapezoid lower grille with fog lamps, wedge tail lamps + boot chrome strip,
+Saga MC2 1.3 (start car, silver metallic sedan styled after the Malaysian Saga MC2 press photo: swept headlamps,
+honeycomb upper grille with a red V accent line, wide honeycomb lower grille, slanted LED DRL strips, body-colour lip,
+gloss-black mirrors, 15" dual-tone 'premium' rims as standard, wedge tail lamps + boot chrome strip,
 chrome belt line, 14" twin-spoke 'oem' alloys, 4-speed auto; no maker logos/badges; `style: 'saga'`
 drives `CarModel.sagaFace`). Premium trim in the Bengkel: rim 'premium' (15" dual-tone: gloss-black
 spokes + machined face in the rim colour), kit 'blackRoof' (gloss-black roof & mirrors), Saga paint colours. Older saves get the Saga added and selected once.

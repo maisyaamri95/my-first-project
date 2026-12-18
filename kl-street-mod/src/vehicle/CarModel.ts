@@ -1,7 +1,7 @@
 import {
-  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CircleGeometry, ConeGeometry, ExtrudeGeometry, Shape, SphereGeometry, CylinderGeometry, DoubleSide, Quaternion,
+  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CircleGeometry, ConeGeometry, ExtrudeGeometry, Shape, CylinderGeometry, DoubleSide, Quaternion,
   Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry,
-  TorusGeometry, Vector2, Vector3,
+  TorusGeometry, Vector2, Vector3, CanvasTexture, RepeatWrapping, SRGBColorSpace,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CarSpec, Tuning } from './TuningData';
@@ -132,8 +132,36 @@ function cabinSections(spec: CarSpec, grow = 0): Section[] {
   return secs;
 }
 
-function cabinGeo(spec: CarSpec): BufferGeometry {
-  return cachedGeo('cabin2:' + spec.id, () => loft(cabinSections(spec)));
+// The greenhouse is one smooth skin. Vertex colours mark which parts are glass
+// (dark, see-through), painted roof & pillars (white = paint colour) and the
+// gloss-black B-pillar, so the roof and pillars join the glass like a real car.
+const GLASS = 0, PAINT = 1, BLACK = 2;
+function cabinKinds(spec: CarSpec, g: BufferGeometry): Uint8Array {
+  const secs = cabinSections(spec);
+  const [c0, c1, c2, c3] = spec.cabin;
+  const zB = bPillarZ(spec);
+  const lerpZ = (a: P2, b: P2, y: number) => a[0] + (b[0] - a[0]) * Math.min(1, Math.max(0, (y - a[1]) / ((b[1] - a[1]) || 1)));
+  const pos = g.getAttribute('position');
+  const out = new Uint8Array(pos.count);
+  const z0 = secs[0].z, z1 = secs[secs.length - 1].z;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const si = Math.round((z - z0) / ((z1 - z0) || 1) * (secs.length - 1));
+    const sec = secs[Math.min(secs.length - 1, Math.max(0, si))];
+    const yc = (sec.y0 + sec.y1) / 2, h = Math.max(0.005, (sec.y1 - sec.y0) / 2);
+    const cy = (y - yc) / h, ax = Math.abs(x) / sec.w;
+    let k = PAINT;
+    if (cy > 0.45 && ax < 0.8) {
+      if (z > c1[0] - 0.03 || z < c2[0] + 0.03) k = ax < 0.7 ? GLASS : PAINT;
+    } else if (cy > -0.6) {
+      const zf = lerpZ(c0, c1, y), zr = lerpZ(c3, c2, y);
+      if (z < zf - 0.09 && z > zr + (spec.hatch ? 0.1 : 0.15) && y > sec.y0 + 0.035 && y < sec.y1 - 0.075) {
+        k = Math.abs(z - zB) < 0.055 ? BLACK : GLASS;
+      }
+    }
+    out[i] = k;
+  }
+  return out;
 }
 
 // painted roof skin: the top of the greenhouse, slightly proud of the glass
@@ -167,26 +195,6 @@ function seg(a: Vector3, b: Vector3, thick: number, wide: number, toward?: Vecto
   }
   g.translate(mid.x, mid.y, mid.z);
   return g;
-}
-
-function pillarGeo(spec: CarSpec, which: 'ac' | 'b'): BufferGeometry {
-  return cachedGeo('pillars4:' + which + spec.id, () => {
-    const [c0, c1, c2, c3] = spec.cabin;
-    const wB = spec.W / 2 - 0.085, wT = (spec.W / 2 - 0.07) * (1 - 0.26) + 0.012;
-    const parts: BufferGeometry[] = [];
-    const zm = bPillarZ(spec);
-    const belt = interp(bodyTop(spec), zm);
-    for (const sx of [1, -1]) {
-      if (which === 'ac') {
-        const mid = new Vector3(0, belt + 0.15, zm);
-        parts.push(seg(new Vector3(sx * wB, c0[1] + 0.01, c0[0] - 0.04), new Vector3(sx * wT, c1[1] - 0.01, c1[0] + 0.02), 0.04, 0.08, mid));
-        parts.push(seg(new Vector3(sx * wB, c3[1] + 0.01, c3[0] + 0.06), new Vector3(sx * wT, c2[1] - 0.01, c2[0] - 0.03), 0.04, spec.hatch ? 0.14 : 0.2, mid));
-      } else {
-        parts.push(seg(new Vector3(sx * (wB + 0.005), belt, zm), new Vector3(sx * wT, interp([...spec.cabin].sort((a, b) => a[0] - b[0]) as P2[], zm) - 0.01, zm), 0.045, 0.1));
-      }
-    }
-    return mergeGeometries(parts)!;
-  });
 }
 
 function bPillarZ(spec: CarSpec): number {
@@ -236,7 +244,7 @@ function trimGeo(spec: CarSpec): BufferGeometry {
     }
     // wipers resting at the base of the windscreen
     const wz = cab[0][0] - 0.08, wy = cab[0][1] + 0.03;
-    for (const x0 of [-0.55, 0.05]) parts.push(seg(new Vector3(x0, wy, wz), new Vector3(x0 + 0.5, wy + 0.02, wz - 0.06), 0.015, 0.02));
+    for (const x0 of [-0.55, 0.0]) parts.push(seg(new Vector3(x0, wy - 0.015, wz + 0.02), new Vector3(x0 + 0.45, wy + 0.01, wz - 0.07), 0.008, 0.012));
     // roof aerial
     parts.push(seg(new Vector3(0, interp([...cab].sort((a, b) => a[0] - b[0]) as P2[], cab[2][0] + 0.12) + 0.01, cab[2][0] + 0.12), new Vector3(0, interp([...cab].sort((a, b) => a[0] - b[0]) as P2[], cab[2][0] + 0.12) + 0.2, cab[2][0] - 0.05), 0.008, 0.008));
     return mergeGeometries(parts.map(p => p.index ? p.toNonIndexed() : p))!;
@@ -373,7 +381,60 @@ const mirrorMat = new MeshStandardMaterial({ color: 0xc8d0d8, metalness: 1, roug
 const lensMat = new MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, transmission: 0, transparent: true, opacity: 0.35, clearcoat: 1, depthWrite: false });
 const reflMat = new MeshStandardMaterial({ color: 0xbfc6cc, metalness: 1, roughness: 0.2 });
 const amberMat = new MeshStandardMaterial({ color: 0x6a3a00, emissive: 0xff8a00, emissiveIntensity: 0.15 });
-const interiorMat = new MeshStandardMaterial({ color: 0x050506, roughness: 0.9 });
+const interiorMat = new MeshStandardMaterial({ color: 0x121316, roughness: 0.95 });
+const seatMat = new MeshStandardMaterial({ color: 0x2a2b2f, roughness: 0.95 });
+const drlMat = new MeshStandardMaterial({ color: 0xffffff, emissive: 0xf2f7ff, emissiveIntensity: 3 });
+const redMat = new MeshPhysicalMaterial({ color: 0xc4121a, roughness: 0.2, clearcoat: 1 });
+const hexMat = new MeshStandardMaterial({ map: hexTex(), color: 0xffffff, roughness: 0.35, metalness: 0.4 });
+
+// dark honeycomb mesh for grilles
+function hexTex(): CanvasTexture {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#050506'; g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = '#3a3c42'; g.lineWidth = 3;
+  const r = 9, h = r * Math.sqrt(3);
+  for (let row = -1; row < 9; row++) for (let col = -1; col < 9; col++) {
+    const cx = col * r * 3 + (row % 2 ? r * 1.5 : 0), cy = row * h / 2;
+    g.beginPath();
+    for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; g.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a)); }
+    g.closePath(); g.stroke();
+  }
+  const t = new CanvasTexture(c);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.repeat.set(4, 4);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
+// seats and dash you can see through the glass
+function seatsGeo(spec: CarSpec): BufferGeometry {
+  return cachedGeo('seats:' + spec.id, () => {
+    const parts: BufferGeometry[] = [];
+    const top = bodyTop(spec), cab = spec.cabin;
+    const zB = bPillarZ(spec), belt = interp(top, zB);
+    const fz = zB + 0.12, seatW = Math.min(0.5, spec.W * 0.28);
+    for (const sx of [1, -1]) {
+      const back = new BoxGeometry(seatW, 0.62, 0.1);
+      back.rotateX(-0.22); back.translate(sx * spec.W * 0.2, belt + 0.02, fz);
+      parts.push(back);
+      const head = new BoxGeometry(0.24, 0.17, 0.09);
+      head.rotateX(-0.22); head.translate(sx * spec.W * 0.2, belt + 0.42, fz - 0.08);
+      parts.push(head);
+    }
+    if (!spec.hatch || cab[3][0] < zB - 0.6) {
+      const rz = Math.max(cab[3][0] + 0.35, zB - 0.75);
+      const bench = new BoxGeometry(spec.W - 0.4, 0.5, 0.12);
+      bench.rotateX(-0.25); bench.translate(0, belt - 0.02, rz);
+      parts.push(bench);
+      for (const sx of [1, -1]) { const h = new BoxGeometry(0.22, 0.13, 0.08); h.translate(sx * spec.W * 0.22, belt + 0.28, rz - 0.07); parts.push(h); }
+    }
+    const dash = new BoxGeometry(spec.W - 0.25, 0.16, 0.42);
+    dash.translate(0, interp(top, cab[0][0]) + 0.02, cab[0][0] - 0.3);
+    parts.push(dash);
+    return mergeGeometries(parts.map(p => p.index ? p.toNonIndexed() : p))!;
+  });
+}
 const carbonMat = new MeshStandardMaterial({ map: carbonTex(), roughness: 0.35, metalness: 0.3 });
 export const headMat = new MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff3d6, emissiveIntensity: 0.4 });
 
@@ -394,10 +455,14 @@ export class CarModel {
   exhaustLocal = new Vector3();
   private tuneKey = '';
   private roofParts: Mesh[] = [];
+  private cabinMat = new MeshPhysicalMaterial({ vertexColors: true, transparent: true });
+  private cabinGeo!: BufferGeometry;
+  private cabinKind!: Uint8Array;
+  private roofMesh!: Mesh;
 
   constructor(public spec: CarSpec, t: Tuning, public detail = true) {
     this.paint = new MeshPhysicalMaterial({ color: t.paint });
-    this.glass = new MeshPhysicalMaterial({ color: 0x0a0d11, metalness: 0.1, roughness: 0.07, transparent: true, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.6 });
+    this.glass = new MeshPhysicalMaterial({ color: 0x1a2228, metalness: 0.1, roughness: 0.07, transparent: true, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.6 });
     this.tail = new MeshStandardMaterial({ color: 0x550000, emissive: 0xff1a1a, emissiveIntensity: 0.5 });
     this.root.add(this.body);
 
@@ -407,17 +472,20 @@ export class CarModel {
     // dark cabin interior behind the glass (seats, dash)
     const inner = new Mesh(cachedGeo('inner:' + spec.id, () => loft(cabinSections(spec, -0.09).map(sc => ({ ...sc, y1: sc.y1 - 0.08 })))), interiorMat);
     this.body.add(inner);
-    const cabin = new Mesh(cabinGeo(spec), this.glass);
+    this.body.add(new Mesh(seatsGeo(spec), seatMat));
+    const cg = loft(cabinSections(spec));
+    this.cabinKind = cabinKinds(spec, cg);
+    cg.setAttribute('color', new BufferAttribute(new Float32Array(cg.getAttribute('position').count * 4), 4));
+    this.cabinGeo = cg;
+    const cabin = new Mesh(cg, this.cabinMat);
     cabin.renderOrder = 2;
+    cabin.castShadow = true;
     this.body.add(cabin);
-    const roof = new Mesh(roofGeo(spec), this.paint);
-    this.roofParts.push(roof);
-    roof.castShadow = true;
-    this.body.add(roof);
-    this.body.add(new Mesh(pillarGeo(spec, 'ac'), this.paint));
-    this.body.add(new Mesh(pillarGeo(spec, 'b'), gloBlack));
+    // painted-over roof only shows as the gloss-black roof option
+    this.roofMesh = new Mesh(roofGeo(spec), gloBlack);
+    this.body.add(this.roofMesh);
     this.body.add(new Mesh(trimGeo(spec), darkMat));
-    this.body.add(new Mesh(beltGeo(spec), spec.style === 'saga' ? chromeMat : gloBlack));
+    this.body.add(new Mesh(beltGeo(spec), gloBlack));
 
     // under-tray and dark wheel wells so you can't see through the arches
     const floor = new Mesh(new BoxGeometry(spec.W - 0.25, 0.05, spec.L - 0.6), darkMat);
@@ -481,12 +549,15 @@ export class CarModel {
     // door mirrors: rounded housing on a short black arm
     for (const sx of [1, -1]) {
       const c0 = spec.cabin[0];
-      const z = c0[0] - 0.2, y = c0[1] + 0.1;
-      const x = spec.W / 2 - 0.06;
-      const arm = new Mesh(cachedGeo('marm', () => new BoxGeometry(0.1, 0.05, 0.08)), darkMat);
-      arm.position.set(sx * (x + 0.02), y - 0.03, z + 0.03);
+      const z = c0[0] - 0.2, beltY = interp(bodyTop(spec), z);
+      const y = beltY + 0.1;
+      // sit the housing just outside the door skin, on an arm from the belt line
+      const x = sideX(spec, z, beltY - 0.03) - 0.01;
+      const arm = new Mesh(cachedGeo('marm', () => new BoxGeometry(0.14, 0.06, 0.09)), darkMat);
+      arm.position.set(sx * (x + 0.05), beltY + 0.05, z + 0.03);
       this.body.add(arm);
-      const mir = new Mesh(cachedGeo('mhouse', () => { const g = new SphereGeometry(1, 16, 10); g.scale(0.1, 0.065, 0.06); return g; }), this.paint);
+      const mir = new Mesh(cachedGeo('mhouse2', () => { const g = new CapsuleGeometry(0.05, 0.1, 6, 12); g.rotateZ(Math.PI / 2); g.scale(1, 0.95, 0.75); return g; }), this.paint);
+      mir.userData.mirror = true;
       this.roofParts.push(mir);
       mir.position.set(sx * (x + 0.11), y, z);
       mir.castShadow = true;
@@ -567,10 +638,12 @@ export class CarModel {
       for (const u of [0.15, 0.27]) place(new Mesh(projGeo, headMat), x0 + sx * u, hy - 0.01, true, -0.012);
       const ind = place(new Mesh(cachedGeo('sagaInd', () => new BoxGeometry(0.07, 0.035, 0.02)), amberMat), x0 + sx * 0.39, hy + 0.035, true, -0.012);
       ind.rotation.z = sx * 0.3;
-      // fog lamp pods in the bumper corners
-      const fy = spec.bottom + 0.15;
-      place(new Mesh(cachedGeo('sagaFogPod', () => new BoxGeometry(0.22, 0.09, 0.03)), gloBlack), sx * 0.6, fy, true, 0.004);
-      place(new Mesh(cachedGeo('sagaFog', () => new CylinderGeometry(0.03, 0.03, 0.02, 14).rotateX(Math.PI / 2)), headMat), sx * 0.6, fy, true, 0.016);
+      // black bumper pods with a slanted LED daytime-running strip
+      const fy = spec.bottom + 0.17;
+      const pod = place(new Mesh(cachedGeo('sagaPod', () => new BoxGeometry(0.26, 0.08, 0.03)), gloBlack), sx * 0.58, fy, true, 0.004);
+      pod.rotation.z = sx * 0.12;
+      const led = place(new Mesh(cachedGeo('sagaLed', () => new BoxGeometry(0.21, 0.014, 0.02)), drlMat), sx * 0.58, fy + 0.012, true, 0.014);
+      led.rotation.z = sx * 0.12;
 
       // tail lamp wedge: wraps from the boot lid edge round the corner
       const tl = place(new Mesh(cachedGeo('sagaTail', () => ext([[0.0, -0.06], [0.32, -0.08], [0.4, 0.04], [0.38, 0.07], [0.02, 0.06]], 0.05)), this.tail), sx * 0.3, ty - 0.02, false, 0.004);
@@ -584,13 +657,20 @@ export class CarModel {
       // bumper reflectors
       place(new Mesh(cachedGeo('sagaRefl', () => new BoxGeometry(0.12, 0.03, 0.02)), this.tail), sx * 0.62, spec.bottom + 0.2, false, 0.004);
     }
-    // chrome wing across the grille, black slot behind it
-    place(new Mesh(new BoxGeometry(0.5, 0.075, 0.03), gloBlack), 0, hy - 0.005, true, -0.012);
-    place(new Mesh(new BoxGeometry(0.52, 0.022, 0.02), chromeMat), 0, hy + 0.03, true, 0.0);
-    // big trapezoid lower grille with slats
+    // honeycomb upper grille between the headlamps, red accent line dipping into a V below it
+    place(new Mesh(cachedGeo('sagaUpper', () => ext([[-0.2, -0.075], [0.2, -0.075], [0.27, 0.05], [-0.27, 0.05]], 0.04)), hexMat), 0, hy - 0.01, true, 0.002);
+    for (const sx of [1, -1]) {
+      const red = place(new Mesh(cachedGeo('sagaRed', () => new BoxGeometry(0.3, 0.014, 0.014)), redMat), sx * 0.15, hy - 0.09, true, 0.008);
+      red.rotation.z = sx * 0.16;
+      const red2 = place(new Mesh(cachedGeo('sagaRed2', () => new BoxGeometry(0.2, 0.012, 0.012)), redMat), sx * 0.38, hy - 0.06, true, 0.006);
+      red2.rotation.z = sx * 0.04;
+    }
+    // wide lower grille with slats, body-colour lip and a black splitter
     const gy = spec.bottom + 0.14;
-    place(new Mesh(cachedGeo('sagaGrille', () => ext([[-0.38, -0.06], [0.38, -0.06], [0.46, 0.07], [-0.46, 0.07]], 0.04)), darkMat), 0, gy, true, 0.004);
-    for (const dy of [-0.025, 0.015]) place(new Mesh(new BoxGeometry(0.8, 0.012, 0.02), gloBlack), 0, gy + dy, true, 0.01);
+    place(new Mesh(cachedGeo('sagaGrille', () => ext([[-0.42, -0.07], [0.42, -0.07], [0.5, 0.075], [-0.5, 0.075]], 0.04)), hexMat), 0, gy, true, 0.004);
+    for (const dy of [-0.035, 0.0, 0.035]) place(new Mesh(new BoxGeometry(0.86, 0.01, 0.02), gloBlack), 0, gy + dy, true, 0.012);
+    place(new Mesh(new BoxGeometry(spec.W * 0.84, 0.03, 0.09), this.paint), 0, spec.bottom + 0.035, true, -0.02);
+    place(new Mesh(new BoxGeometry(spec.W * 0.8, 0.014, 0.1), gloBlack), 0, spec.bottom + 0.012, true, -0.012);
     // chrome strip on the boot lid between the tail lamps, and the plate recess
     place(new Mesh(new BoxGeometry(0.62, 0.02, 0.02), chromeMat), 0, ty + 0.0, false, 0.0);
     place(new Mesh(new BoxGeometry(0.58, 0.17, 0.02), darkMat), 0, spec.bottom + 0.3, false, -0.008);
@@ -605,8 +685,24 @@ export class CarModel {
     p.roughness = t.finish === 'matte' ? 0.75 : t.finish === 'metallic' ? 0.32 : 0.22;
     p.clearcoat = t.finish === 'matte' ? 0 : 1;
     p.clearcoatRoughness = 0.08;
-    this.glass.opacity = 0.8 + t.tint * 0.2;
-    for (const m of this.roofParts) m.material = t.blackRoof ? gloBlack : this.paint;
+    const cm = this.cabinMat;
+    cm.color.copy(p.color); cm.metalness = p.metalness; cm.roughness = p.roughness;
+    cm.clearcoat = 1; cm.clearcoatRoughness = 0.05;
+    const col = this.cabinGeo.getAttribute('color') as BufferAttribute;
+    const glassA = 0.72 + t.tint * 0.28;
+    // glass keeps a fixed dark tint whatever the paint colour: divide the paint back out
+    const pc = p.color, gl = 0.035;
+    const inv = (c: number) => Math.min(1, gl / Math.max(0.02, c));
+    for (let i = 0; i < this.cabinKind.length; i++) {
+      const k = this.cabinKind[i];
+      if (k === PAINT) col.setXYZW(i, 1, 1, 1, 1);
+      else if (k === BLACK) col.setXYZW(i, inv(pc.r) * 0.5, inv(pc.g) * 0.5, inv(pc.b) * 0.5, 1);
+      else col.setXYZW(i, inv(pc.r), inv(pc.g) * 1.08, inv(pc.b) * 1.15, glassA);
+    }
+    col.needsUpdate = true;
+    this.roofMesh.visible = t.blackRoof;
+    this.glass.opacity = 0.62 + t.tint * 0.38;
+    for (const m of this.roofParts) m.material = t.blackRoof || (m.userData.mirror && spec.style === 'saga') ? gloBlack : this.paint;
     this.rimMat.color.set(t.rimColor);
     this.rimMat.metalness = t.rimColor === '#1a1a1c' ? 0.4 : 0.85;
     this.caliperMat.color.set(t.brakes === 'bbk' ? 0xd01818 : t.brakes === 'sport' ? 0xe8b400 : 0x6a6a6a);

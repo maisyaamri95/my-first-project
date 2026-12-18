@@ -123,7 +123,7 @@ export function carById(id: string): CarSpec {
 
 export function defaultTuning(spec: CarSpec): Tuning {
   return {
-    tire: 'standard', rim: spec.style === 'saga' ? 'oem' : 'steelie', rimColor: '#c8c8cc', rimSize: spec.stockRim,
+    tire: 'standard', rim: spec.style === 'saga' ? 'premium' : 'steelie', rimColor: '#c8c8cc', rimSize: spec.style === 'saga' ? 15 : spec.stockRim,
     rideHeight: 0, camberF: 0, camberR: 0, spacer: 0, susp: 'stock', brakes: 'stock',
     paint: spec.id === 'saga' ? '#b4b8bd' : spec.id === 'pelanduk' ? '#c81e1e' : spec.id === 'merbok' ? '#f2f2f2' : spec.id === 'rimau' ? '#1d3f8f' : '#111214',
     finish: spec.id === 'saga' ? 'metallic' : 'gloss', tint: 0.2, wing: false, lip: false, carbonHood: false, scoop: false, skirts: false, blackRoof: false,
@@ -142,7 +142,7 @@ export const TIRES: Option<TireType>[] = [
 ];
 export const RIMS: Option<RimStyle>[] = [
   { id: 'oem', name: 'Alloy Kilang', price: 0, note: 'Rim alloy 14" jejari berkembar, standard kereta rakyat.' },
-  { id: 'premium', name: 'Alloy Premium 15" Dua Tona', price: 600, note: 'Muka dimesin berkilat, jejari hitam. Rim trim Premium (saiz jadi 15").' },
+  { id: 'premium', name: 'Alloy Premium 15" Dua Tona', price: 0, note: 'Muka dimesin berkilat, jejari hitam. Rim trim Premium (saiz jadi 15").' },
   { id: 'steelie', name: 'Rim Besi', price: 0, note: 'Rim besi dengan penutup.' },
   { id: 'spoke5', name: '5 Jejari', price: 800, note: 'Rim sport ringkas.' },
   { id: 'spoke6', name: '6 Jejari Racing', price: 2200, note: 'Gaya rim forged 6 jejari, ringan.' },
