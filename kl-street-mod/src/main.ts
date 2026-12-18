@@ -1,8 +1,14 @@
 import {
-  ACESFilmicToneMapping, Object3D, PCFSoftShadowMap, PerspectiveCamera, PMREMGenerator, Scene, SpotLight, SRGBColorSpace,
-  Vector3, WebGLRenderer,
+  ACESFilmicToneMapping, BackSide, CircleGeometry, HalfFloatType, Mesh, MeshBasicMaterial, Object3D, PCFShadowMap,
+  PerspectiveCamera, PMREMGenerator, Scene, SphereGeometry, SpotLight, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
+  WebGLRenderTarget, type Texture,
 } from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildWorld } from './world/MapBuilder';
 import { CarModel, headMat } from './vehicle/CarModel';
@@ -25,17 +31,59 @@ function boot(hotData: unknown): void {
   const touch = matchMedia('(pointer: coarse)').matches;
   renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.5 : 1.75));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PCFSoftShadowMap;
+  renderer.shadowMap.type = PCFShadowMap;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.outputColorSpace = SRGBColorSpace;
 
   const scene = new Scene();
-  const camera = new PerspectiveCamera(62, 1, 0.1, 6000);
   const pmrem = new PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
   const world = buildWorld(scene);
+
+  // reflections come from the game's own sky, re-baked as the light changes
+  const envScene = new Scene();
+  envScene.add(new Mesh(new SphereGeometry(60, 32, 16), world.skyMat));
+  const envGround = new Mesh(new CircleGeometry(55, 32).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x2a2a2a, side: BackSide }));
+  envGround.position.y = -2;
+  envScene.add(envGround);
+  let envTarget: WebGLRenderTarget | null = null, envK = -1;
+  const bakeEnv = (k: number) => {
+    if (Math.abs(k - envK) < 0.04) return;
+    envK = k;
+    (envGround.material as MeshBasicMaterial).color.setScalar(0.16 - k * 0.13);
+    const rt = pmrem.fromScene(envScene, 0.015, 0.1, 200);
+    scene.environment = rt.texture as Texture;
+    envTarget?.dispose();
+    envTarget = rt;
+  };
+
+  // ---------------------------------------------------------------- post-processing
+  let quality: 'tinggi' | 'rendah' = 'tinggi';
+  try { if (localStorage.getItem('klsm_quality') === 'rendah') quality = 'rendah'; } catch { /* ignore */ }
+  const composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }));
+  const camera = new PerspectiveCamera(62, 1, 0.3, 6000);
+  const renderPass = new RenderPass(scene, camera);
+  composer.addPass(renderPass);
+  const gtao = touch ? null : new GTAOPass(scene, camera, 1, 1);
+  if (gtao) { gtao.blendIntensity = 0.75; composer.addPass(gtao); }
+  const bloom = new UnrealBloomPass(new Vector2(1, 1), 0.55, 0.55, 0.88);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+  const grade = new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, uVig: { value: 0.9 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig; varying vec2 vUv;
+      void main(){
+        vec4 c = texture2D(tDiffuse, vUv); vec3 col = c.rgb;
+        float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+        col = mix(vec3(l), col, 1.1);
+        col = (col - 0.5) * 1.06 + 0.5;
+        vec2 d = vUv - 0.5; col *= 1.0 - uVig * dot(d, d) * 1.3;
+        gl_FragColor = vec4(col, c.a);
+      }`,
+  });
+  composer.addPass(grade);
   const track = world.track;
 
   // ---------------------------------------------------------------- player
@@ -197,6 +245,14 @@ function boot(hotData: unknown): void {
   $('bCam').onclick = cycleCam;
   $('bTime').onclick = skipTime;
   $('bMute').onclick = () => { audio.start(); audio.setMuted(!audio.muted); $('bMute').textContent = audio.muted ? 'SENYAP' : 'BUNYI'; };
+  const qBtn = $('bQual');
+  const setQ = () => {
+    qBtn.textContent = quality === 'tinggi' ? 'HD' : 'LITE';
+    renderer.shadowMap.enabled = quality === 'tinggi' || !touch;
+    try { localStorage.setItem('klsm_quality', quality); } catch { /* ignore */ }
+  };
+  qBtn.onclick = () => { quality = quality === 'tinggi' ? 'rendah' : 'tinggi'; setQ(); toast(quality === 'tinggi' ? 'Grafik: HD (bloom, AO, pantulan)' : 'Grafik: LITE (lebih laju)'); };
+  setQ();
   $('bHelp').onclick = () => { $('intro').hidden = false; };
   $('start').onclick = () => { $('intro').hidden = true; audio.start(); };
   $('resOk').onclick = () => { $('results').hidden = true; };
@@ -364,6 +420,8 @@ function boot(hotData: unknown): void {
   function resize(): void {
     const w = innerWidth, h = innerHeight;
     renderer.setSize(w, h, false);
+    composer.setPixelRatio(renderer.getPixelRatio());
+    composer.setSize(w, h);
     camera.aspect = w / h;
     if (mode === 'garage') {
       if (w / h > 1) camera.setViewOffset(w, h, Math.min(440, w) / 2, 0, w, h);
@@ -391,6 +449,8 @@ function boot(hotData: unknown): void {
     // day / night: starts at sunset, night at 150 s, back to sunset at 300 s
     const nightK = (1 - Math.cos(timeT / 300 * Math.PI * 2)) / 2;
     world.setNight(nightK);
+    bakeEnv(nightK);
+    scene.environmentIntensity = 1.1 - nightK * 0.45;
     headMat.emissiveIntensity = 0.5 + nightK * 4;
     spot.intensity = nightK * 220;
     spot.castShadow = false;
@@ -525,11 +585,11 @@ function boot(hotData: unknown): void {
 
     drawSpeedo();
     if (Math.floor(clock * 15) !== Math.floor((clock - dt) * 15)) drawMini();
-    renderer.render(scene, camera);
+    if (quality === 'tinggi') composer.render(dt); else renderer.render(scene, camera);
   };
 
   // handle for automated tests and the browser console
-  (window as unknown as { kl: unknown }).kl = { get phys() { return phys; }, race, world, traffic, save, enterGarage, exitGarage, garage };
+  (window as unknown as { kl: unknown }).kl = { scene, camera, get phys() { return phys; }, race, world, traffic, save, enterGarage, exitGarage, garage, switchCar, get car() { return car; } };
 
   $('loading').hidden = true;
   requestAnimationFrame(frame);

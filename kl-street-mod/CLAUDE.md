@@ -31,6 +31,16 @@ All five phases are implemented:
 5. Audio (`EngineAudio.ts`): procedural engine pitched by RPM, shift dip, turbo whine,
    blow-off "stututu", pop & bang (with exhaust flames), tyre screech, horn, beeps.
 
+## Rendering (realistic pass)
+- Car bodies are lofted superellipse cross-sections (`CarModel.ts` `loft`, `bodyGeo`, `cabinSections`)
+  with arches cut out, a dark interior behind clearcoat glass, capsule lamps and a soft contact shadow.
+- `main.ts` renders through an EffectComposer (HalfFloat MSAA target): RenderPass -> GTAOPass
+  (desktop only) -> UnrealBloomPass -> OutputPass -> colour grade (saturation/contrast/vignette).
+- Reflections: `scene.environment` is a PMREM bake of the sky shader + ground, re-baked when the
+  day/night value changes by > 0.04.
+- Quality button HD/LITE (`#bQual`, localStorage `klsm_quality`) turns post-processing off on weak phones.
+- Depth: ground at y -0.08, apron -0.01, road ribbon 0.02, camera near 0.3 (avoids road/grass z-fighting).
+
 ## Cars (original names)
 Pelanduk 660 (start, boxy mini hatch), Merbok 1.5 (compact hatch, RM15k),
 Rimau 1.6 (sedan, RM22k), Seladang 2.0T (RWD turbo coupe, RM60k).
@@ -51,6 +61,6 @@ Ctrl/Z gear down · H horn · T skip time · G back to the Bengkel. Touch device
 on-screen buttons; the prompt pill is tappable for E/R.
 
 ## Debug
-`window.kl` exposes `phys`, `race`, `world`, `traffic`, `save`, `enterGarage`, `exitGarage`.
+`window.kl` exposes `scene`, `camera`, `car`, `switchCar(id)`, `phys`, `race`, `world`, `traffic`, `save`, `enterGarage`, `exitGarage`.
 Headless Chromium renders at ~4 fps, so frame dt is capped at 0.05 and the game runs in
 slow motion there; step `kl.phys.step(1/60, input)` directly to test physics.

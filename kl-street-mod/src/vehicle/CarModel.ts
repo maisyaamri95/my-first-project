@@ -1,11 +1,11 @@
 import {
-  AdditiveBlending, BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry,
+  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Quaternion,
   Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry,
-  Shape, TorusGeometry, Vector2, Vector3,
+  TorusGeometry, Vector2, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CarSpec, Tuning } from './TuningData';
-import { carbonTex, glowTex, plateTex } from '../world/Textures';
+import { aoTex, carbonTex, glowTex, plateTex } from '../world/Textures';
 
 const geoCache = new Map<string, BufferGeometry>();
 function cachedGeo(key: string, make: () => BufferGeometry): BufferGeometry {
@@ -14,72 +14,153 @@ function cachedGeo(key: string, make: () => BufferGeometry): BufferGeometry {
   return g;
 }
 
-// shape x = forward, y = up; extrude across the car and turn so x -> model +z
-function extrude(shape: Shape, width: number, bevel: number): BufferGeometry {
-  const g = new ExtrudeGeometry(shape, {
-    depth: width - bevel * 2, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel,
-    bevelSegments: 3, curveSegments: 10,
+// ---------------------------------------------------------------- lofted body
+// The body is built like a subdivision model in Blender: rings of rounded
+// (superellipse) cross-sections along the car, joined into one smooth skin.
+
+type P2 = [number, number];
+// y at x on a polyline sorted by x (clamped at the ends)
+function interp(pts: P2[], x: number): number {
+  if (x <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    if (x <= pts[i][0]) {
+      const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+      return y0 + (y1 - y0) * (x - x0) / (x1 - x0 || 1);
+    }
+  }
+  return pts[pts.length - 1][1];
+}
+const smooth01 = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+export function bodyTop(spec: CarSpec): P2[] {
+  return spec.upper.slice(1, spec.upper.length - 1).map(p => [p[0], p[1]] as P2).sort((a, b) => a[0] - b[0]);
+}
+export function bodyEnds(spec: CarSpec): { zf: number; zr: number } {
+  const xs = spec.upper.map(p => p[0]);
+  return { zf: Math.max(...xs), zr: Math.min(...xs) };
+}
+
+interface Section { z: number; y0: number; y1: number; w: number; n: number; tumble: number; pinch: number }
+
+function loft(sections: Section[], K = 32, caps = true): BufferGeometry {
+  const pos: number[] = [], idx: number[] = [];
+  const ring = (sec: Section) => {
+    const out: number[] = [];
+    const yc = (sec.y0 + sec.y1) / 2, h = Math.max(0.005, (sec.y1 - sec.y0) / 2), e = 2 / sec.n;
+    for (let k = 0; k < K; k++) {
+      const th = -Math.PI / 2 + k / K * Math.PI * 2;
+      const c = Math.cos(th), sn = Math.sin(th);
+      const cx = Math.sign(c) * Math.abs(c) ** e, cy = Math.sign(sn) * Math.abs(sn) ** e;
+      const x = sec.w * cx * (1 - sec.tumble * Math.max(0, cy) ** 1.6 - sec.pinch * Math.max(0, -cy) ** 2);
+      out.push(x, yc + h * cy, sec.z);
+    }
+    return out;
+  };
+  sections.forEach((sec, i) => {
+    pos.push(...ring(sec));
+    if (i > 0) {
+      const a0 = (i - 1) * K, b0 = i * K;
+      for (let k = 0; k < K; k++) {
+        const k1 = (k + 1) % K;
+        idx.push(a0 + k, a0 + k1, b0 + k, a0 + k1, b0 + k1, b0 + k);
+      }
+    }
   });
-  g.translate(0, 0, -(width - bevel * 2) / 2);
-  g.rotateY(-Math.PI / 2);
+  if (caps) {
+    // end caps with their own vertices so the front/rear faces keep a crisp edge
+    for (const [si, dir] of [[0, -1], [sections.length - 1, 1]] as [number, number][]) {
+      const r = ring(sections[si]), base = pos.length / 3;
+      pos.push(...r);
+      const sec = sections[si];
+      pos.push(0, (sec.y0 + sec.y1) / 2, sec.z + dir * 0.015);
+      const c = base + K;
+      for (let k = 0; k < K; k++) {
+        const k1 = (k + 1) % K;
+        if (dir > 0) idx.push(base + k, base + k1, c); else idx.push(base + k1, base + k, c);
+      }
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setIndex(idx);
   g.computeVertexNormals();
   return g;
 }
 
 function bodyGeo(spec: CarSpec): BufferGeometry {
-  return cachedGeo('body:' + spec.id, () => {
-    const s = new Shape();
-    const R = spec.rw + 0.05, xf = spec.wb / 2, xr = -spec.wb / 2, yb = spec.bottom, yc = spec.rw;
-    const up = spec.upper;
-    s.moveTo(up[up.length - 1][0], yb);
-    s.lineTo(xr - R, yb); s.lineTo(xr - R, yc);
-    s.absarc(xr, yc, R, Math.PI, 0, true);
-    s.lineTo(xr + R, yb); s.lineTo(xf - R, yb); s.lineTo(xf - R, yc);
-    s.absarc(xf, yc, R, Math.PI, 0, true);
-    s.lineTo(xf + R, yb);
-    for (const [x, y] of up) s.lineTo(x, y);
-    s.closePath();
-    return extrude(s, spec.W, 0.06);
+  return cachedGeo('body2:' + spec.id, () => {
+    const top = bodyTop(spec), { zf, zr } = bodyEnds(spec);
+    const R = spec.rw + 0.055, M = 110, secs: Section[] = [];
+    const endLen = 0.5;
+    for (let i = 0; i <= M; i++) {
+      const z = zr + (zf - zr) * i / M;
+      const ef = smooth01(zf - endLen, zf, z), er = smooth01(zr + endLen, zr, z), e = Math.max(ef, er);
+      let y0 = spec.bottom + e * e * 0.07;
+      for (const zw of [spec.wb / 2, -spec.wb / 2]) {
+        const dz = z - zw;
+        if (Math.abs(dz) < R) y0 = Math.max(y0, spec.rw + Math.sqrt(R * R - dz * dz) * 0.92);
+      }
+      const y1 = interp(top, z);
+      y0 = Math.min(y0, y1 - 0.1);
+      secs.push({ z, y0, y1, w: spec.W / 2 * (1 - 0.15 * e ** 2.2), n: 4.2, tumble: 0.12, pinch: 0.05 });
+    }
+    return loft(secs);
   });
+}
+
+function cabinSections(spec: CarSpec, grow = 0): Section[] {
+  const top = bodyTop(spec);
+  const cab = [...spec.cabin].map(p => [p[0], p[1]] as P2).sort((a, b) => a[0] - b[0]);
+  const z0 = cab[0][0], z1 = cab[cab.length - 1][0], M = 60, secs: Section[] = [];
+  for (let i = 0; i <= M; i++) {
+    const z = z0 + (z1 - z0) * i / M;
+    const y0 = interp(top, z) - 0.05;
+    const y1 = Math.max(y0 + 0.01, interp(cab, z));
+    secs.push({ z, y0, y1, w: spec.W / 2 - 0.07 + grow, n: 5, tumble: 0.26, pinch: 0 });
+  }
+  return secs;
 }
 
 function cabinGeo(spec: CarSpec): BufferGeometry {
-  return cachedGeo('cabin:' + spec.id, () => {
-    const s = new Shape(spec.cabin.map(([x, y]) => new Vector2(x, y)));
-    return extrude(s, spec.W - 0.24, 0.05);
-  });
+  return cachedGeo('cabin2:' + spec.id, () => loft(cabinSections(spec)));
 }
 
+// painted roof skin: the top of the greenhouse, slightly proud of the glass
 function roofGeo(spec: CarSpec): BufferGeometry {
-  return cachedGeo('roof:' + spec.id, () => {
-    const [, c1, c2] = spec.cabin;
-    const s = new Shape([
-      new Vector2(c1[0] + 0.02, c1[1] - 0.03), new Vector2(c2[0] - 0.02, c2[1] - 0.03),
-      new Vector2(c2[0] - 0.02, c2[1] + 0.07), new Vector2(c1[0] + 0.02, c1[1] + 0.07),
-    ]);
-    return extrude(s, spec.W - 0.26, 0.04);
+  return cachedGeo('roof2:' + spec.id, () => {
+    const cab = [...spec.cabin].map(p => [p[0], p[1]] as P2).sort((a, b) => a[0] - b[0]);
+    const zA = cab[1][0] + 0.05, zB = cab[2][0] - 0.06; // roof between the rear & front glass
+    const wTop = (spec.W / 2 - 0.07) * (1 - 0.26) + 0.03;
+    const secs: Section[] = [];
+    for (let i = 0; i <= 30; i++) {
+      const z = zA + (zB - zA) * i / 30;
+      const y1 = interp(cab, z) + 0.018;
+      secs.push({ z, y0: y1 - 0.11, y1, w: wTop, n: 6, tumble: 0.05, pinch: 0 });
+    }
+    return loft(secs, 32);
   });
 }
 
-function bar(p1: [number, number], p2: [number, number], x: number, thick: number, wide: number): BufferGeometry {
-  const dx = p2[0] - p1[0], dy = p2[1] - p1[1], len = Math.hypot(dx, dy);
+function seg(a: Vector3, b: Vector3, thick: number, wide: number): BufferGeometry {
+  const d = b.clone().sub(a), len = d.length();
   const g = new BoxGeometry(thick, len, wide);
-  g.rotateX(Math.atan2(dx, dy)); // tilt the y-axis toward +z
-  g.translate(x, (p1[1] + p2[1]) / 2, (p1[0] + p2[0]) / 2);
+  const q = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d.normalize());
+  g.applyQuaternion(q);
+  g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
   return g;
 }
 
 function pillarGeo(spec: CarSpec): BufferGeometry {
-  return cachedGeo('pillars:' + spec.id, () => {
+  return cachedGeo('pillars2:' + spec.id, () => {
     const [c0, c1, c2, c3] = spec.cabin;
+    const wB = spec.W / 2 - 0.085, wT = (spec.W / 2 - 0.07) * (1 - 0.26) + 0.012;
     const parts: BufferGeometry[] = [];
-    const x = spec.W / 2 - 0.115;
-    const midTop: [number, number] = [(c1[0] + c2[0]) / 2 - 0.15, (c1[1] + c2[1]) / 2];
-    const midBot: [number, number] = [midTop[0], (c0[1] + c3[1]) / 2];
+    const zm = (c1[0] + c2[0]) / 2 - 0.1;
+    const belt = interp(bodyTop(spec), zm);
     for (const sx of [1, -1]) {
-      parts.push(bar(c0, c1, sx * x, 0.03, 0.09));
-      parts.push(bar(c2, c3, sx * x, 0.03, 0.16));
-      parts.push(bar(midBot, midTop, sx * x, 0.03, 0.08));
+      parts.push(seg(new Vector3(sx * wB, c0[1] + 0.01, c0[0] - 0.04), new Vector3(sx * wT, c1[1] - 0.01, c1[0] + 0.02), 0.04, 0.08));
+      parts.push(seg(new Vector3(sx * wB, c3[1] + 0.01, c3[0] + 0.06), new Vector3(sx * wT, c2[1] - 0.01, c2[0] - 0.03), 0.04, spec.hatch ? 0.14 : 0.2));
+      parts.push(seg(new Vector3(sx * (wB + 0.005), belt, zm), new Vector3(sx * wT, interp([...spec.cabin].sort((a, b) => a[0] - b[0]) as P2[], zm) - 0.01, zm), 0.04, 0.09));
     }
     return mergeGeometries(parts)!;
   });
@@ -157,6 +238,8 @@ const darkMat = new MeshStandardMaterial({ color: 0x111113, roughness: 0.8 });
 const tireMat = new MeshStandardMaterial({ color: 0x151515, roughness: 0.92 });
 const chromeMat = new MeshStandardMaterial({ color: 0xdddddd, metalness: 1, roughness: 0.18 });
 const discMat = new MeshStandardMaterial({ color: 0x8a8a90, metalness: 0.8, roughness: 0.35 });
+const aoMat = new MeshBasicMaterial({ map: aoTex(), transparent: true, depthWrite: false, opacity: 0.85, polygonOffset: true, polygonOffsetFactor: -2 });
+const interiorMat = new MeshStandardMaterial({ color: 0x050506, roughness: 0.9 });
 const carbonMat = new MeshStandardMaterial({ map: carbonTex(), roughness: 0.35, metalness: 0.3 });
 export const headMat = new MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff3d6, emissiveIntensity: 0.4 });
 
@@ -179,40 +262,64 @@ export class CarModel {
 
   constructor(public spec: CarSpec, t: Tuning, public detail = true) {
     this.paint = new MeshPhysicalMaterial({ color: t.paint });
-    this.glass = new MeshPhysicalMaterial({ color: 0x0b1016, metalness: 0.4, roughness: 0.06, transparent: true, clearcoat: 1 });
+    this.glass = new MeshPhysicalMaterial({ color: 0x0a0d11, metalness: 0.1, roughness: 0.03, transparent: true, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.6 });
     this.tail = new MeshStandardMaterial({ color: 0x550000, emissive: 0xff1a1a, emissiveIntensity: 0.5 });
     this.root.add(this.body);
 
     const body = new Mesh(bodyGeo(spec), this.paint);
     body.castShadow = true;
     this.body.add(body);
+    // dark cabin interior behind the glass (seats, dash)
+    const inner = new Mesh(cachedGeo('inner:' + spec.id, () => loft(cabinSections(spec, -0.09).map(sc => ({ ...sc, y1: sc.y1 - 0.08 })))), interiorMat);
+    this.body.add(inner);
     const cabin = new Mesh(cabinGeo(spec), this.glass);
+    cabin.renderOrder = 2;
     this.body.add(cabin);
     const roof = new Mesh(roofGeo(spec), this.paint);
     roof.castShadow = true;
     this.body.add(roof);
     this.body.add(new Mesh(pillarGeo(spec), this.paint));
 
-    // under-tray so you can't see through the arches
-    const floor = new Mesh(new BoxGeometry(spec.W - 0.2, 0.05, spec.L - 0.5), darkMat);
-    floor.position.y = spec.bottom + 0.03;
+    // under-tray and dark wheel wells so you can't see through the arches
+    const floor = new Mesh(new BoxGeometry(spec.W - 0.25, 0.05, spec.L - 0.6), darkMat);
+    floor.position.y = spec.bottom + 0.05;
     this.body.add(floor);
+    for (const zw of [spec.wb / 2, -spec.wb / 2]) {
+      const well = new Mesh(new BoxGeometry(spec.W - 0.3, spec.rw + 0.05, (spec.rw + 0.05) * 2), darkMat);
+      well.position.set(0, spec.rw + 0.28, zw);
+      this.body.add(well);
+    }
 
-    const fx = spec.upper[1][0] + 0.045, rx = spec.upper[spec.upper.length - 2][0] - 0.045;
+    // lamps sit on the rounded nose / tail
+    const top = bodyTop(spec), { zf, zr } = bodyEnds(spec);
+    const hy = Math.min(spec.headY, interp(top, zf - 0.1) - 0.06);
+    const ty = Math.min(spec.tailY, interp(top, zr + 0.1) - 0.07);
+    const wf = spec.W / 2 * 0.85;
+    const lampGeo = cachedGeo('lamp', () => new CapsuleGeometry(0.055, 0.22, 4, 10).rotateZ(Math.PI / 2));
     for (const sx of [1, -1]) {
-      const hl = new Mesh(new BoxGeometry(0.34, 0.11, 0.05), headMat);
-      hl.position.set(sx * (spec.W / 2 - 0.3), spec.headY, fx);
+      const housing = new Mesh(new BoxGeometry(0.4, 0.15, 0.06), darkMat);
+      housing.position.set(sx * (wf - 0.26), hy, zf - 0.035);
+      this.body.add(housing);
+      const hl = new Mesh(lampGeo, headMat);
+      hl.position.set(sx * (wf - 0.26), hy, zf - 0.005);
       this.body.add(hl);
-      const tl = new Mesh(new BoxGeometry(0.3, 0.1, 0.05), this.tail);
-      tl.position.set(sx * (spec.W / 2 - 0.25), spec.tailY, rx);
+      const tl = new Mesh(lampGeo, this.tail);
+      tl.scale.set(1.1, 0.9, 1);
+      tl.position.set(sx * (wf - 0.22), ty, zr + 0.005);
       this.body.add(tl);
     }
-    const grille = new Mesh(new BoxGeometry(spec.W * 0.42, 0.12, 0.04), darkMat);
-    grille.position.set(0, spec.headY - 0.03, fx);
+    const grille = new Mesh(new BoxGeometry(spec.W * 0.36, 0.1, 0.05), darkMat);
+    grille.position.set(0, hy - 0.02, zf - 0.02);
     this.body.add(grille);
-    const intake = new Mesh(new BoxGeometry(spec.W * 0.6, 0.08, 0.04), darkMat);
-    intake.position.set(0, spec.bottom + 0.14, spec.upper[0][0] + 0.04);
+    const intake = new Mesh(new BoxGeometry(spec.W * 0.55, 0.07, 0.05), darkMat);
+    intake.position.set(0, spec.bottom + 0.16, zf - 0.03);
     this.body.add(intake);
+
+    // soft contact shadow (ambient occlusion under the car)
+    const ao = new Mesh(new PlaneGeometry(spec.W + 0.7, spec.L + 0.6).rotateX(-Math.PI / 2), aoMat);
+    ao.position.y = 0.028;
+    ao.renderOrder = -1;
+    this.root.add(ao);
 
     if (detail) {
       for (const sx of [1, -1]) {
@@ -223,7 +330,7 @@ export class CarModel {
     }
 
     // exhaust + flame
-    this.exhaust.position.set(-(spec.W / 2 - 0.35), spec.bottom + 0.06, rx - 0.02);
+    this.exhaust.position.set(-(spec.W / 2 - 0.35), spec.bottom + 0.06, zr + 0.08);
     this.body.add(this.exhaust);
     this.flame = new Mesh(new ConeGeometry(0.07, 0.45, 8, 1, true),
       new MeshBasicMaterial({ color: 0xff8a1e, transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false }));
@@ -263,7 +370,7 @@ export class CarModel {
     p.roughness = t.finish === 'matte' ? 0.75 : t.finish === 'metallic' ? 0.32 : 0.22;
     p.clearcoat = t.finish === 'matte' ? 0 : 1;
     p.clearcoatRoughness = 0.08;
-    this.glass.opacity = 0.55 + t.tint * 0.45;
+    this.glass.opacity = 0.8 + t.tint * 0.2;
     this.rimMat.color.set(t.rimColor);
     this.rimMat.metalness = t.rimColor === '#1a1a1c' ? 0.4 : 0.85;
     this.caliperMat.color.set(t.brakes === 'bbk' ? 0xd01818 : t.brakes === 'sport' ? 0xe8b400 : 0x6a6a6a);
@@ -339,7 +446,7 @@ export class CarModel {
       const len = Math.hypot(x1 - x2, y1 - y2);
       const g = new PlaneGeometry(spec.W - 0.36, len);
       g.rotateX(-Math.PI / 2);
-      const m = add(g, carbonMat, 0, (y1 + y2) / 2 + 0.062, (x1 + x2) / 2);
+      const m = add(g, carbonMat, 0, (y1 + y2) / 2 + 0.008, (x1 + x2) / 2);
       m.rotation.x = Math.atan2(y2 - y1, x1 - x2);
     }
     if (t.scoop) {
@@ -351,8 +458,9 @@ export class CarModel {
       const R = spec.rw + 0.06;
       for (const sx of [1, -1]) add(new BoxGeometry(0.06, 0.09, spec.wb - R * 2), carbonMat, sx * (spec.W / 2 + 0.005), spec.bottom + 0.03, 0);
     }
-    for (const [z, rot] of [[up[0][0] + 0.07, 0], [up[up.length - 1][0] - 0.07, Math.PI]] as [number, number][]) {
-      const pl = add(new PlaneGeometry(0.52, 0.13), new MeshStandardMaterial({ map: plateTex(t.plate), roughness: 0.4 }), 0, rot ? spec.tailY - 0.24 : spec.bottom + 0.2, z);
+    const ends = bodyEnds(spec);
+    for (const [z, rot] of [[ends.zf + 0.02, 0], [ends.zr - 0.02, Math.PI]] as [number, number][]) {
+      const pl = add(new PlaneGeometry(0.52, 0.13), new MeshStandardMaterial({ map: plateTex(t.plate), roughness: 0.4 }), 0, rot ? spec.bottom + 0.3 : spec.bottom + 0.2, z);
       pl.rotation.y = rot;
     }
   }

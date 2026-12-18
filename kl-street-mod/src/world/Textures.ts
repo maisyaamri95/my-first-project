@@ -86,3 +86,12 @@ export function flagTex(): Texture {
     c.fill();
   })));
 }
+
+// dark soft rectangle for under-car ambient occlusion
+export function aoTex(): Texture {
+  return cached('ao', () => tex(canvas(128, 128, c => {
+    c.filter = 'blur(14px)';
+    c.fillStyle = 'rgba(0,0,0,.95)';
+    c.fillRect(26, 22, 76, 84);
+  })));
+}

@@ -180,6 +180,7 @@ export interface World {
   raceTrigger: Vector3;
   spawn: { x: number; z: number; h: number };
   sun: DirectionalLight;
+  skyMat: ShaderMaterial;
   railAt(i: number, side: number): boolean;
   setNight(k: number): void;
   update(dt: number, time: number, cam: Vector3): void;
@@ -203,7 +204,7 @@ export function buildWorld(scene: Scene): World {
 
   // ---------------- sky ----------------
   const skyMat = new ShaderMaterial({
-    side: BackSide, depthWrite: false, fog: false, toneMapped: false,
+    side: BackSide, depthWrite: false, fog: false,
     uniforms: {
       uTop: { value: new Color() }, uHorizon: { value: new Color() }, uGround: { value: new Color() },
       uSunCol: { value: new Color() }, uSunDir: { value: new Vector3(-0.45, 0.05, 0.89).normalize() },
@@ -223,12 +224,14 @@ export function buildWorld(scene: Scene): World {
         col += vec3(0.92,0.95,1.0) * smoothstep(0.99955, 0.9997, md) * uStars + vec3(0.3,0.35,0.5)*pow(md,40.0)*0.25*uStars;
         if (h > 0.02) { float s = hash(floor(d*420.0)); col += vec3(step(0.9982, s)) * uStars * smoothstep(0.02, 0.35, h); }
         gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`,
   });
   const sky = new Mesh(new SphereGeometry(2600, 32, 16), skyMat);
   sky.renderOrder = -1;
   scene.add(sky);
-  scene.fog = new Fog(0xff9a5a, 120, 1500);
+  scene.fog = new Fog(0xff9a5a, 220, 2600);
 
   const hemi = new HemisphereLight(0xffc79a, 0x2a2016, 1);
   scene.add(hemi);
@@ -252,6 +255,7 @@ export function buildWorld(scene: Scene): World {
   grass.repeat.set(600, 600);
   const ground = new Mesh(new PlaneGeometry(6000, 6000), new MeshStandardMaterial({ map: grass, roughness: 1 }));
   ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.08;
   ground.receiveShadow = true;
   scene.add(ground);
 
@@ -418,7 +422,7 @@ export function buildWorld(scene: Scene): World {
     conc.repeat.set(27, 7);
     const apronMesh = new Mesh(new PlaneGeometry(apron.maxX - apron.minX, apron.maxZ - apron.minZ), new MeshStandardMaterial({ map: conc, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -0.5 }));
     apronMesh.rotation.x = -Math.PI / 2;
-    apronMesh.position.set((apron.minX + apron.maxX) / 2, 0.012, (apron.minZ + apron.maxZ) / 2);
+    apronMesh.position.set((apron.minX + apron.maxX) / 2, -0.01, (apron.minZ + apron.maxZ) / 2);
     apronMesh.receiveShadow = true;
     scene.add(apronMesh);
     // parking lines
@@ -602,7 +606,7 @@ export function buildWorld(scene: Scene): World {
 
   // ---------------- distant hills ----------------
   {
-    const hillMat = new MeshStandardMaterial({ color: 0x2c4a2a, roughness: 1, flatShading: true });
+    const hillMat = new MeshStandardMaterial({ color: 0x1f3a1c, roughness: 1, flatShading: true });
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * Math.PI * 2 + Math.random() * 0.1;
       if (Math.sin(a) > 0.55) continue; // keep the skyline side open
@@ -671,6 +675,7 @@ export function buildWorld(scene: Scene): World {
     track, halfW, colliders, apron, bengkel, raceS, raceTrigger,
     spawn: { x: bengkel.x - 20, z: -262, h: 0 },
     sun,
+    skyMat,
     railAt,
     setNight(k: number) {
       night_k = k;
