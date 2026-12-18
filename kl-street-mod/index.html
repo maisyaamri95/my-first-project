@@ -106,6 +106,13 @@ body.touch #speedo{right:auto;bottom:auto;left:10px;top:58px;width:124px;height:
 body.touch #mini{width:150px;height:104px}
 @media (max-width:760px){#race{top:178px}#race .pill{min-width:64px;padding:4px 10px}#race b{font-size:18px}}
 body.in-garage #tr,body.in-garage #speedo,body.in-garage #prompt,body.in-garage #drift{display:none!important}
+body.in-photo .hud,body.in-photo #touch{display:none!important}
+#photo{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:6;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:8px;max-width:calc(100vw - 20px);background:rgba(10,11,15,.78);border-radius:14px;backdrop-filter:blur(6px);transition:opacity .2s}
+#photo button{background:#1b1d24;padding:0 14px;font-weight:700;font-size:14px}
+#photo button[aria-pressed=true]{background:var(--yel);color:#111}
+#photo .shot{background:#fff;color:#111}
+#photo.clean{opacity:0;pointer-events:none}
+#photoHint{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:6;font-size:13px;color:var(--mute);background:rgba(10,11,15,.6);padding:4px 12px;border-radius:10px}
 #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-family:"Chakra Petch";font-size:22px;color:var(--yel);background:var(--bg);z-index:20}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -122,6 +129,7 @@ body.in-garage #tr,body.in-garage #speedo,body.in-garage #prompt,body.in-garage 
   <canvas id="mini" width="380" height="260"></canvas>
   <div class="icons">
     <button id="bQual" title="Kualiti grafik">HD</button>
+    <button id="bPhoto" title="Mod Foto (P)">FOTO</button>
     <button id="bCam" title="Tukar kamera (C)">CAM</button>
     <button id="bTime" title="Langkau masa (T)">MASA</button>
     <button id="bMute" title="Bunyi">BUNYI</button>
@@ -150,6 +158,13 @@ body.in-garage #tr,body.in-garage #speedo,body.in-garage #prompt,body.in-garage 
 
 <aside id="garage" hidden></aside>
 
+<div id="photo" hidden>
+  <button data-p="studio">Studio</button><button data-p="wet">Malam Basah KL</button>
+  <button data-p="rolling">Rolling Shot</button><button data-p="stance">Stance Parking</button>
+  <button class="shot" id="pShot">📷 Simpan Gambar</button><button id="pExit">Keluar</button>
+</div>
+<div id="photoHint" hidden>Seret untuk pusing kamera · cubit / skrol untuk zum · P keluar</div>
+
 <div class="over" id="intro">
   <div class="card">
     <h1>KL STREET <em>MOD</em></h1>
@@ -161,6 +176,7 @@ body.in-garage #tr,body.in-garage #speedo,body.in-garage #prompt,body.in-garage 
       <span><b>C</b> tukar kamera</span><span><b>M</b> auto / manual</span>
       <span><b>Shift · Ctrl</b> naik · turun gear</span><span><b>H</b> hon</span>
       <span><b>T</b> langkau masa</span><span><b>G</b> balik ke bengkel</span>
+      <span><b>P</b> Mod Foto (render)</span><span><b>Bengkel</b> rim Premium, bumbung hitam</span>
     </div>
     <p>Duit masuk dari lumba (tempat 1 = RM2,500) dan drift. Bengkel ada di depan deretan kedai, ikut bulatan biru. Malaysia pandu sebelah kiri, jaga-jaga trafik!</p>
     <button class="go" id="start">MULA PANDU ▶</button>

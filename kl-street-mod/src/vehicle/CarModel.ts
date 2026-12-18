@@ -324,6 +324,25 @@ function rimGeo(style: string, rimR: number, w: number): BufferGeometry {
       const cap = new CylinderGeometry(0.07, 0.08, 0.05, 18);
       cap.rotateZ(Math.PI / 2); cap.translate(face + 0.01, 0, 0);
       parts.push(cap);
+    } else if (style === 'premium' || style === 'premiumFace') {
+      // 15" dual-tone: black split spokes, machined silver face on top of each spoke
+      const face2 = style === 'premiumFace';
+      if (face2) parts.length = 0;
+      for (let i = 0; i < 5; i++) for (const o of [-0.16, 0.16]) {
+        const b = new BoxGeometry(face2 ? 0.006 : 0.035, rimR * (face2 ? 0.74 : 0.8), face2 ? 0.024 : 0.04);
+        b.translate(face + (face2 ? 0.02 : 0), rimR * (face2 ? 0.37 : 0.4) + (face2 ? 0.07 : 0.05), 0);
+        b.rotateX(i * Math.PI * 2 / 5 + o);
+        parts.push(b);
+      }
+      if (face2) {
+        const ring = new TorusGeometry(rimR * 0.96, 0.012, 5, 32);
+        ring.rotateY(Math.PI / 2); ring.translate(w * 0.43 + 0.006, 0, 0);
+        parts.push(ring);
+      } else {
+        const cap = new CylinderGeometry(0.06, 0.075, 0.05, 18);
+        cap.rotateZ(Math.PI / 2); cap.translate(face + 0.01, 0, 0);
+        parts.push(cap);
+      }
     } else if (style === 'spoke5') {
       spoke(5, 0.04, 0.075, 0);
     } else if (style === 'spoke6') {
@@ -374,10 +393,11 @@ export class CarModel {
   glow: Mesh;
   exhaustLocal = new Vector3();
   private tuneKey = '';
+  private roofParts: Mesh[] = [];
 
   constructor(public spec: CarSpec, t: Tuning, public detail = true) {
     this.paint = new MeshPhysicalMaterial({ color: t.paint });
-    this.glass = new MeshPhysicalMaterial({ color: 0x0a0d11, metalness: 0.1, roughness: 0.03, transparent: true, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.6 });
+    this.glass = new MeshPhysicalMaterial({ color: 0x0a0d11, metalness: 0.1, roughness: 0.07, transparent: true, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.6 });
     this.tail = new MeshStandardMaterial({ color: 0x550000, emissive: 0xff1a1a, emissiveIntensity: 0.5 });
     this.root.add(this.body);
 
@@ -391,6 +411,7 @@ export class CarModel {
     cabin.renderOrder = 2;
     this.body.add(cabin);
     const roof = new Mesh(roofGeo(spec), this.paint);
+    this.roofParts.push(roof);
     roof.castShadow = true;
     this.body.add(roof);
     this.body.add(new Mesh(pillarGeo(spec, 'ac'), this.paint));
@@ -466,6 +487,7 @@ export class CarModel {
       arm.position.set(sx * (x + 0.02), y - 0.03, z + 0.03);
       this.body.add(arm);
       const mir = new Mesh(cachedGeo('mhouse', () => { const g = new SphereGeometry(1, 16, 10); g.scale(0.1, 0.065, 0.06); return g; }), this.paint);
+      this.roofParts.push(mir);
       mir.position.set(sx * (x + 0.11), y, z);
       mir.castShadow = true;
       this.body.add(mir);
@@ -584,6 +606,7 @@ export class CarModel {
     p.clearcoat = t.finish === 'matte' ? 0 : 1;
     p.clearcoatRoughness = 0.08;
     this.glass.opacity = 0.8 + t.tint * 0.2;
+    for (const m of this.roofParts) m.material = t.blackRoof ? gloBlack : this.paint;
     this.rimMat.color.set(t.rimColor);
     this.rimMat.metalness = t.rimColor === '#1a1a1c' ? 0.4 : 0.85;
     this.caliperMat.color.set(t.brakes === 'bbk' ? 0xd01818 : t.brakes === 'sport' ? 0xe8b400 : 0x6a6a6a);
@@ -604,9 +627,15 @@ export class CarModel {
         const tire = new Mesh(tireGeo(spec.rw, rimR, w), tireMat);
         tire.castShadow = true;
         wh.spin.add(tire);
-        const rim = new Mesh(rimGeo(t.rim, rimR, w), this.rimMat);
+        const prem = t.rim === 'premium';
+        const rim = new Mesh(rimGeo(t.rim, rimR, w), prem ? gloBlack : this.rimMat);
         if (wh.side < 0) rim.rotation.y = Math.PI;
         wh.spin.add(rim);
+        if (prem) {
+          const faceM = new Mesh(rimGeo('premiumFace', rimR, w), this.rimMat);
+          if (wh.side < 0) faceM.rotation.y = Math.PI;
+          wh.spin.add(faceM);
+        }
         if (this.detail) {
           const disc = new Mesh(cachedGeo('disc:' + rimR.toFixed(3), () => {
             const g = new CylinderGeometry(rimR * 0.78, rimR * 0.78, 0.025, 20);

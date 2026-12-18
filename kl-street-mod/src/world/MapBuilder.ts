@@ -181,6 +181,7 @@ export interface World {
   spawn: { x: number; z: number; h: number };
   sun: DirectionalLight;
   skyMat: ShaderMaterial;
+  apronMat: MeshStandardMaterial;
   railAt(i: number, side: number): boolean;
   setNight(k: number): void;
   update(dt: number, time: number, cam: Vector3): void;
@@ -194,6 +195,7 @@ export function buildWorld(scene: Scene): World {
   const halfW = 9;
   const N = track.N;
   const apron: Box = { minX: -135, maxX: 135, minZ: -292, maxZ: -226 };
+  const apronMat = new MeshStandardMaterial({ roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -0.5 });
   const railAt = (i: number, side: number) => {
     if (side > 0) {
       const p = track.pts[i];
@@ -438,7 +440,8 @@ export function buildWorld(scene: Scene): World {
       c.fillStyle = 'rgba(40,40,40,.4)'; c.fillRect(0, 0, 256, 2); c.fillRect(0, 0, 2, 256);
     }), true);
     conc.repeat.set(27, 7);
-    const apronMesh = new Mesh(new PlaneGeometry(apron.maxX - apron.minX, apron.maxZ - apron.minZ), new MeshStandardMaterial({ map: conc, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -0.5 }));
+    const apronMesh = new Mesh(new PlaneGeometry(apron.maxX - apron.minX, apron.maxZ - apron.minZ), apronMat);
+    apronMat.map = conc;
     apronMesh.rotation.x = -Math.PI / 2;
     apronMesh.position.set((apron.minX + apron.maxX) / 2, -0.01, (apron.minZ + apron.maxZ) / 2);
     apronMesh.receiveShadow = true;
@@ -694,6 +697,7 @@ export function buildWorld(scene: Scene): World {
     spawn: { x: bengkel.x - 20, z: -262, h: 0 },
     sun,
     skyMat,
+    apronMat,
     railAt,
     setNight(k: number) {
       night_k = k;

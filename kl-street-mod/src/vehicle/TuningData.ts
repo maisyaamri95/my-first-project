@@ -3,7 +3,7 @@
 // thing everywhere.
 
 export type TireType = 'standard' | 'semislick' | 'drift';
-export type RimStyle = 'oem' | 'steelie' | 'spoke5' | 'spoke6' | 'mesh';
+export type RimStyle = 'oem' | 'premium' | 'steelie' | 'spoke5' | 'spoke6' | 'mesh';
 export type Finish = 'gloss' | 'metallic' | 'matte';
 export type Exhaust = 'stock' | 'sport' | 'straight';
 export type Susp = 'stock' | 'sport' | 'coilover';
@@ -28,6 +28,7 @@ export interface Tuning {
   carbonHood: boolean;
   scoop: boolean;
   skirts: boolean;
+  blackRoof: boolean;
   underglow: string; // '' = off
   stage: number; // 0..3
   exhaust: Exhaust;
@@ -125,7 +126,7 @@ export function defaultTuning(spec: CarSpec): Tuning {
     tire: 'standard', rim: spec.style === 'saga' ? 'oem' : 'steelie', rimColor: '#c8c8cc', rimSize: spec.stockRim,
     rideHeight: 0, camberF: 0, camberR: 0, spacer: 0, susp: 'stock', brakes: 'stock',
     paint: spec.id === 'saga' ? '#b4b8bd' : spec.id === 'pelanduk' ? '#c81e1e' : spec.id === 'merbok' ? '#f2f2f2' : spec.id === 'rimau' ? '#1d3f8f' : '#111214',
-    finish: spec.id === 'saga' ? 'metallic' : 'gloss', tint: 0.2, wing: false, lip: false, carbonHood: false, scoop: false, skirts: false,
+    finish: spec.id === 'saga' ? 'metallic' : 'gloss', tint: 0.2, wing: false, lip: false, carbonHood: false, scoop: false, skirts: false, blackRoof: false,
     underglow: '', stage: 0, exhaust: 'stock', finalDrive: spec.fd, manual: false,
     plate: 'WXY 1234',
   };
@@ -141,6 +142,7 @@ export const TIRES: Option<TireType>[] = [
 ];
 export const RIMS: Option<RimStyle>[] = [
   { id: 'oem', name: 'Alloy Kilang', price: 0, note: 'Rim alloy 14" jejari berkembar, standard kereta rakyat.' },
+  { id: 'premium', name: 'Alloy Premium 15" Dua Tona', price: 600, note: 'Muka dimesin berkilat, jejari hitam. Rim trim Premium (saiz jadi 15").' },
   { id: 'steelie', name: 'Rim Besi', price: 0, note: 'Rim besi dengan penutup.' },
   { id: 'spoke5', name: '5 Jejari', price: 800, note: 'Rim sport ringkas.' },
   { id: 'spoke6', name: '6 Jejari Racing', price: 2200, note: 'Gaya rim forged 6 jejari, ringan.' },
@@ -172,17 +174,20 @@ export const STAGES: Option<string>[] = [
   { id: '2', name: 'Stage 2', price: 8000, note: 'Turbo kecil + intercooler. Boost dari 2,500 rpm.' },
   { id: '3', name: 'Stage 3', price: 18000, note: 'Turbo besar, internal forged. Boost lambat masuk tapi ganas.' },
 ];
-export const KITS: { id: 'wing' | 'lip' | 'carbonHood' | 'scoop' | 'skirts'; name: string; price: number; note: string }[] = [
+export const KITS: { id: 'wing' | 'lip' | 'carbonHood' | 'scoop' | 'skirts' | 'blackRoof'; name: string; price: number; note: string }[] = [
   { id: 'wing', name: 'GT Wing', price: 1500, note: 'Downforce: +grip pada kelajuan tinggi, +sikit drag.' },
   { id: 'lip', name: 'Front Lip', price: 600, note: 'Splitter karbon depan.' },
   { id: 'carbonHood', name: 'Bonet Karbon', price: 2000, note: '-12 kg.' },
   { id: 'scoop', name: 'Roof Scoop', price: 700, note: 'Gaya rally.' },
   { id: 'skirts', name: 'Side Skirt', price: 800, note: 'Skirt sisi karbon.' },
+  { id: 'blackRoof', name: 'Bumbung Hitam', price: 450, note: 'Bumbung & cermin sisi hitam berkilat, gaya dua tona.' },
 ];
 export const UNDERGLOW_PRICE = 500;
 export const PAINTS: [string, string][] = [
   ['#c81e1e', 'Merah Cili'], ['#f2f2f2', 'Putih Susu'], ['#111214', 'Hitam Malam'], ['#1d3f8f', 'Biru Laut'],
   ['#f4c20d', 'Kuning Kunyit'], ['#2c7a3f', 'Hijau Pandan'], ['#e86a1a', 'Oren Durian'], ['#7d8590', 'Kelabu Simen'],
+  ['#b4b8bd', 'Perak Armour'], ['#3b3e43', 'Kelabu Jet'], ['#9e1b24', 'Merah Ruby'], ['#5b1c24', 'Maroon Rosewood'],
+  ['#f4f4f1', 'Putih Salji'], ['#ebe6da', 'Putih Mutiara'],
   ['#6b2fa0', 'Ungu Terung'], ['#ff6fa8', 'Pink Bunga Raya'], ['#57c7e3', 'Biru Langit'], ['#8a5a2b', 'Coklat Kopi'],
 ];
 export const RIM_COLORS: [string, string][] = [

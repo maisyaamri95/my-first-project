@@ -44,11 +44,23 @@ All five phases are implemented:
 - Road has a roughness map (polished tyre tracks, damp patches) so it reflects the sky.
 - Depth: ground at y -0.08, apron -0.01, road ribbon 0.02, camera near 0.3 (avoids road/grass z-fighting).
 
+## Photo mode (`systems/PhotoMode.ts`, key P or FOTO button)
+Four sets styled after automotive render prompts; HUD hidden, "Simpan Gambar" downloads a PNG.
+- Studio: dark cyclorama at (0,0,5200), Reflector floor under a glossy see-through disc, RectAreaLight softboxes + fill + rim,
+  own PMREM env. Car spotlight off, headlamps dimmed so glossy floors don't blow out the bloom.
+- Malam Basah KL: night on the apron in front of the shops; apron goes see-through over a Reflector, rain lines,
+  warm lamp + pink/cyan neon RectAreaLights and a neon env.
+- Rolling Shot: sunset, car auto-drives lane d = +1.75 at 26 m/s, tracking camera one lane right, motion-blur ShaderPass
+  (car kept sharp by a screen-space ellipse mask).
+- Stance Parking: underground car park "B2" at (5200,0,0), concrete, hazard-striped pillars, fluorescent RectAreaLights.
+Bloom strength drops in photo mode (punctual lights on glossy glass/floors were blowing out the frame).
+
 ## Cars
 Saga MC2 1.3 (start car, silver metallic sedan styled after the Malaysian Saga MC2: swept headlamps
 joined by a chrome bar, trapezoid lower grille with fog lamps, wedge tail lamps + boot chrome strip,
 chrome belt line, 14" twin-spoke 'oem' alloys, 4-speed auto; no maker logos/badges; `style: 'saga'`
-drives `CarModel.sagaFace`). Older saves get the Saga added and selected once.
+drives `CarModel.sagaFace`). Premium trim in the Bengkel: rim 'premium' (15" dual-tone: gloss-black
+spokes + machined face in the rim colour), kit 'blackRoof' (gloss-black roof & mirrors), Saga paint colours. Older saves get the Saga added and selected once.
 Pelanduk 660 (free, boxy mini hatch), Merbok 1.5 (compact hatch, RM15k),
 Rimau 1.6 (sedan, RM22k), Seladang 2.0T (RWD turbo coupe, RM60k).
 The engine model `torqueAt()` is shared by physics, the stat bars and the dyno.
@@ -68,6 +80,6 @@ Ctrl/Z gear down · H horn · T skip time · G back to the Bengkel. Touch device
 on-screen buttons; the prompt pill is tappable for E/R.
 
 ## Debug
-`window.kl` exposes `scene`, `camera`, `car`, `switchCar(id)`, `phys`, `race`, `world`, `traffic`, `save`, `enterGarage`, `exitGarage`.
+`window.kl` exposes `scene`, `camera`, `car`, `switchCar(id)`, `enterPhoto(preset)`, `exitPhoto`, `photo`, `composer`, `phys`, `race`, `world`, `traffic`, `save`, `enterGarage`, `exitGarage`.
 Headless Chromium renders at ~4 fps, so frame dt is capped at 0.05 and the game runs in
 slow motion there; step `kl.phys.step(1/60, input)` directly to test physics.

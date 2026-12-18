@@ -18,6 +18,7 @@ import { carById, redlineOf, Tuning } from './vehicle/TuningData';
 import { RaceSystem, Traffic, fmtTime, AICar, PlayerInfo } from './systems/RaceSystem';
 import { GarageUI, loadSave, writeSave } from './systems/GarageUI';
 import { EngineAudio } from './audio/EngineAudio';
+import { PhotoMode, Preset } from './systems/PhotoMode';
 
 type Hot = { snapshot(fn: () => unknown): void; ready(fn: (d: unknown) => void): void; data?: unknown };
 const hot = (window as unknown as { claude?: { hot?: Hot } }).claude?.hot;
@@ -84,6 +85,8 @@ function boot(hotData: unknown): void {
       }`,
   });
   composer.addPass(grade);
+  const photo = new PhotoMode(scene, renderer, pmrem, world, camera, canvasEl);
+  composer.addPass(photo.blurPass);
   const track = world.track;
 
   // ---------------------------------------------------------------- player
@@ -149,7 +152,7 @@ function boot(hotData: unknown): void {
   renderCash();
 
   // ---------------------------------------------------------------- garage
-  let mode: 'drive' | 'garage' = 'drive';
+  let mode: 'drive' | 'garage' | 'photo' = 'drive';
   let orbit: OrbitControls | null = null;
   let dyno = { on: false, rpm: 900, throttle: 0 };
   const garageEl = $('garage');
@@ -195,6 +198,55 @@ function boot(hotData: unknown): void {
     resize();
   }
 
+  // ---------------------------------------------------------------- photo mode
+  const photoEl = $('photo');
+  let photoFrom = { x: 0, z: 0, h: 0 };
+  let shotReq = false;
+  const setPreset = (p: Preset) => {
+    photo.enter(p, car, photoFrom);
+    photoEl.querySelectorAll<HTMLButtonElement>('[data-p]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.p === p)));
+    $('photoHint').hidden = p === 'rolling';
+  };
+  function enterPhoto(p: Preset = 'studio'): void {
+    if (race.active) { toast('Habiskan lumba dulu'); return; }
+    if (mode === 'garage') exitGarage();
+    if (mode !== 'photo') {
+      photoFrom = { x: phys.pos.x, z: phys.pos.z, h: phys.heading };
+      mode = 'photo';
+      phys.frozen = true;
+      document.body.classList.add('in-photo');
+      photoEl.hidden = false;
+    }
+    setPreset(p);
+  }
+  function exitPhoto(): void {
+    if (mode !== 'photo') return;
+    photo.exit();
+    mode = 'drive';
+    photoEl.hidden = true; $('photoHint').hidden = true;
+    document.body.classList.remove('in-photo');
+    phys.place(photoFrom.x, photoFrom.z, photoFrom.h);
+    phys.frozen = false;
+    camHead = photoFrom.h;
+    lastPos.set(0, -999, 0);
+    resize();
+  }
+  photoEl.querySelectorAll<HTMLButtonElement>('[data-p]').forEach(b => { b.onclick = () => enterPhoto(b.dataset.p as Preset); });
+  $('pExit').onclick = exitPhoto;
+  $('pShot').onclick = () => { shotReq = true; };
+  const saveShot = () => {
+    canvasEl.toBlob(b => {
+      if (!b) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(b);
+      a.download = `klstreetmod-${photo.preset}-${Date.now()}.png`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    }, 'image/png');
+    photoEl.classList.remove('clean');
+    toast('Gambar disimpan');
+  };
+
   // ---------------------------------------------------------------- input
   const keys = new Set<string>();
   const tbtn: Record<string, boolean> = {};
@@ -217,8 +269,9 @@ function boot(hotData: unknown): void {
     keys.add(e.code);
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (e.repeat) return;
-    if (e.code === 'KeyE') { if (mode === 'garage') exitGarage(); else if (nearBengkel()) enterGarage(); }
-    if (e.code === 'Escape') exitGarage();
+    if (e.code === 'KeyE' && mode !== 'photo') { if (mode === 'garage') exitGarage(); else if (nearBengkel()) enterGarage(); }
+    if (e.code === 'Escape') { exitGarage(); exitPhoto(); }
+    if (e.code === 'KeyP') { if (mode === 'photo') exitPhoto(); else enterPhoto(); }
     if (e.code === 'KeyR') onR();
     if (e.code === 'KeyC') cycleCam();
     if (e.code === 'KeyT') skipTime();
@@ -243,6 +296,7 @@ function boot(hotData: unknown): void {
   if (touch) { document.body.classList.add('touch'); $('touch').hidden = false; updateTouchGears(); }
 
   $('bCam').onclick = cycleCam;
+  $('bPhoto').onclick = () => enterPhoto();
   $('bTime').onclick = skipTime;
   $('bMute').onclick = () => { audio.start(); audio.setMuted(!audio.muted); $('bMute').textContent = audio.muted ? 'SENYAP' : 'BUNYI'; };
   const qBtn = $('bQual');
@@ -447,12 +501,21 @@ function boot(hotData: unknown): void {
     timeT += dt;
 
     // day / night: starts at sunset, night at 150 s, back to sunset at 300 s
-    const nightK = (1 - Math.cos(timeT / 300 * Math.PI * 2)) / 2;
+    const nightK = mode === 'photo' ? photo.nightK : (1 - Math.cos(timeT / 300 * Math.PI * 2)) / 2;
     world.setNight(nightK);
-    bakeEnv(nightK);
-    scene.environmentIntensity = 1.1 - nightK * 0.45;
-    headMat.emissiveIntensity = 0.5 + nightK * 4;
-    spot.intensity = nightK * 220;
+    if (mode === 'photo' && photo.env) {
+      scene.environment = photo.env;
+      scene.environmentIntensity = photo.envIntensity;
+      envK = -1;
+      photo.afterNight();
+    } else {
+      bakeEnv(nightK);
+      scene.environmentIntensity = 1.1 - nightK * 0.45;
+    }
+    const pp = mode === 'photo' ? photo.preset : null;
+    headMat.emissiveIntensity = pp === 'studio' || pp === 'stance' ? 1.4 : pp === 'wet' ? 3 : 0.5 + nightK * 4;
+    spot.intensity = pp === 'wet' ? 40 : pp ? 0 : nightK * 220;
+    bloom.strength = pp ? photo.bloom : 0.55;
     spot.castShadow = false;
 
     const inp = readInput(dt);
@@ -467,11 +530,14 @@ function boot(hotData: unknown): void {
     if (!surfaceRoad && phys.kmh > 15 && Math.random() < dt * 8) phys.kick((Math.random() - 0.5) * 0.8);
 
     // car visuals
-    car.root.position.copy(phys.pos);
-    car.root.rotation.y = phys.heading;
-    const spinVis = mode === 'garage' && dyno.on ? clock * dyno.rpm / 60 * 0.5 : phys.wheelSpin;
-    car.pose(phys.steerAngle, spinVis, phys.roll, phys.pitch, phys.bounce);
-    car.setBrake(inp.brake > 0 && !phys.reverse || inp.handbrake);
+    if (mode === 'photo') photo.update(dt, clock, car);
+    else {
+      car.root.position.copy(phys.pos);
+      car.root.rotation.y = phys.heading;
+      const spinVis = mode === 'garage' && dyno.on ? clock * dyno.rpm / 60 * 0.5 : phys.wheelSpin;
+      car.pose(phys.steerAngle, spinVis, phys.roll, phys.pitch, phys.bounce);
+    }
+    car.setBrake(mode !== 'photo' && (inp.brake > 0 && !phys.reverse || inp.handbrake));
     flameT -= dt;
     car.flame.visible = car.flameGlow.visible = flameT > 0 && tune.exhaust !== 'stock';
     if (car.flame.visible) car.flame.scale.setScalar(0.7 + Math.random() * 0.6);
@@ -485,6 +551,7 @@ function boot(hotData: unknown): void {
       const on = sliding && (w >= 2 || (phys.wheelspin > 0.25 && isDriven) || phys.slipFront > 0.25);
       car.wheelWorld(w, wheelP);
       skids.mark(w, wheelP, on);
+      if (mode === 'photo') continue;
       if (on && (w >= 2 || isDriven) && Math.random() < smokeAmt * dt * 26) smoke.spawn(wheelP, v.x, v.z, 0.85 - nightK * 0.55, smokeAmt);
     }
     smoke.update(dt);
@@ -546,12 +613,12 @@ function boot(hotData: unknown): void {
     if (toastTimer <= 0) toastEl.classList.remove('on');
 
     // audio
-    audio.update(dt, mode === 'garage' && dyno.on ? dyno.rpm : phys.rpm, phys.throttle, phys.boost,
+    audio.update(dt, mode === 'photo' ? (photo.preset === 'rolling' ? 3100 : 850) : mode === 'garage' && dyno.on ? dyno.rpm : phys.rpm, mode === 'photo' ? 0.2 : phys.throttle, phys.boost,
       mode === 'drive' && surfaceRoad ? Math.max(phys.slipRear * (phys.kmh > 12 ? 1 : 0), phys.wheelspin * 0.8) : 0,
       tune.exhaust, spec.turbo > 0 || tune.stage >= 2, redlineOf(spec, tune));
 
     // camera
-    if (mode === 'garage' && orbit) {
+    if (mode === 'photo') { /* photo.update drives the camera */ } else if (mode === 'garage' && orbit) {
       orbit.target.set(phys.pos.x, 0.65, phys.pos.z);
       orbit.update();
     } else {
@@ -579,17 +646,21 @@ function boot(hotData: unknown): void {
     // shadows follow the car
     tmp.set(-0.45, 0.42, 0.89).normalize();
     if (nightK > 0.5) tmp.set(0.5, 0.6, -0.6).normalize();
-    world.sun.position.set(phys.pos.x + tmp.x * 120, tmp.y * 120, phys.pos.z + tmp.z * 120);
-    world.sun.target.position.set(phys.pos.x, 0, phys.pos.z);
+    const focus = mode === 'photo' ? car.root.position : phys.pos;
+    world.sun.position.set(focus.x + tmp.x * 120, tmp.y * 120, focus.z + tmp.z * 120);
+    world.sun.target.position.set(focus.x, 0, focus.z);
     world.update(dt, clock, camera.position);
 
-    drawSpeedo();
-    if (Math.floor(clock * 15) !== Math.floor((clock - dt) * 15)) drawMini();
-    if (quality === 'tinggi') composer.render(dt); else renderer.render(scene, camera);
+    if (mode !== 'photo') {
+      drawSpeedo();
+      if (Math.floor(clock * 15) !== Math.floor((clock - dt) * 15)) drawMini();
+    }
+    if (quality === 'tinggi' || mode === 'photo') composer.render(dt); else renderer.render(scene, camera);
+    if (shotReq) { shotReq = false; saveShot(); }
   };
 
   // handle for automated tests and the browser console
-  (window as unknown as { kl: unknown }).kl = { scene, camera, get phys() { return phys; }, race, world, traffic, save, enterGarage, exitGarage, garage, switchCar, get car() { return car; } };
+  (window as unknown as { kl: unknown }).kl = { scene, camera, get phys() { return phys; }, race, world, traffic, save, enterGarage, exitGarage, garage, switchCar, enterPhoto, exitPhoto, photo, composer, get car() { return car; } };
 
   $('loading').hidden = true;
   requestAnimationFrame(frame);

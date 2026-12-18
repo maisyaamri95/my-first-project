@@ -101,6 +101,7 @@ export class GarageUI {
       if (!this.buy(partKey(group, id), o.price, o.name)) return;
       if (group === 'stage') t.stage = +id;
       else (t as unknown as Record<string, string>)[group] = id;
+      if (group === 'rim' && id === 'premium' && t.rimSize < 15) t.rimSize = 15;
       if (group === 'susp') {
         t.rideHeight = Math.max(t.rideHeight, rideHeightMin(t));
         t.camberF = Math.min(t.camberF, camberMax(t));
