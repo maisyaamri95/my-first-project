@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>KL Street Mod</title>
+<meta name="claude:search" content="Game 3D dunia terbuka memandu, lumba jalanan dan modifikasi kereta berlatar Malaysia. Pandu di highway gelung gaya MRR2 dan PLUS waktu senja hingga malam, masuk bengkel untuk tukar tayar, rim, camber, ride height, bodykit, cat, turbo dan ekzos, uji kuasa di dyno, dan lumba lawan pelumba AI untuk duit RM. Seperti game tuning dan street racing dunia terbuka.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Barlow:wght@500;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0e0f13;--panel:rgba(16,17,22,.94);--card:#1b1d24;--line:#2b2e38;--ink:#f2f1ec;--mute:#9aa0ad;--yel:#ffd21f;--red:#ff3b2f;--cy:#3cf0ff}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:15px/1.45 Barlow,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+h1,h2,h3,.num{font-family:"Chakra Petch",Barlow,sans-serif;font-weight:700;margin:0}
+button{font:inherit;color:inherit;border:0;cursor:pointer;border-radius:10px;min-height:40px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+[hidden]{display:none!important}
+/* HUD */
+.hud{position:fixed;pointer-events:none;z-index:2}
+#tl{top:12px;left:12px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.pill{background:rgba(10,11,15,.72);border-radius:12px;padding:6px 12px;backdrop-filter:blur(4px)}
+#cash{font-size:24px;color:var(--yel)}
+#drift{font-size:17px;color:#fff;background:rgba(255,59,47,.85)}
+#tr{top:12px;right:12px;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+#mini{width:190px;height:130px;border-radius:14px;background:rgba(10,11,15,.72)}
+.icons{display:flex;gap:6px;pointer-events:auto}
+.icons button{background:rgba(10,11,15,.72);padding:0 12px;font-weight:700;font-size:14px}
+#speedo{right:14px;bottom:14px;width:210px;height:210px}
+#race{top:12px;left:50%;transform:translateX(-50%);display:flex;gap:8px;text-align:center}
+#race .pill{min-width:76px}
+#race small{display:block;color:var(--mute);font-size:12px}
+#race b{font-family:"Chakra Petch";font-size:22px}
+#count{top:32%;left:50%;transform:translate(-50%,-50%);font-family:"Chakra Petch";font-size:clamp(80px,18vw,170px);color:var(--yel);text-shadow:0 6px 30px rgba(0,0,0,.6)}
+#prompt{bottom:24%;left:50%;transform:translateX(-50%);font-weight:700;font-size:17px;text-align:center}
+#prompt kbd{background:var(--yel);color:#111;border-radius:6px;padding:1px 8px;font-family:"Chakra Petch"}
+#toast{top:84px;left:50%;transform:translateX(-50%);font-weight:700;opacity:0;transition:opacity .3s;text-align:center;max-width:90vw}
+#toast.on{opacity:1}
+/* overlays */
+.over{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:16px;background:radial-gradient(ellipse at 50% 30%,rgba(255,140,60,.25),rgba(8,8,12,.86) 60%)}
+.card{background:var(--panel);border-radius:20px;padding:24px;max-width:560px;width:100%;max-height:92vh;overflow:auto;border-top:5px solid var(--yel);box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.card h1{font-size:clamp(34px,7vw,52px);line-height:1.02}
+.card h1 em{font-style:normal;color:var(--yel)}
+.card p{color:var(--mute);margin:10px 0}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 14px;margin:14px 0;font-size:14px}
+.keys span{color:var(--mute)}.keys b{color:var(--ink);font-family:"Chakra Petch"}
+.go{background:var(--red);font-family:"Chakra Petch";font-size:22px;padding:12px 26px;border-radius:14px;box-shadow:0 5px 0 #a3150d;min-height:52px}
+.go:active{transform:translateY(3px);box-shadow:0 2px 0 #a3150d}
+.res-place{font-family:"Chakra Petch";font-size:64px;color:var(--yel);line-height:1}
+.res-rows{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin:12px 0}
+/* garage */
+#garage{position:fixed;z-index:5;top:0;right:0;bottom:0;width:min(440px,100vw);background:var(--panel);display:flex;flex-direction:column;border-left:1px solid var(--line);user-select:none}
+@media (max-aspect-ratio:1/1){#garage{top:auto;left:0;width:100%;height:58vh;border-left:0;border-top:4px solid var(--yel);border-radius:18px 18px 0 0}}
+.g-head{display:flex;align-items:center;gap:10px;padding:12px 14px 6px}
+.g-head h2{font-size:22px;color:var(--cy)}
+.g-head p{margin:0;color:var(--mute);font-size:13px}
+.g-head>div:first-child{flex:1}
+.g-cash{font-family:"Chakra Petch";font-size:20px;color:var(--yel)}
+.g-exit{background:var(--card);padding:0 12px;font-weight:700}
+.g-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:4px 14px 8px}
+.g-stats span{display:flex;flex-direction:column;font-size:11px;color:var(--mute)}
+.g-stats b{color:var(--ink);font-size:13px;font-family:"Chakra Petch";white-space:nowrap}
+.g-stats i{display:block;height:4px;background:var(--line);border-radius:2px;margin-top:3px}
+.g-stats em{display:block;height:100%;background:var(--yel);border-radius:2px;transition:width .25s}
+.g-tabs{display:flex;gap:6px;padding:4px 14px 10px;overflow-x:auto;scrollbar-width:none;flex:none}
+.g-tabs button{flex:none;background:var(--card);padding:0 12px;font-weight:700;font-size:14px;white-space:nowrap}
+.g-tabs button[aria-selected=true]{background:var(--yel);color:#111}
+.g-body{flex:1;overflow-y:auto;padding:0 14px 20px;user-select:text}
+.g-body h3{font-size:15px;color:var(--mute);margin:14px 0 8px;font-weight:600}
+.g-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.g-card{background:var(--card);text-align:left;padding:10px 12px;display:flex;flex-direction:column;gap:3px;border:2px solid transparent;min-height:84px}
+.g-card b{font-size:15px}.g-card small{color:var(--mute);font-size:12.5px;line-height:1.3}
+.g-card .g-stat{color:#cfd4dd;font-family:"Chakra Petch"}
+.g-card[aria-pressed=true]{border-color:var(--yel)}
+.g-price{margin-top:auto;padding-top:4px;font-family:"Chakra Petch";font-size:14px;color:var(--yel)}
+.g-sw{display:flex;flex-wrap:wrap;gap:8px}
+.g-sw button{width:44px;height:44px;border-radius:50%;background:var(--c);border:3px solid rgba(255,255,255,.15);position:relative;min-height:0}
+.g-sw button[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px var(--yel)}
+.g-sw span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.g-range{display:block;margin:12px 0}
+.g-range span{display:flex;justify-content:space-between;font-weight:600;font-size:14px}
+.g-range b{font-family:"Chakra Petch";color:var(--yel)}
+.g-range small{display:block;color:var(--mute);font-size:12.5px}
+.g-range input[type=range]{width:100%;accent-color:var(--yel);height:32px}
+.g-range input:not([type=range]){width:100%;margin-top:4px;background:var(--card);border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:10px;font:16px "Chakra Petch"}
+.g-range input[type=color]{height:44px;padding:2px}
+.g-ghost{background:var(--card);padding:0 14px;margin-top:6px;font-weight:600}
+.g-note{color:var(--mute);font-size:13px}
+.g-dyno canvas{width:100%;height:auto;border-radius:12px;display:block;margin-top:4px}
+.g-dyno-row{display:flex;gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.g-go{background:var(--red);font-family:"Chakra Petch";font-size:17px;padding:0 18px;min-height:48px}
+.g-go:disabled{opacity:.6}
+.g-read{font-size:14px;color:var(--mute)}.g-read b{color:var(--ink);font-family:"Chakra Petch";font-size:18px}
+.up{color:#3ee07a}.down{color:var(--red)}
+/* touch */
+#touch{position:fixed;inset:0;z-index:3;pointer-events:none}
+#touch button{position:absolute;pointer-events:auto;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.22);border-radius:50%;width:76px;height:76px;font-family:"Chakra Petch";font-size:15px;touch-action:none;backdrop-filter:blur(3px)}
+#touch .act{background:rgba(255,210,31,.3)}
+#tLeft{left:14px;bottom:24px}#tRight{left:102px;bottom:24px}
+#tGas{right:14px;bottom:120px;width:88px!important;height:88px!important;background:rgba(62,224,122,.35)!important}
+#tBrake{right:112px;bottom:96px;background:rgba(255,59,47,.35)!important}
+#tHB{right:112px;bottom:14px;width:64px!important;height:64px!important;font-size:13px!important}
+#tUp{left:14px;bottom:112px;width:56px!important;height:56px!important}#tDown{left:78px;bottom:112px;width:56px!important;height:56px!important}
+body.touch #speedo{right:auto;bottom:auto;left:10px;top:58px;width:124px;height:124px}
+body.touch #mini{width:150px;height:104px}
+@media (max-width:760px){#race{top:178px}#race .pill{min-width:64px;padding:4px 10px}#race b{font-size:18px}}
+body.in-garage #tr,body.in-garage #speedo,body.in-garage #prompt,body.in-garage #drift{display:none!important}
+#loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-family:"Chakra Petch";font-size:22px;color:var(--yel);background:var(--bg);z-index:20}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="loading">Memuatkan KL Street Mod…</div>
+<canvas id="gl"></canvas>
+
+<div class="hud" id="tl">
+  <div class="pill num" id="cash">RM0</div>
+  <div class="pill num" id="drift" hidden></div>
+</div>
+<div class="hud" id="tr">
+  <canvas id="mini" width="380" height="260"></canvas>
+  <div class="icons">
+    <button id="bCam" title="Tukar kamera (C)">CAM</button>
+    <button id="bTime" title="Langkau masa (T)">MASA</button>
+    <button id="bMute" title="Bunyi">BUNYI</button>
+    <button id="bHelp" title="Cara main">?</button>
+  </div>
+</div>
+<canvas class="hud" id="speedo" width="420" height="420"></canvas>
+<div class="hud" id="race" hidden>
+  <div class="pill"><small>Kedudukan</small><b id="rPos">1/3</b></div>
+  <div class="pill"><small>Pusingan</small><b id="rLap">1/2</b></div>
+  <div class="pill"><small>Masa</small><b id="rTime">0:00.00</b></div>
+</div>
+<div class="hud num" id="count" hidden></div>
+<div class="hud pill" id="prompt" hidden></div>
+<div class="hud pill" id="toast"></div>
+
+<div id="touch" hidden>
+  <button id="tLeft" aria-label="Belok kiri">◀</button>
+  <button id="tRight" aria-label="Belok kanan">▶</button>
+  <button id="tUp" hidden aria-label="Naik gear">G+</button>
+  <button id="tDown" hidden aria-label="Turun gear">G−</button>
+  <button id="tGas">GAS</button>
+  <button id="tBrake">BREK</button>
+  <button id="tHB">HB</button>
+</div>
+
+<aside id="garage" hidden></aside>
+
+<div class="over" id="intro">
+  <div class="card">
+    <h1>KL STREET <em>MOD</em></h1>
+    <p>Highway gelung gaya MRR2, deretan kedai, mamak 24 jam dan bengkel yang boleh tukar semua benda. Pandu dari senja sampai malam, lumba untuk duit, modify sampai puas.</p>
+    <div class="keys">
+      <span><b>W / ↑</b> minyak</span><span><b>S / ↓</b> brek / reverse</span>
+      <span><b>A D / ← →</b> stereng</span><span><b>Space</b> handbrake (drift)</span>
+      <span><b>E</b> masuk bengkel</span><span><b>R</b> mula / batal lumba</span>
+      <span><b>C</b> tukar kamera</span><span><b>M</b> auto / manual</span>
+      <span><b>Shift · Ctrl</b> naik · turun gear</span><span><b>H</b> hon</span>
+      <span><b>T</b> langkau masa</span><span><b>G</b> balik ke bengkel</span>
+    </div>
+    <p>Duit masuk dari lumba (tempat 1 = RM2,500) dan drift. Bengkel ada di depan deretan kedai, ikut bulatan biru. Malaysia pandu sebelah kiri, jaga-jaga trafik!</p>
+    <button class="go" id="start">MULA PANDU ▶</button>
+  </div>
+</div>
+
+<div class="over" id="results" hidden>
+  <div class="card">
+    <p id="resTitle">Keputusan lumba</p>
+    <div class="res-place" id="resPlace">#1</div>
+    <div class="res-rows" id="resRows"></div>
+    <button class="go" id="resOk">OK</button>
+  </div>
+</div>
+
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>
