@@ -79,6 +79,9 @@ export class PanjiAct implements Activity {
   private stats = { good: 0, miss: 0, moved: 0, wrong: 0 };
   private hudEl!: HTMLElement;
   private pending: Key | null = null;
+  private ready = false;               // the how-to card is dismissed
+  private gSig = '';                   // last guide state drawn
+  private padKeys = new Map<Key, HTMLButtonElement>();
   private camPos = new Vector3(); private camLook = new Vector3();
   private camGoal = { p: new Vector3(10, 7, 40), l: new Vector3(30, 1.4, 58) };
 
@@ -111,20 +114,33 @@ export class PanjiAct implements Activity {
     this.commander.place(35, 62, Math.PI); this.commander.pose = 'sedia';
     this.vip.place(35, 73.6, Math.PI); this.vip.pose = 'sedia';
     this.vip.root.position.y = 0.8;
-    this.camPos.set(4, 8, 40); this.camLook.set(28, 1.5, 58);
+    this.camPos.set(20, 7, 45); this.camLook.set(28, 1.5, 58);
 
     this.hudEl = el(`<div class="act-drill">
       <div class="cmd"><span id="pjC">Perbarisan bersedia…</span><b id="pjE"></b></div>
       <div class="row"><div class="pill"><small>Peringkat</small><b id="pjN">1/6</b></div><div class="pill"><small>Markah</small><b id="pjS">0</b></div></div>
+      <div id="pjG" class="pjg"><div class="pjg-t"></div><div class="pjg-keys"></div><div class="pjg-bar"><i></i></div></div>
       <div id="pjF" class="fb"></div>
-      <div class="chips" id="pjK"></div>
+      <div class="chips" id="pjK" hidden></div>
     </div>`);
+    // how to play: three kinds of action, shown before the parade starts
+    const k = (ch: string) => c.input.touch ? `<kbd>${({ A: 'KIRI', D: 'KANAN', W: 'BAHU', E: 'HORMAT' } as Record<string, string>)[ch]}</kbd>` : `<kbd>${ch}</kbd>`;
+    const how = el(`<div class="act-class card pj-how"><small class="kicker">Istiadat Perarakan Panji-Panji · cara main</small>
+      <h3>Ada 3 jenis arahan. Panduan besar di atas skrin akan beritahu apa nak buat.</h3>
+      <div class="pj-rows">
+        <div><b>🥁 Kawad ikut gendang</b><span>Bila panduan tunjuk dua tapak kaki, tekan ${k('A')} dan ${k('D')} <b>berselang-seli</b>. Tekan tapak yang <b>menyala</b> tepat bila bar penuh dan gendang berbunyi.</span></div>
+        <div><b>⏳ Arahan kawad</b><span>Komander sebut arahan dalam dua bahagian. Masa <b>"Perbarisan, hormat…"</b> panduan jadi kuning: <b>TUNGGU</b>. Bila dia jerit <b>"SENJATA!"</b> panduan jadi hijau: tekan kekunci yang ditunjuk. Tekan awal = gopoh.</span></div>
+        <div><b>✋ Berdiri tegak</b><span>Masa pemeriksaan dan panji lalu, panduan jadi biru: <b>jangan tekan apa-apa</b>.</span></div>
+      </div>
+      <p class="fine">Kekunci: ${k('A')} kaki kiri / ke kiri pusing · ${k('D')} kaki kanan / ke kanan pusing / pandang kanan · ${k('W')} bahu senjata / pandang hadapan · ${k('E')} hormat senjata</p>
+      <button class="go2 wide" id="pjGo">Faham, mulakan istiadat</button></div>`);
+    c.hud.appendChild(how);
+    (how.querySelector('#pjGo') as HTMLElement).onclick = () => { how.remove(); this.ready = true; };
     c.hud.appendChild(this.hudEl);
     if (c.input.touch) {
-      for (const [k, l] of [['kiri', 'KIRI'], ['kanan', 'KANAN'], ['bahu', 'BAHU / HADAPAN'], ['hormat', 'HORMAT']] as [Key, string][]) padBtn(c, l, () => { this.pending = k; }, 'sm');
+      for (const [k, l] of [['kiri', 'KIRI'], ['kanan', 'KANAN'], ['bahu', 'BAHU / HADAPAN'], ['hormat', 'HORMAT']] as [Key, string][]) this.padKeys.set(k, padBtn(c, l, () => { this.pending = k; }, 'sm'));
     }
     this.buildSteps();
-    c.toast('Istiadat bermula. Ikut gendang dan arahan Komander Perbarisan.');
   }
 
   // ---------------------------------------------------------------- helpers
@@ -134,6 +150,24 @@ export class PanjiAct implements Activity {
   }
   private fb(text: string, cls: string): void { const f = this.hudEl.querySelector('#pjF') as HTMLElement; f.textContent = text; f.className = 'fb on ' + cls; }
   private chips(keys: Key[]): void { (this.hudEl.querySelector('#pjK') as HTMLElement).innerHTML = keys.map(k => `<span><kbd>${KEYS[k].chip}</kbd>${KEYS[k].label}</span>`).join(''); }
+  /** the big guide: what to do right now */
+  private guide(mode: 'wait' | 'go' | 'march' | 'still', key: Key | null, frac: number): void {
+    const g = this.hudEl.querySelector('#pjG') as HTMLElement;
+    const phys: Record<Key, Key> = { kiri: 'kiri', kanan: 'kanan', hormat: 'hormat', bahu: 'bahu', pandangKanan: 'kanan', hadapan: 'bahu', pusingKanan: 'kanan', pusingKiri: 'kiri' };
+    const sig = mode + (key ?? '');
+    if (sig !== this.gSig) {
+      this.gSig = sig;
+      g.className = 'pjg ' + mode;
+      const chip = (k: Key, lit: boolean) => `<span class="${lit ? 'lit' : ''}"><kbd>${this.c.input.touch ? ({ kiri: 'KIRI', kanan: 'KANAN', bahu: 'BAHU', hormat: 'HORMAT' } as Record<string, string>)[phys[k]] : KEYS[k].chip}</kbd>${KEYS[k].label}</span>`;
+      const t = g.querySelector('.pjg-t') as HTMLElement, ks = g.querySelector('.pjg-keys') as HTMLElement;
+      if (mode === 'wait') { t.textContent = '⏳ TUNGGU kata kerja…'; ks.innerHTML = key ? chip(key, false) : ''; }
+      else if (mode === 'go') { t.textContent = '👉 TEKAN SEKARANG!'; ks.innerHTML = key ? chip(key, true) : ''; }
+      else if (mode === 'march') { t.textContent = '🥁 Tekan kaki yang menyala bila bar penuh'; ks.innerHTML = chip('kiri', key === 'kiri') + chip('kanan', key === 'kanan'); }
+      else { t.textContent = '✋ BERDIRI TEGAK. Jangan tekan apa-apa'; ks.innerHTML = ''; }
+      for (const [k, b] of this.padKeys) b.classList.toggle('hot', (mode === 'go' || mode === 'march') && key !== null && phys[key] === k);
+    }
+    (g.querySelector('.pjg-bar i') as HTMLElement).style.width = `${Math.round(clamp(frac, 0, 1) * 100)}%`;
+  }
   private pressed(): Key | null {
     const p = this.pending; this.pending = null;
     if (p) return p;
@@ -154,8 +188,9 @@ export class PanjiAct implements Activity {
       start: () => { ph = 0; t = 0; done = false; execAt = Math.max(1.3 + Math.random() * 0.5, this.c.sfx.lineLen('p:' + caution.replace('…', '')) + 0.15 + Math.random() * 0.3); this.say(caution); this.chips([key]); if (voice) this.c.sfx.say('p:' + caution.replace('…', ''), 0.9); },
       update: dt => {
         t += dt; const p = this.pressed();
+        this.guide(ph === 0 ? 'wait' : done ? 'still' : 'go', key, ph === 0 ? t / execAt : 1 - t / 1.1);
         if (ph === 0) {
-          if (p) { this.stats.wrong++; this.pts -= 2; this.fb('Gopoh! Tunggu kata kerja.', 'bad'); this.c.sfx.bad(); }
+          if (p && t > 0.45) { this.stats.wrong++; this.pts -= 2; this.fb('Gopoh! Tunggu kata kerja.', 'bad'); this.c.sfx.bad(); }
           if (t > execAt) { ph = 1; t = 0; this.max += 10; this.say(caution, exec); if (voice) this.c.sfx.say('p:' + exec.replace('!', ''), 1.2); }
         } else {
           if (p && !done) {
@@ -174,27 +209,31 @@ export class PanjiAct implements Activity {
 
   /** marching to the drum: press A on the left foot (bass drum), D on the right */
   private march(name: string, beats: number, interval: number, move: (k: number) => void, slow = false): Step {
-    let b = 0, t = 0, hit = false;
+    let b = 0, t = 0, hit = false, early = false;
     return {
       name,
-      start: () => { b = 0; t = 0; hit = false; this.say(name, slow ? 'Langkah perlahan' : 'Langkah biasa'); this.chips(['kiri', 'kanan']); for (const s of this.guards) s.marching = true; this.c.sfx.say(slow ? 'Perlahan jalan' : 'Cepat jalan'); if (slow) this.c.sfx.band(); },
+      start: () => { b = 0; t = 0; hit = false; early = false; this.say(name, slow ? 'Langkah perlahan' : 'Langkah biasa'); this.chips(['kiri', 'kanan']); for (const s of this.guards) s.marching = true; this.c.sfx.say(slow ? 'Perlahan jalan' : 'Cepat jalan'); if (slow) this.c.sfx.band(); },
       update: dt => {
         t += dt; const p = this.pressed();
-        const want: Key = b % 2 === 0 ? 'kiri' : 'kanan';
-        if (p && !hit) {
+        const want: Key = b % 2 === 1 ? 'kiri' : 'kanan', next: Key = want === 'kiri' ? 'kanan' : 'kiri';
+        const W = 0.28;
+        // light the foot for the drum that is coming (or the one that just sounded, while it can still be hit)
+        this.guide('march', t < W && !hit && b > 0 ? want : next, t / interval);
+        if (p && !hit && !(early && interval - t < W)) {
           const off = Math.min(t, interval - t);
-          const onBeat = t < 0.22 || interval - t < 0.22;
+          const onBeat = (t < W && b > 0) || interval - t < W;
           // a press just before the next beat counts for that beat
-          const target: Key = interval - t < 0.22 ? (want === 'kiri' ? 'kanan' : 'kiri') : want;
-          if (onBeat && p === target) { this.pts += off < 0.1 ? 3 : 2; this.stats.good++; this.fb(off < 0.1 ? 'Sama langkah!' : 'Bagus', off < 0.1 ? 'good' : 'ok'); hit = interval - t >= 0.22; }
-          else { this.stats.wrong++; this.fb('Salah langkah!', 'bad'); }
+          const target: Key = interval - t < W ? next : want;
+          if (onBeat && p === target) { this.pts += off < 0.12 ? 3 : 2; this.stats.good++; this.fb(off < 0.12 ? 'Sama langkah!' : 'Bagus', off < 0.12 ? 'good' : 'ok'); if (interval - t < W) early = true; else hit = true; }
+          else if (!onBeat) { this.stats.wrong++; this.fb('Terlalu awal / lambat: tunggu bar penuh', 'bad'); }
+          else { this.stats.wrong++; this.fb(`Salah kaki! Tekan ${KEYS[target].chip} (${KEYS[target].label})`, 'bad'); }
         }
         move((b + t / interval) / beats);
         if (t >= interval) {
-          if (!hit) this.stats.miss++;
-          this.max += 3; t -= interval; b++; hit = false;
-          this.c.sfx.drum(b % 2 === 0); this.c.sfx.march(this.guards.length, 0.8);
-          (this.hudEl.querySelector('#pjE') as HTMLElement).textContent = b % 2 === 0 ? 'KIRI' : 'KANAN';
+          if (!hit && b > 0) this.stats.miss++;
+          this.max += 3; t -= interval; b++; hit = early; early = false;
+          this.c.sfx.drum(b % 2 === 1); this.c.sfx.march(this.guards.length, 0.8);
+          (this.hudEl.querySelector('#pjE') as HTMLElement).textContent = b % 2 === 1 ? 'KIRI' : 'KANAN';
           if (b >= beats) { for (const s of this.guards) s.marching = false; return true; }
         }
         return false;
@@ -210,6 +249,7 @@ export class PanjiAct implements Activity {
       start: () => { t = 0; this.say(name, 'Jangan bergerak'); this.chips([]); this.max += 10; this.pts += 10; },
       update: dt => {
         t += dt; cool -= dt; const p = this.pressed();
+        this.guide('still', null, t / dur);
         if (p && cool <= 0) { cool = 0.6; this.pts -= 4; this.stats.moved++; this.fb('Bergerak dalam barisan! -4', 'bad'); this.c.sfx.bad(); }
         tick(Math.min(1, t / dur));
         return t >= dur;
@@ -237,7 +277,7 @@ export class PanjiAct implements Activity {
     const S = (name: string, n: number, st: Step, cam?: () => void): Step => ({ name, start: () => { (this.hudEl.querySelector('#pjN') as HTMLElement).textContent = `${n}/6`; cam?.(); st.start(); }, update: st.update });
 
     this.steps = [
-      S('Perbarisan masuk', 1, this.march('Perbarisan masuk ke padang', 16, 0.85, k => this.moveGuards(k, west, sl, Math.PI / 2)), shot([6, 6, 44], [22, 1.4, 58])),
+      S('Perbarisan masuk', 1, this.march('Perbarisan masuk ke padang', 16, 0.85, k => this.moveGuards(k, west, sl, Math.PI / 2)), shot([20, 6, 46], [26, 1.4, 58])),
       S('Kanan pusing', 1, this.cmd('Perbarisan, ke kanan…', 'PUSING!', 'pusingKanan', turn(-Math.PI / 2))),
       S('Ketibaan Tetamu Kehormat', 2, this.still('Ketibaan Tetamu Kehormat', 4, () => { /* VIP on the rostrum */ }), shot([35, 4, 48], [35, 1.6, 73])),
       S('Hormat', 2, this.cmd('Perbarisan, hormat…', 'SENJATA!', 'hormat', () => { setPose('hormat')(); this.commander.pose = 'hormat'; this.c.sfx.bugle(true); })),
@@ -271,7 +311,8 @@ export class PanjiAct implements Activity {
     const c = this.c;
     this.clock += dt;
     for (const n of c.npcs) n.root.visible = false;
-    if (this.si < 0 || (this.steps[this.si] && this.steps[this.si].update(dt))) {
+    if (!this.ready) { this.pressed(); if (this.c.input.pressed('Enter') || this.c.input.pressed('Space')) { this.hudEl.parentElement?.querySelector('.pj-how')?.remove(); this.ready = true; } }
+    else if (this.si < 0 || (this.steps[this.si] && this.steps[this.si].update(dt))) {
       this.si++;
       if (this.si >= this.steps.length) return this.finish();
       this.steps[this.si].start();
