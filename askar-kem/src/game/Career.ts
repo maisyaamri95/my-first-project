@@ -4,8 +4,8 @@ export type Stat = 'kecergasan' | 'disiplin' | 'menembak' | 'navigasi' | 'kepimp
 export const STATS: [Stat, string][] = [
   ['kecergasan', 'Kecergasan'], ['disiplin', 'Disiplin'], ['menembak', 'Menembak'], ['navigasi', 'Navigasi'], ['kepimpinan', 'Kepimpinan'],
 ];
-export type ActId = 'larian' | 'kawad' | 'menembak' | 'navigasi' | 'kelas' | 'kawalan' | 'periksa';
-export type Kor = 'infantri' | 'armor' | 'artileri' | 'polis';
+export type ActId = 'larian' | 'kawad' | 'menembak' | 'navigasi' | 'kelas' | 'kawalan' | 'periksa' | 'panji' | 'para' | 'komando';
+export type Kor = 'infantri' | 'armor' | 'artileri' | 'polis' | 'para' | 'khas';
 
 /** corps (kor) the player joins: beret colour and a small starting bonus. Unit names are fictional. */
 export const KOR: Record<Kor, { name: string; unit: string; beret: number; beretName: string; bonus: Partial<Record<Stat, number>>; desc: string }> = {
@@ -13,7 +13,11 @@ export const KOR: Record<Kor, { name: string; unit: string; beret: number; beret
   armor: { name: 'Armor', unit: 'Rejimen ke-14 Armor', beret: 0x121212, beretName: 'hitam', bonus: { kepimpinan: 3, navigasi: 3 }, desc: 'Kru kereta kebal dan kenderaan perisai. Pantas dan berperisai.' },
   artileri: { name: 'Artileri', unit: 'Rejimen ke-9 Artileri', beret: 0x1a2340, beretName: 'biru tua', bonus: { menembak: 5, kepimpinan: 1 }, desc: 'Meriam dan roket. Bantuan tembakan dari jarak jauh.' },
   polis: { name: 'Polis Tentera', unit: 'Kompeni ke-3 Polis Tentera', beret: 0x8a1c1c, beretName: 'merah', bonus: { disiplin: 6 }, desc: 'Jaga disiplin, keselamatan kem dan kawalan pintu.' },
+  para: { name: 'Briged Para', unit: 'Batalion ke-8 Para (Pasukan Atur Gerak Cepat)', beret: 0x6b1426, beretName: 'merah marun', bonus: { kecergasan: 5 }, desc: 'Pasukan payung terjun. Dihantar pantas melalui udara. Perlu Sayap Payung Terjun.' },
+  khas: { name: 'Pasukan Khas', unit: 'Kompeni ke-5 Pasukan Khas', beret: 0x2c6b2c, beretName: 'hijau', bonus: { kecergasan: 4, navigasi: 4 }, desc: 'Operasi khas: peninjauan, serbuan dan anti-pengganas. Perlu lulus Pemilihan Pasukan Khas.' },
 };
+/** extra requirement before joining a corps (course id) */
+export const KOR_NEED: Partial<Record<Kor, string>> = { para: 'para', khas: 'komando' };
 
 export const HARI = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
 /** day 1 is a Monday */
@@ -86,7 +90,9 @@ export function scheduleFor(day: number): SchedItem[] {
   const list: SchedItem[] = [
     { id: 'larian', act: 'larian', place: 'trek', at: 6 * 60, dur: 30, label: 'Latihan fizikal: larian 2.4 km', dress: 'Baju PT' },
     { id: 'sarapan', meal: true, place: 'dewan', at: 7 * 60, dur: 30, label: 'Sarapan' },
-    { id: 'kawad', act: 'kawad', place: 'padang', at: 8 * 60, dur: 60, label: 'Kawad kaki', dress: 'Celoreng No. 5, beret' },
+    wd === 4
+      ? { id: 'panji', act: 'panji', place: 'padang', at: 8 * 60, dur: 90, label: 'Istiadat Perarakan Panji-Panji', dress: 'Pakaian Istiadat No. 3, beret & senapang' }
+      : { id: 'kawad', act: 'kawad', place: 'padang', at: 8 * 60, dur: 60, label: 'Kawad kaki', dress: 'Celoreng No. 5, beret' },
     odd
       ? { id: 'menembak', act: 'menembak', place: 'sasar', at: 10 * 60, dur: 60, label: 'Latihan menembak', dress: 'Celoreng, topi keledar & vest' }
       : { id: 'navigasi', act: 'navigasi', place: 'hutan', at: 10 * 60, dur: 90, label: 'Navigasi hutan', dress: 'Celoreng, topi hutan & webbing' },
@@ -138,7 +144,15 @@ export interface Save {
   korDay: number;         // day of the last corps change
   imej: number;           // public image of the unit, 0..100
   missionDay: number;     // last day a mission was taken
+  paraJumps: number;      // successful jumps on the basic parachute course
+  courseDay: number;      // last day a practical course session was done
+  squad: SquadMember[];   // anak buah under the player's command
+  squadDay: number;       // last day squad issues were rolled
+  squadIssue: { who: number; id: string } | null;
+  squadCare: number[];    // members checked on today
 }
+
+export interface SquadMember { name: string; rank: string; moral: number; cergas: number; note: string }
 
 /** fictional unit vision, mission and core values shown in the HQ */
 export const VISI = 'Pasukan darat yang profesional, berdisiplin dan sentiasa siap siaga mempertahankan kedaulatan negara.';
@@ -151,6 +165,8 @@ export const COURSES: { id: string; name: string; desc: string; path: Path | 'se
   { id: 'kkb', name: 'Kursus Kepimpinan Bintara', desc: 'Kursus untuk Koperal yang mahu jadi Sarjan.', path: 'llp', minRank: 3, need: { kepimpinan: 45, disiplin: 50 }, days: 1, unlock: 'Syarat naik pangkat Sarjan' },
   { id: 'tauliah', name: 'Kursus Pegawai Kadet (dari LLP)', desc: 'Sarjan yang cemerlang boleh ditauliahkan sebagai pegawai.', path: 'llp', minRank: 4, need: { kepimpinan: 60, disiplin: 60 }, days: 1, unlock: 'Ditauliahkan sebagai Leftenan Muda' },
   { id: 'kapm', name: 'Kursus Asas Pegawai Muda', desc: 'Taktik platun dan pentadbiran untuk pegawai muda.', path: 'pegawai', minRank: 1, need: { kepimpinan: 50 }, days: 1, unlock: 'Syarat naik pangkat Kapten' },
+  { id: 'para', name: 'Kursus Asas Payung Terjun', desc: '3 terjunan dari pesawat pengangkut ke zon terjun. Lulus dapat Sayap Payung Terjun.', path: 'semua', minRank: 1, need: { kecergasan: 45, disiplin: 40 }, days: 0, unlock: 'Sayap Payung Terjun, boleh tukar ke Briged Para' },
+  { id: 'komando', name: 'Pemilihan Pasukan Khas', desc: 'Kawad bebanan, halangan, ujian mental dan "loceng berhenti". Ramai gugur.', path: 'semua', minRank: 2, need: { kecergasan: 60, disiplin: 55, navigasi: 45 }, days: 0, unlock: 'Beret hijau, boleh tukar ke Pasukan Khas' },
   { id: 'staf', name: 'Kursus Staf', desc: 'Perancangan operasi peringkat briged.', path: 'pegawai', minRank: 3, need: { kepimpinan: 68, navigasi: 50 }, days: 1, unlock: 'Syarat naik pangkat Mejar' },
 ];
 /** course required to be promoted INTO a rank (path, rank index) */
@@ -164,6 +180,16 @@ export const POSTINGS: { id: string; name: string; desc: string; days: number; e
 
 const KEY = 'askar_kem_v1';
 
+/** fictional section members */
+export function makeSquad(): SquadMember[] {
+  return [
+    { name: 'Amirul bin Hakim', rank: 'Prebet', moral: 62, cergas: 55, note: 'Baru kahwin, rumah di Kuantan' },
+    { name: 'Raveen a/l Kumar', rank: 'Prebet', moral: 58, cergas: 64, note: 'Penembak terbaik seksyen' },
+    { name: 'Lee Chun Wai', rank: 'Lans Koperal', moral: 66, cergas: 50, note: 'Mahir radio, suka bergurau' },
+    { name: 'Juanis anak Ugak', rank: 'Prebet', moral: 54, cergas: 70, note: 'Dari Sarawak, jarang balik kampung' },
+  ];
+}
+
 export function newSave(name: string, path: Path, skin: number, kor: Kor = 'infantri'): Save {
   const base = path === 'pegawai' ? 32 : 30;
   const s: Save = {
@@ -173,6 +199,7 @@ export function newSave(name: string, path: Path, skin: number, kor: Kor = 'infa
     log: [], best: {}, dayStats: {}, dayPay: 0,
     kor, noTentera: (path === 'pegawai' ? '30' : '11') + String(Math.floor(10000 + Math.random() * 89999)), hormat: 0,
     courses: [], posting: null, korDay: 1, imej: 50, missionDay: 0,
+    paraJumps: 0, courseDay: 0, squad: makeSquad(), squadDay: 0, squadIssue: null, squadCare: [],
   };
   for (const [k, v] of Object.entries(KOR[kor].bonus)) s.stats[k as Stat] += v!;
   return s;
@@ -181,7 +208,7 @@ export function newSave(name: string, path: Path, skin: number, kor: Kor = 'infa
 export function loadSave(): Save | null {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (s && s.v === 1) { s.kor ??= 'infantri'; s.noTentera ??= '11' + String(Math.floor(10000 + Math.random() * 89999)); s.hormat ??= 0; s.courses ??= []; s.posting ??= null; s.korDay ??= 1; s.imej ??= 50; s.missionDay ??= 0; return s as Save; }
+    if (s && s.v === 1) { s.kor ??= 'infantri'; s.noTentera ??= '11' + String(Math.floor(10000 + Math.random() * 89999)); s.hormat ??= 0; s.courses ??= []; s.posting ??= null; s.korDay ??= 1; s.imej ??= 50; s.missionDay ??= 0; s.paraJumps ??= 0; s.courseDay ??= 0; s.squad ??= makeSquad(); s.squadDay ??= 0; s.squadIssue ??= null; s.squadCare ??= []; return s as Save; }
   } catch { /* ignore */ }
   return null;
 }

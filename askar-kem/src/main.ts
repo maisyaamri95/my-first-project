@@ -9,14 +9,14 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { buildCamp, PLACES, RANGE } from './world/Camp';
+import { buildCamp, PLACES, RANGE, TRACK } from './world/Camp';
 import { Soldier, SKINS, type Dress } from './player/Soldier';
 import { Npcs, OFFICERS } from './game/Npcs';
 import { Input } from './game/Input';
 import { Sfx } from './audio/Sfx';
 import {
   ActId, Path, Place, RANKS, SHOP, STATS, Save, SchedItem, Stat, WINDOW_AFTER, WINDOW_BEFORE, LATE_AFTER, KOR, Kor, CHAIN,
-  dayName, isFriday, addStat, VISI, MISI, NILAI, COURSES, RANK_COURSE, POSTINGS, clearSave, fmtClock, fmtTime, loadSave, newSave, nextRank, promoScore, rankOf, scheduleFor, writeSave,
+  KOR_NEED, dayName, isFriday, addStat, VISI, MISI, NILAI, COURSES, RANK_COURSE, POSTINGS, clearSave, fmtClock, fmtTime, loadSave, newSave, nextRank, promoScore, rankOf, scheduleFor, writeSave,
 } from './game/Career';
 import type { Activity, Ctx, Result } from './game/Activity';
 import { RunAct } from './game/acts/Run';
@@ -26,6 +26,10 @@ import { NavAct } from './game/acts/Nav';
 import { ClassAct } from './game/acts/Class';
 import { GuardAct } from './game/acts/Guard';
 import { PeriksaAct } from './game/acts/Periksa';
+import { PanjiAct } from './game/acts/Panji';
+import { ParaAct } from './game/acts/Para';
+import { KomandoAct } from './game/acts/Komando';
+import { ISSUES, rollIssue, hasSquad, squadMoral, squadTitle } from './game/Squad';
 import { drawInsignia } from './ui/Insignia';
 import { buildTown, TOWN, outsideCamp, speedLimit } from './world/Town';
 import { Vehicle, SPECS } from './game/Drive';
@@ -255,6 +259,9 @@ function makeAct(id: ActId): Activity {
     case 'kelas': return new ClassAct(c);
     case 'kawalan': return new GuardAct(c);
     case 'periksa': return new PeriksaAct(c);
+    case 'panji': return new PanjiAct(c);
+    case 'para': return new ParaAct(c);
+    case 'komando': return new KomandoAct(c);
   }
 }
 
@@ -264,10 +271,11 @@ function startAct(it: SchedItem): void {
   const late = s.time > it.at + LATE_AFTER;
   if (late) { addStat(s, 'disiplin', -2); toast(`Lewat ${Math.round(s.time - it.at)} minit! Disiplin -2`); }
   actItem = it; actStartTime = s.time;
+  if (cer) { cer = null; $('ceremony').hidden = true; player.pose = 'bebas'; }
   hudAct.innerHTML = ''; pad.innerHTML = '';
   document.body.classList.add('in-act');
   act = makeAct(it.act);
-  const dress: Partial<Record<ActId, Dress>> = { larian: 'pt', navigasi: 'hutan', menembak: 'tempur' };
+  const dress: Partial<Record<ActId, Dress>> = { larian: 'pt', navigasi: 'hutan', menembak: 'tempur', panji: 'istiadat', para: 'tempur', komando: 'tempur' };
   player.setDress(dress[it.act] ?? 'celoreng');
   if (it.act === 'larian') npcs.list.slice(0, 5).forEach(n => n.setDress('pt'));
   mode = 'act';
@@ -294,6 +302,12 @@ function finishAct(r: Result): void {
   s.best[it.act!] = Math.max(s.best[it.act!] ?? 0, r.score);
   let medal = '';
   if (r.medal && !s.medals.includes(r.medal)) { s.medals.push(r.medal); medal = `<p class="medal">🎖 Pingat baru: <b>${r.medal}</b></p>`; sfx.cash(); }
+  if (it.act === 'para' && r.title.includes('berjaya')) {
+    s.paraJumps++;
+    if (s.paraJumps >= 3 && !s.courses.includes('para')) { s.courses.push('para'); s.medals.push('Sayap Payung Terjun'); medal += '<p class="medal">🪂 <b>Sayap Payung Terjun</b> dianugerahkan. Anda boleh memohon ke Briged Para.</p>'; sfx.bugle(); }
+  }
+  if (it.act === 'komando' && r.medal && !s.courses.includes('komando')) { s.courses.push('komando'); medal += '<p class="medal">🟩 Anda boleh memohon pertukaran ke <b>Pasukan Khas</b> di Pejabat Kerjaya.</p>'; }
+  if ((it.act === 'kawad' || it.act === 'panji') && hasSquad(s) && squadMoral(s) >= 70) { const x = addStat(s, 'kepimpinan', 1); if (x) changes.push('<span class="up">Kepimpinan +1 (anak buah bersemangat)</span>'); }
   s.log.push({ day: s.day, text: `${it.label}: ${r.score}%` });
   writeSave(s);
   renderHud();
@@ -302,6 +316,7 @@ function finishAct(r: Result): void {
     larian: [PLACES.trek.x, PLACES.trek.z + 3, Math.PI], kawad: [31, 60, 0], menembak: [RANGE.x - 2.5, RANGE.line + 4, 0],
     navigasi: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2], kelas: [PLACES.pejabat.x, PLACES.pejabat.z - 2.5, Math.PI], kawalan: [3, 112, Math.PI],
     periksa: [PLACES.berek.x + 2.5, PLACES.berek.z, Math.PI / 2],
+    panji: [31, 64, 0], para: [TRACK.cx, TRACK.cz, 0], komando: [PLACES.trek.x, PLACES.trek.z + 3, Math.PI],
   };
   const [bx, bz, bh] = back[it.act!];
   player.place(bx, bz, bh); player.pose = 'bebas'; player.marching = false; player.rifle.visible = false; player.root.visible = true; player.setDress('celoreng'); updateTab();
@@ -496,19 +511,85 @@ function endDay(forced: boolean): void {
     s.money += p.elaun; postLine = `Elaun posting (${p.name}): +${rm(p.elaun)}<br>`;
     if (s.day + 1 >= s.posting.until) { postLine += `Posting di ${p.name} tamat. Kembali ke unit asal. Kepimpinan +2.<br>`; addStat(s, 'kepimpinan', 2); s.log.push({ day: s.day, text: `Tamat posting ${p.name}` }); s.posting = null; }
   }
+  let squadLine = '';
+  if (hasSquad(s)) {
+    const mo = squadMoral(s);
+    if (s.squadIssue) squadLine += 'Masalah anak buah tidak diselesaikan hari ini. Semangat merosot.<br>';
+    if (mo >= 70) { addStat(s, 'kepimpinan', 1); squadLine += `Semangat ${squadTitle(s).toLowerCase()} tinggi (${mo}). Kepimpinan +1.<br>`; }
+    else if (mo < 35) { addStat(s, 'disiplin', -2); addStat(s, 'kepimpinan', -1); squadLine += `Semangat anak buah rendah (${mo}): seorang anggota ponteng (AWOL). Disiplin -2, kepimpinan -1.<br>`; }
+  }
   talked.clear();
   if (mission) mission = null;
   if (driving) exitVehicle();
   const chg = Object.entries(s.dayStats).filter(([, v]) => v).map(([k, v]) => `<span class="${v! > 0 ? 'up' : 'dn'}">${STATS.find(x => x[0] === k)![1]} ${v! > 0 ? '+' : ''}${v}</span>`).join(' ');
   const day = s.day;
   s.day++; s.time = 5 * 60 + 30; s.energy = 100; s.done = []; s.dayStats = {}; s.hormat = 0;
+  rollIssue(s);
   writeSave(s); renderHud();
   player.place(PLACES.spawn.x, PLACES.spawn.z, Math.PI / 2); camYaw = Math.PI / 2;
   openModal(`<small class="kicker">Laporan Hari ${day}</small><h2>${forced ? 'Lewat tidur!' : 'Lampu padam. Selamat malam.'}</h2>
     <p>${forced ? 'Anda tak masuk berek sebelum 2300. Disiplin -5.<br>' : ''}${absentAll.length ? `Tidak hadir: ${absentAll.join(', ')} (disiplin -6 setiap satu)<br>` : 'Semua aktiviti dihadiri. Bagus!<br>'}</p>
     <p class="chg">${chg || 'Tiada perubahan statistik hari ini'}</p>
-    <p>${postLine}Gaji harian masuk: <b>+${rm(pay)}</b> · Duit: ${rm(s.money)}</p>
+    <p>${squadLine}${postLine}Gaji harian masuk: <b>+${rm(pay)}</b> · Duit: ${rm(s.money)}</p>
     <button class="go2 wide" data-close>Bangun: Hari ${s.day}, 0530</button>`, () => { sfx.bugle(); });
+}
+
+// ---------------------------------------------------------------- anak buah (subordinates' welfare)
+function openSquad(): void {
+  const s = save!;
+  rollIssue(s);
+  if (!hasSquad(s)) {
+    openModal(`<h2>ANAK BUAH</h2><p>Anda belum memimpin anggota. Naik pangkat ke <b>${s.path === 'llp' ? 'Lans Koperal' : 'Leftenan Muda'}</b> untuk mengetuai seksyen sendiri.</p>
+      <p class="fine">Pemimpin yang menjaga kebajikan anak buah dapat semangat pasukan yang tinggi: markah kepimpinan naik, kawad lebih kemas.</p><button class="wide" data-close>Faham</button>`);
+    return;
+  }
+  const mo = squadMoral(s);
+  const issue = s.squadIssue ? ISSUES.find(i => i.id === s.squadIssue!.id)! : null;
+  const who = issue ? s.squad[s.squadIssue!.who] : null;
+  const bar = (v: number) => `<span class="bar" style="display:inline-block;width:70px;vertical-align:middle"><i style="width:${v}%;background:${v < 35 ? '#ff3b2f' : v < 60 ? '#e8c547' : '#3ee07a'}"></i></span>`;
+  const rows = s.squad.map((m, i) => `<button data-m="${i}" ${s.squadCare.includes(i) ? 'disabled' : ''}><b>${m.rank} ${esc(m.name)}</b><small>${esc(m.note)}</small><small>Semangat ${bar(m.moral)} ${m.moral} · Cergas ${m.cergas}</small><em>${s.squadCare.includes(i) ? 'Sudah ditanya khabar hari ini' : 'Tanya khabar (+semangat)'}</em></button>`).join('');
+  const done = (k: string) => s.squadCare.includes(k === 'teh' ? 100 : 101);
+  openModal(`<h2>ANAK BUAH</h2><p class="fine">${squadTitle(s)} · purata semangat <b>${mo}</b></p>
+    ${issue && who ? `<div class="card" style="border-top-color:#ff9a2a;padding:14px;margin:8px 0"><small class="kicker">Perlu tindakan: ${issue.title}</small><p>${esc(issue.text(who))}</p><div class="opts">${issue.choices.map((c, i) => `<button data-i="${i}"><b>${'ABC'[i]}</b>${c.t}</button>`).join('')}</div><p class="why" id="sqWhy"></p></div>` : '<p class="fine">Tiada masalah kebajikan dilaporkan hari ini.</p>'}
+    <div class="shop">${rows}</div>
+    <h3>Aktiviti seksyen</h3>
+    <div class="shop">
+      <button id="sqTeh" ${done('teh') || s.money < 25 ? 'disabled' : ''}><b>Belanja teh tarik seksyen</b><small>Duduk bersembang di kantin selepas latihan</small><em>${done('teh') ? 'Sudah hari ini' : 'RM25 · semangat +6 semua'}</em></button>
+      <button id="sqPT" ${done('pt') || mode !== 'free' ? 'disabled' : ''}><b>Latihan tambahan seksyen</b><small>Larian berkumpulan petang. Penat, tapi cergas.</small><em>${done('pt') ? 'Sudah hari ini' : 'Cergas +4, semangat -3, 60 minit'}</em></button>
+    </div>
+    <button class="wide" data-close>Tutup</button>`, root => {
+    root.querySelectorAll<HTMLButtonElement>('[data-i]').forEach(b => b.onclick = () => {
+      if (!issue || !who) return;
+      const c = issue.choices[+b.dataset.i!];
+      const best = Math.max(...issue.choices.map(x => x.lead));
+      root.querySelectorAll<HTMLButtonElement>('[data-i]').forEach(x => { x.disabled = true; const cl = issue.choices[+x.dataset.i!].lead === best ? 'ok' : x === b ? 'no' : ''; if (cl) x.classList.add(cl); });
+      who.moral = Math.max(0, Math.min(100, who.moral + c.moral));
+      for (const m of s.squad) if (m !== who) m.moral = Math.max(0, Math.min(100, m.moral + Math.round(c.moral / 4)));
+      addStat(s, 'kepimpinan', c.lead); if (c.disiplin) addStat(s, 'disiplin', c.disiplin); if (c.money) s.money += c.money;
+      s.squadIssue = null; s.log.push({ day: s.day, text: `Anak buah: ${issue.title}` });
+      writeSave(s); renderHud();
+      if (c.lead > 0) sfx.ok(); else sfx.bad();
+      (root.querySelector('#sqWhy') as HTMLElement).innerHTML = `${c.why}<br><b>Kepimpinan ${c.lead > 0 ? '+' : ''}${c.lead}</b>${c.disiplin ? ` · Disiplin ${c.disiplin}` : ''} · Semangat ${who.name.split(' ')[0]} ${c.moral > 0 ? '+' : ''}${c.moral}`;
+      setTimeout(() => { if (modalOpen) openSquad(); }, 2600);
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-m]').forEach(b => b.onclick = () => {
+      const i = +b.dataset.m!, m = s.squad[i];
+      s.squadCare.push(i); m.moral = Math.min(100, m.moral + 4);
+      const talk = ['"Okey, tuan. Cuma rindu anak di rumah."', '"Alhamdulillah sihat, tuan. Terima kasih tanya."', '"Kasut but saya dah koyak, tuan. Boleh tolong mohon baru?"', '"Bila kita masuk hutan lagi, tuan? Saya suka."', '"Saya tengah simpan duit nak beli motor, tuan."'];
+      writeSave(s); sfx.ok();
+      toast(`${m.name.split(' ')[0]}: ${talk[(i + s.day) % talk.length]} Semangat +4`);
+      openSquad();
+    });
+    (root.querySelector('#sqTeh') as HTMLButtonElement).onclick = () => {
+      s.money -= 25; s.squadCare.push(100); for (const m of s.squad) m.moral = Math.min(100, m.moral + 6);
+      writeSave(s); renderHud(); sfx.cash(); toast('Seksyen gelak ketawa di kantin. Semangat +6'); openSquad();
+    };
+    (root.querySelector('#sqPT') as HTMLButtonElement).onclick = () => {
+      s.squadCare.push(101); for (const m of s.squad) { m.cergas = Math.min(100, m.cergas + 4); m.moral = Math.max(0, m.moral - 3); }
+      s.time += 60; s.energy = Math.max(0, s.energy - 10); addStat(s, 'kepimpinan', 1); addStat(s, 'kecergasan', 1);
+      writeSave(s); renderHud(); sfx.whistle(); toast('Larian seksyen 5 km selesai. Kepimpinan +1, Kecergasan +1'); openSquad();
+    };
+  });
 }
 
 const NOTICES = [
@@ -549,10 +630,11 @@ function openSchedule(): void {
 function openHelp(): void {
   openModal(`<h2>CARA MAIN</h2><div class="keys">
     <span><b>W A S D</b> jalan</span><span><b>Shift</b> lari (stamina)</span><span><b>Seret / ← →</b> pusing kamera</span><span><b>Roda</b> zum</span>
-    <span><b>E</b> aksi / mula aktiviti</span><span><b>H</b> beri hormat</span><span><b>J</b> Perintah Harian</span><span><b>P</b> Fail Peribadi</span><span><b>T</b> tunggu ke aktiviti seterusnya</span><span><b>Esc</b> tutup</span></div>
+    <span><b>E</b> aksi / mula aktiviti</span><span><b>H</b> beri hormat</span><span><b>J</b> Perintah Harian</span><span><b>P</b> Fail Peribadi</span><span><b>T</b> tunggu ke aktiviti seterusnya</span><span><b>B</b> Anak Buah</span><span><b>Tab</b> buka menu</span><span><b>Esc</b> tutup</span></div>
     <p><b>Larian:</b> tahan W untuk jog, Shift pecut. Jaga nafas. <b>Kawad:</b> tekan kekunci bila perkataan kuning keluar. <b>Menembak:</b> gerak tetikus untuk bidik, Shift untuk bidik dan tahan nafas, klik untuk tembak. <b>Navigasi:</b> ikut bearing di kompas, M untuk peta. <b>Kawalan:</b> semak pas, E benarkan, Q tahan.</p>
     <p><b>Adat:</b> beri hormat kepada pegawai (Leftenan ke atas) bila berselisih dalam jarak 7 m. Pegawai Waran dan bintara tidak diberi tabik hormat. Masa upacara bendera 0750 dan 1830, berhenti dan berdiri tegak. Malam Jumaat ada Malam Mess. Sabtu ada pemeriksaan berek. Ahad cuti: boleh keluar kem di pos kawalan.</p>
     <p><b>Memandu:</b> E dekat kenderaan di Kawasan Aset untuk naik. W/S gas dan brek, A/D stereng, Space brek tangan, Q hon. Had laju 30 km/j dalam kem, 50 di pekan, 80 di jalan luar. Kenderaan tentera perlu tugasan (Arahan Pergerakan) untuk keluar kem. <b>Ibu Pejabat:</b> Bilik Gerakan (tugasan), Pejabat Kerjaya (kursus, lesen, pertukaran kor, posting), Visi & Misi.</p>
+    <p><b>Istiadat Panji-Panji (Khamis 0800):</b> A/D ikut gendang, E hormat senjata, W bahu senjata / pandang hadapan, D pandang kanan. Jangan bergerak masa pemeriksaan. <b>Payung terjun:</b> E kait tali statik, Space terjun bila lampu hijau, E periksa payung, A/D kemudi, Space untuk mendarat pada ~2 m. <b>Pemilihan Pasukan Khas:</b> W/Shift kawad bebanan, Q minum, ikut arahan di halangan, jangan tekan loceng. <b>Anak Buah (B):</b> dari Lans Koperal / Leftenan Muda ke atas, jaga kebajikan dan semangat seksyen.</p>
     <div class="btnrow"><button data-close class="go2">Faham</button><button id="hMenu">Menu utama</button></div>`, root => {
     (root.querySelector('#hMenu') as HTMLElement).onclick = () => { if (act) { act.end(); act = null; hudAct.innerHTML = ''; pad.innerHTML = ''; document.body.classList.remove('in-act', 'act-free'); npcs.reset(); } showMenu(); };
   });
@@ -833,12 +915,15 @@ function openCareer(): void {
   }).join('');
   const courses = COURSES.filter(c => c.path === 'semua' || c.path === s.path).map(c => {
     const has = s.courses.includes(c.id);
-    const why = has ? 'Lulus ✓' : s.rank < c.minRank ? `Perlu pangkat ${RANKS[s.path][c.minRank].name}` : !meets(c.need) ? `Perlu ${reqText(c.need)}` : mission ? 'Ada tugasan aktif' : null;
-    return `<button data-c="${c.id}" ${why ? 'disabled' : ''}><b>${c.name}</b><small>${c.desc} Membuka: ${c.unlock}.</small><em>${why ?? (c.days ? 'Mohon (hantar berkursus hari ini)' : 'Mula ujian')}</em></button>`;
+    const practical = c.id === 'para' || c.id === 'komando';
+    const why = has ? 'Lulus ✓' : s.rank < c.minRank ? `Perlu pangkat ${RANKS[s.path][c.minRank].name}` : !meets(c.need) ? `Perlu ${reqText(c.need)}` : c.id === 'komando' && !s.courses.includes('para') ? 'Perlu Sayap Payung Terjun dahulu' : mission ? 'Ada tugasan aktif' : practical && s.courseDay === s.day ? 'Satu sesi sehari. Datang esok.' : practical && (s.time < 7 * 60 || s.time > 18 * 60) ? 'Sesi latihan 0700-1800' : null;
+    const go = c.id === 'para' ? `Mula terjunan ${s.paraJumps + 1}/3` : c.id === 'komando' ? 'Mula pemilihan' : c.days ? 'Mohon (hantar berkursus hari ini)' : 'Mula ujian';
+    return `<button data-c="${c.id}" ${why ? 'disabled' : ''}><b>${c.name}</b><small>${c.desc} Membuka: ${c.unlock}.</small><em>${why ?? go}</em></button>`;
   }).join('');
   const korWait = s.korDay + 5 - s.day;
   const kors = (Object.keys(KOR) as Kor[]).filter(k => k !== s.kor).map(k => {
-    const extra = k === 'polis' && s.stats.disiplin < 55 ? 'Perlu Disiplin 55' : k === 'armor' && !s.courses.includes('lesen') ? 'Perlu Lesen Memandu Tentera' : k === 'artileri' && s.stats.menembak < 45 ? 'Perlu Menembak 45' : null;
+    const need = KOR_NEED[k];
+    const extra = need && !s.courses.includes(need) ? `Perlu lulus ${COURSES.find(x => x.id === need)!.name}` : k === 'polis' && s.stats.disiplin < 55 ? 'Perlu Disiplin 55' : k === 'armor' && !s.courses.includes('lesen') ? 'Perlu Lesen Memandu Tentera' : k === 'artileri' && s.stats.menembak < 45 ? 'Perlu Menembak 45' : null;
     const why = s.posting ? 'Sedang dalam posting' : korWait > 0 ? `Boleh mohon selepas ${korWait} hari lagi` : extra;
     return `<button data-k="${k}" ${why ? 'disabled' : ''}><b><i style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#${KOR[k].beret.toString(16).padStart(6, '0')}"></i> ${KOR[k].name}</b><small>${KOR[k].desc}</small><em>${why ?? 'Mohon pertukaran'}</em></button>`;
   }).join('');
@@ -874,6 +959,12 @@ function openCareer(): void {
 function takeCourse(id: string): void {
   const s = save!, c = COURSES.find(x => x.id === id)!;
   if (id === 'lesen') { startMission(MISSIONS.find(m => m.id === 'ujian')!); return; }
+  if (id === 'para' || id === 'komando') {
+    s.courseDay = s.day;
+    closeModal();
+    startAct({ id: `kursus-${id}-${s.day}`, act: id, place: 'pejabat', at: s.time, dur: id === 'para' ? 120 : 240, label: c.name });
+    return;
+  }
   s.courses.push(id);
   addStat(s, 'kepimpinan', 3);
   for (const it of today()) if (it.act && !s.done.includes(it.id)) s.done.push(it.id); // excused: away on course
@@ -988,6 +1079,12 @@ if (touch) {
   $('tAct').addEventListener('pointerdown', e => { e.preventDefault(); action?.fn(); });
 }
 $('prompt').addEventListener('click', () => action?.fn());
+const menuBtn = $('bMenu'), menuList = $('menuList');
+function setMenu(open: boolean): void { menuList.hidden = !open; menuBtn.setAttribute('aria-expanded', String(open)); }
+menuBtn.onclick = () => setMenu(menuList.hasAttribute('hidden'));
+menuList.addEventListener('click', e => { const t = e.target as HTMLElement; if (t.closest('button') && !t.closest('#bQual,#bMute')) setMenu(false); });
+document.addEventListener('pointerdown', e => { if (!menuList.hasAttribute('hidden') && !(e.target as HTMLElement).closest('#tr')) setMenu(false); });
+$('bAnak').onclick = () => save && openSquad();
 $('bJadual').onclick = () => save && openSchedule();
 $('bFail').onclick = () => save && openFile();
 $('tSalute').addEventListener('pointerdown', e => { e.preventDefault(); if (save) doSalute(); });
@@ -1028,6 +1125,8 @@ function frame(now: number): void {
       if (mode === 'free' && input.pressed('KeyE')) action?.fn();
       if (mode === 'free' && input.pressed('KeyH')) doSalute();
       if (input.pressed('KeyP')) openFile();
+      if (input.pressed('KeyB')) openSquad();
+      if (input.pressed('Tab')) setMenu(menuList.hasAttribute('hidden'));
     } else if (input.pressed('Escape') && mode !== 'menu') closeModal();
     if (input.pressed('Escape') && !modalOpen && mode !== 'menu') openHelp();
   }
@@ -1194,6 +1293,7 @@ function frame(now: number): void {
   scene, camera, camp, get player() { return player; }, get save() { return save; }, npcs, input, sfx,
   get mode() { return mode; }, get act() { return act; },
   startAct: (id: string) => { const it = today().find(i => i.act === id) ?? { id, act: id as ActId, place: 'padang', at: save!.time, dur: 30, label: id } as SchedItem; startAct(it); },
+  openSquad, takeCourse,
   setTime: (m: number) => { save!.time = m; }, closeModal, newGame: (n: string, p: Path, k: Kor = 'infantri') => { save = newSave(n, p, 1, k); startGame(false); },
   setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; },
   vehicles, town, enterVehicle, exitVehicle, get driving() { return driving; }, get mission() { return mission; }, startMission: (id: string) => startMission(MISSIONS.find(m => m.id === id)!), openHQ, openCareer, openOps,

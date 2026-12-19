@@ -82,6 +82,30 @@ export class Sfx {
     this.eng.o2.frequency.setTargetAtTime((base + load * (heavy ? 50 : 80)) * 0.5, t, 0.1);
     this.eng.g.gain.setTargetAtTime(on ? 0.07 + load * 0.05 : 0, t, 0.15);
   }
+  /** parade drum: bass on the left foot, snare otherwise */
+  drum(bass: boolean): void { if (bass) { this.tone(70, 0.22, 'sine', 0.4, 0, -25); this.burst(0.08, 180, 1, 0.25); } else this.burst(0.11, 2200, 0.8, 0.22); }
+  /** short band phrase (original) for the slow march */
+  band(): void {
+    const n = [523, 587, 659, 523, 784, 698, 659, 587];
+    n.forEach((f, i) => { this.tone(f, 0.42, 'triangle', 0.06, i * 0.45); this.tone(f / 2, 0.42, 'sawtooth', 0.025, i * 0.45); });
+  }
+  cheer(): void { for (let i = 0; i < 6; i++) this.burst(0.5, 900 + i * 200, 0.6, 0.08, i * 0.05); }
+  private hum: { o: OscillatorNode; g: GainNode; n: AudioBufferSourceNode; ng: GainNode } | null = null;
+  /** aircraft drone / rushing wind loop, level 0..1 for each */
+  air(engine: number, wind: number): void {
+    const c = this.ctx; if (!c || !this.master || !this.noise) return;
+    if (!this.hum && (engine > 0 || wind > 0)) {
+      const o = c.createOscillator(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.value = 62; g.gain.value = 0;
+      const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 300; o.connect(f); f.connect(g); g.connect(this.master); o.start();
+      const n = c.createBufferSource(); n.buffer = this.noise; n.loop = true; const nf = c.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 700; nf.Q.value = 0.4;
+      const ng = c.createGain(); ng.gain.value = 0; n.connect(nf); nf.connect(ng); ng.connect(this.master); n.start();
+      this.hum = { o, g, n, ng };
+    }
+    if (!this.hum) return;
+    const t = c.currentTime;
+    this.hum.g.gain.setTargetAtTime(engine * 0.09, t, 0.2);
+    this.hum.ng.gain.setTargetAtTime(wind * 0.18, t, 0.2);
+  }
   horn(): void { this.tone(415, 0.5, 'square', 0.12); this.tone(523, 0.5, 'square', 0.1); }
   engine(on: boolean): void { if (on) { this.burst(1.6, 120, 1, 0.25, 0, 'lowpass'); this.tone(55, 1.4, 'sawtooth', 0.05); } }
   /** short bugle call (original motif on the notes a bugle can play) */

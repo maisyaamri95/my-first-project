@@ -80,12 +80,34 @@ The camp, units and names are fictional, with no official crests. The UI languag
   - Perintah Harian (J): duty officer/NCO, dress of the day, schedule, notices.
   - Fail Peribadi (P): service number, unit, chain of command.
 
+## Phase 3: missions, driving, town (see `src/world/Town.ts`, `src/game/Drive.ts`, `src/game/Missions.ts`)
+- Town "Pekan Seri Gajah" south of the main gate: road x=0 from z 124 to 520, junction at z 400. Police roadblock at (-2.5, 262). Depot at (52, 424), dewan at (-42, 424), balai polis at (-42, 380).
+- Speed limits: 30 km/h in camp (Military Police), 50 in town, 80 elsewhere. Speeding outside opens the police stop modal.
+- Military vehicles need an active mission to leave the gate. On foot you can leave only on Sunday 0900–1730 or during a mission.
+- HQ hub (`openHQ`): Visi & Misi (fictional), Bilik Gerakan (one mission per day), Pejabat Kerjaya (courses, kor transfer, postings), Lembaga.
+
+## Phase 4: ceremony, para, special forces, subordinates, HUD
+- **Istiadat Perarakan Panji-Panji** (`acts/Panji.ts`): Thursday 0800 replaces kawad. It builds 2 guards, a colour party, a commander and a VIP (extra Soldiers, disposed in `end`). The colour is fictional (green, gold elephant, "BERKHIDMAT").
+  - Steps: march on → right turn → royal salute → inspection (stand still) → colour marched (slow march) → present arms → march past with eyes right.
+- **Payung terjun** (`acts/Para.ts`): a course in Pejabat Kerjaya (needs Kecergasan 45). One jump per day; 3 good jumps award the Sayap Payung Terjun and unlock the Briged Para kor. The DZ is the middle of the running track.
+- **Pemilihan Pasukan Khas** (`acts/Komando.ts`): needs the para wings. Stages: load march vs a pacer with obstacles, a memory test, then the bell (ring = quit). A pass unlocks the Pasukan Khas kor (`KOR_NEED`).
+- **Anak buah** (`game/Squad.ts`, `openSquad` in main): from Lans Koperal / Leftenan Muda up. 4 fictional members with morale.
+  - A daily welfare issue is rolled in `rollIssue`. There are once-a-day actions.
+  - Morale ≥70 gives kepimpinan +1 at night and in kawad/panji. Morale <35 means an AWOL penalty.
+- **HUD**: `#hud` is one flex bar (`#lcol` card + mission | `#top` clock | `#tr` menu + minimap). Buttons are in the ☰ MENU popover (Tab).
+  - Narrow screens wrap the clock to a second row. Touch hides the mission card and stats.
+- **Soldier model**: lathe torso, face features, rounded boots, `istiadat` dress (green + white gloves), `pack`, pose `naik`. `bake()` merges same-material siblings per outfit slot to cut draw calls.
+
 ## Controls
 - **Free roam:** WASD/joystick to move, Shift to run, drag/arrows to turn the camera, E for actions, H to salute, J for Perintah Harian, P for Fail Peribadi.
 - **Range:** mouse to aim, Shift to aim and hold breath, click to fire.
 - **Kawad:** W/S/A/D/Space/E for the commands.
 - **Navigasi:** M for the map.
 - **Kawalan:** E to allow, Q to stop.
+- **Panji:** A/D on the drum beat, E present arms, W shoulder arms / eyes front, D eyes right.
+- **Para:** E hook up, Space jump on green, E check canopy, A/D steer, W/S speed, Space to land at ~2 m.
+- **Komando:** W/Shift march, Q water, the obstacle key shown, don't ring the bell.
+- **B** anak buah, **Tab** menu.
 
 ## Testing
 - Headless Chromium is slow. Set localStorage `askar_q`='lite' before loading.

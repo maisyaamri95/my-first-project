@@ -1,13 +1,15 @@
 import {
-  BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Object3D, Scene, SphereGeometry, Vector3,
+  BoxGeometry, CapsuleGeometry, ConeGeometry, CylinderGeometry, Group, LatheGeometry, Mesh, MeshStandardMaterial, Object3D, Scene, SphereGeometry, TorusGeometry, Vector2, Vector3,
 } from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { camoTex } from '../world/Textures';
 
 /** what the soldier is wearing: field (beret), PT kit, jungle (bush hat + webbing), range/combat (helmet + vest) */
-export type Dress = 'celoreng' | 'pt' | 'hutan' | 'tempur';
+export type Dress = 'celoreng' | 'pt' | 'hutan' | 'tempur' | 'istiadat';
 import type { Box, Circle } from '../world/Camp';
 
-export type Pose = 'bebas' | 'sedia' | 'senang' | 'hormat';
+export type Pose = 'bebas' | 'sedia' | 'senang' | 'hormat' | 'naik';
 export const SKINS = [0xc99a72, 0xa8714a, 0x7a4e30];
 
 export interface World {
@@ -16,6 +18,22 @@ export interface World {
 }
 
 const camoMat = () => new MeshStandardMaterial({ map: camoTex(), roughness: 0.95 });
+// materials shared by every soldier (fewer GPU state changes)
+const M = (o: ConstructorParameters<typeof MeshStandardMaterial>[0]) => new MeshStandardMaterial(o);
+const SHARED = {
+  green: M({ color: 0x34402a, roughness: 0.7 }),
+  glove: M({ color: 0xf2f0ea, roughness: 0.8 }),
+  eyeW: M({ color: 0xe9e4da, roughness: 0.3 }),
+  pupil: M({ color: 0x1a120c, roughness: 0.2 }),
+  brow: M({ color: 0x15100c, roughness: 0.9 }),
+  lip: M({ color: 0x5a3328, roughness: 0.6 }),
+  hair: M({ color: 0x0f0c0a, roughness: 0.95 }),
+  band: M({ color: 0x18140f, roughness: 0.6 }),
+  gold: M({ color: 0xd4b04a, metalness: 0.9, roughness: 0.28 }),
+  sole: M({ color: 0x080808, roughness: 0.9 }),
+  tape: M({ color: 0x23281b, roughness: 0.9 }),
+  buckle: M({ color: 0x9a8f6a, metalness: 0.8, roughness: 0.35 }),
+};
 
 /** A soldier in field uniform: camo shirt and trousers, beret, black boots. */
 export class Soldier {
@@ -34,8 +52,8 @@ export class Soldier {
   private head = new Group();
   rifle: Object3D;
   dress: Dress = 'celoreng';
-  private mats: { shirt: MeshStandardMaterial; skin: MeshStandardMaterial; camo: MeshStandardMaterial; pt: MeshStandardMaterial; shorts: MeshStandardMaterial; boot: MeshStandardMaterial; shoe: MeshStandardMaterial };
-  private parts: { upper: Mesh[]; fore: Mesh[]; thigh: Mesh[]; shin: Mesh[]; boot: Mesh[]; chest: Mesh[] } = { upper: [], fore: [], thigh: [], shin: [], boot: [], chest: [] };
+  private mats: { shirt: MeshStandardMaterial; skin: MeshStandardMaterial; camo: MeshStandardMaterial; pt: MeshStandardMaterial; shorts: MeshStandardMaterial; boot: MeshStandardMaterial; shoe: MeshStandardMaterial; green: MeshStandardMaterial; glove: MeshStandardMaterial };
+  private parts: { upper: Mesh[]; fore: Mesh[]; thigh: Mesh[]; shin: Mesh[]; boot: Mesh[]; chest: Mesh[]; hand: Mesh[] } = { upper: [], fore: [], thigh: [], shin: [], boot: [], chest: [], hand: [] };
   private beretG = new Group();
   private hatG = new Group();
   private helmetG = new Group();
@@ -43,6 +61,7 @@ export class Soldier {
   private vestG = new Group();
   private beretM: MeshStandardMaterial;
   private tab: Mesh;
+  pack = new Group();
 
   constructor(scene: Scene, skin = SKINS[1], beret = 0x2f4a24, public radius = 0.32) {
     const skinM = new MeshStandardMaterial({ color: skin, roughness: 0.7 });
@@ -53,54 +72,97 @@ export class Soldier {
     const pt = new MeshStandardMaterial({ color: 0x3d4a2a, roughness: 0.9 });
     const shorts = new MeshStandardMaterial({ color: 0x15171a, roughness: 0.8 });
     const shoe = new MeshStandardMaterial({ color: 0x22252b, roughness: 0.6 });
-    this.mats = { shirt: camo, skin: skinM, camo, pt, shorts, boot, shoe };
+    this.mats = { shirt: camo, skin: skinM, camo, pt, shorts, boot, shoe, green: SHARED.green, glove: SHARED.glove };
     const belt = new MeshStandardMaterial({ color: 0x2b2b22, roughness: 0.8 });
 
     this.torso.position.y = 0.98;
-    const chest = new Mesh(new CapsuleGeometry(0.2, 0.34, 6, 14), camo);
-    chest.scale.set(1.18, 1, 0.74); chest.position.y = 0.3; chest.castShadow = true; this.parts.chest.push(chest);
+    // shirt: lathe profile (waist -> chest -> shoulders), flattened front to back
+    const shirtProf = [
+      [0.0, -0.02], [0.175, -0.02], [0.18, 0.08], [0.2, 0.22], [0.215, 0.36], [0.21, 0.46], [0.18, 0.54], [0.1, 0.6], [0.0, 0.61],
+    ].map(([r, y]) => new Vector2(r, y));
+    const chest = new Mesh(new LatheGeometry(shirtProf, 22), camo);
+    chest.scale.set(1.12, 1, 0.68); chest.castShadow = true; this.parts.chest.push(chest);
     this.torso.add(chest);
-    const beltM = new Mesh(new CylinderGeometry(0.205, 0.205, 0.07, 16), belt); beltM.scale.set(1.18, 1, 0.76); beltM.position.y = 0.04; this.torso.add(beltM);
-    const collar = new Mesh(new CylinderGeometry(0.09, 0.12, 0.08, 12), camo); collar.position.y = 0.6; this.torso.add(collar); this.parts.chest.push(collar);
-    // pockets
-    for (const s of [-1, 1]) { const pk = new Mesh(new BoxGeometry(0.12, 0.1, 0.03), camo); pk.position.set(s * 0.11, 0.42, 0.155); this.torso.add(pk); this.parts.chest.push(pk); }
-    // rank tab on the chest (field uniform), hidden until set
+    const beltM = new Mesh(new CylinderGeometry(0.2, 0.2, 0.06, 20), belt); beltM.scale.set(1.12, 1, 0.7); beltM.position.y = 0.02; this.torso.add(beltM);
+    const buckle = new Mesh(new BoxGeometry(0.05, 0.04, 0.012), SHARED.buckle);
+    buckle.position.set(0, 0.02, 0.143); this.torso.add(buckle);
+    // open collar with two lapels
+    const collar = new Mesh(new CylinderGeometry(0.075, 0.105, 0.06, 14, 1, true), camo); collar.position.y = 0.6; this.torso.add(collar); this.parts.chest.push(collar);
+    for (const sx of [-1, 1]) {
+      const lap = new Mesh(new BoxGeometry(0.07, 0.09, 0.01), camo); lap.position.set(sx * 0.045, 0.55, 0.125); lap.rotation.set(-0.35, 0, sx * 0.5); this.torso.add(lap); this.parts.chest.push(lap);
+    }
+    // button placket and chest pockets with flaps
+    const placket = new Mesh(new BoxGeometry(0.025, 0.5, 0.01), camo); placket.position.set(0, 0.3, 0.146); this.torso.add(placket); this.parts.chest.push(placket);
+    for (const sx of [-1, 1]) {
+      const pk = new Mesh(new RoundedBoxGeometry(0.11, 0.12, 0.025, 2, 0.008), camo); pk.position.set(sx * 0.1, 0.38, 0.142); this.torso.add(pk); this.parts.chest.push(pk);
+      const fl = new Mesh(new RoundedBoxGeometry(0.115, 0.035, 0.03, 2, 0.008), camo); fl.position.set(sx * 0.1, 0.45, 0.146); this.torso.add(fl); this.parts.chest.push(fl);
+    }
+    // name tape above the right pocket (dark strip), rank tab on the chest (hidden until set)
+    const tape = new Mesh(new BoxGeometry(0.1, 0.022, 0.006), SHARED.tape);
+    tape.position.set(-0.1, 0.48, 0.152); this.torso.add(tape); this.parts.chest.push(tape);
     this.tab = new Mesh(new BoxGeometry(0.05, 0.075, 0.015), new MeshStandardMaterial({ color: 0x2a3020, roughness: 0.8 }));
-    this.tab.position.set(0, 0.42, 0.165); this.tab.visible = false; this.torso.add(this.tab);
-    this.head.position.y = 0.66;
-    const neck = new Mesh(new CylinderGeometry(0.05, 0.055, 0.1, 8), skinM); neck.position.y = 0.02; this.head.add(neck);
-    const face = new Mesh(new SphereGeometry(0.115, 20, 14), skinM); face.scale.set(0.9, 1.08, 1); face.position.y = 0.15; face.castShadow = true; this.head.add(face);
-    const nose = new Mesh(new BoxGeometry(0.028, 0.04, 0.04), skinM); nose.position.set(0, 0.14, 0.11); this.head.add(nose);
-    const ears = new Mesh(new BoxGeometry(0.25, 0.05, 0.03), skinM); ears.position.set(0, 0.15, 0); this.head.add(ears);
-    // beret: flattened disc pulled to the right, badge on the left
-    const ber = new Mesh(new SphereGeometry(0.135, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), beretM);
-    ber.scale.set(1.05, 0.5, 1.1); ber.position.set(-0.025, 0.235, -0.005); ber.rotation.z = 0.22; this.beretG.add(ber);
-    const band = new Mesh(new CylinderGeometry(0.118, 0.118, 0.03, 18), new MeshStandardMaterial({ color: 0x1a1a1a })); band.position.y = 0.225; this.beretG.add(band);
-    const badge = new Mesh(new CylinderGeometry(0.022, 0.022, 0.01, 10), new MeshStandardMaterial({ color: 0xd4b04a, metalness: 0.9, roughness: 0.3 }));
-    badge.rotation.x = Math.PI / 2; badge.position.set(0.05, 0.25, 0.105); this.beretG.add(badge);
+    this.tab.position.set(0, 0.42, 0.158); this.tab.visible = false; this.torso.add(this.tab);
+
+    // head: skull, jaw, nose, ears, eyes, brows and short hair
+    this.head.position.y = 0.62;
+    const neck = new Mesh(new CylinderGeometry(0.052, 0.06, 0.12, 12), skinM); neck.position.y = 0.03; this.head.add(neck);
+    const skull = new Mesh(new SphereGeometry(0.108, 24, 18), skinM); skull.scale.set(0.92, 1.05, 1.02); skull.position.y = 0.18; skull.castShadow = true; this.head.add(skull);
+    const jaw = new Mesh(new SphereGeometry(0.085, 20, 14), skinM); jaw.scale.set(1, 0.85, 1.05); jaw.position.set(0, 0.11, 0.02); this.head.add(jaw);
+    const nose = new Mesh(new ConeGeometry(0.018, 0.05, 8), skinM); nose.rotation.x = Math.PI / 2 + 0.35; nose.position.set(0, 0.165, 0.112); this.head.add(nose);
+    for (const sx of [-1, 1]) {
+      const ear = new Mesh(new SphereGeometry(0.026, 10, 8), skinM); ear.scale.set(0.45, 1, 0.75); ear.position.set(sx * 0.1, 0.17, -0.005); this.head.add(ear);
+      const eyeW = new Mesh(new SphereGeometry(0.014, 10, 8), SHARED.eyeW); eyeW.scale.set(1.3, 0.7, 0.6); eyeW.position.set(sx * 0.036, 0.195, 0.092); this.head.add(eyeW);
+      const pupil = new Mesh(new SphereGeometry(0.008, 8, 6), SHARED.pupil); pupil.position.set(sx * 0.036, 0.195, 0.1); this.head.add(pupil);
+      const brow = new Mesh(new BoxGeometry(0.035, 0.008, 0.01), SHARED.brow); brow.position.set(sx * 0.037, 0.218, 0.096); brow.rotation.z = sx * -0.12; this.head.add(brow);
+    }
+    const mouth = new Mesh(new BoxGeometry(0.035, 0.006, 0.006), SHARED.lip); mouth.position.set(0, 0.112, 0.103); this.head.add(mouth);
+    const hair = new Mesh(new SphereGeometry(0.113, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), SHARED.hair);
+    hair.scale.set(0.94, 1.02, 1.04); hair.position.set(0, 0.185, -0.006); hair.rotation.x = -0.45; this.head.add(hair);
+    // beret: soft crown pulled down to the right, leather band, badge over the left eye
+    const ber = new Mesh(new SphereGeometry(0.135, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), beretM);
+    ber.scale.set(1.06, 0.42, 1.12); ber.position.set(-0.03, 0.262, -0.01); ber.rotation.z = 0.28; this.beretG.add(ber);
+    const band = new Mesh(new TorusGeometry(0.109, 0.012, 8, 24), SHARED.band); band.rotation.x = Math.PI / 2; band.position.y = 0.245; band.scale.set(0.95, 1.04, 1); this.beretG.add(band);
+    const badge = new Mesh(new CylinderGeometry(0.02, 0.024, 0.01, 6), SHARED.gold);
+    badge.rotation.x = Math.PI / 2; badge.position.set(0.045, 0.268, 0.1); this.beretG.add(badge);
     this.head.add(this.beretG);
     // jungle bush hat in the same camo
-    const brim = new Mesh(new CylinderGeometry(0.21, 0.21, 0.012, 20), camo); brim.position.y = 0.22; this.hatG.add(brim);
-    const crown = new Mesh(new CylinderGeometry(0.12, 0.125, 0.1, 16), camo); crown.position.y = 0.27; this.hatG.add(crown);
+    const brim = new Mesh(new CylinderGeometry(0.2, 0.21, 0.012, 24), camo); brim.position.y = 0.245; this.hatG.add(brim);
+    const crown = new Mesh(new CylinderGeometry(0.115, 0.122, 0.1, 18), camo); crown.position.y = 0.295; this.hatG.add(crown);
+    const hband = new Mesh(new CylinderGeometry(0.124, 0.124, 0.025, 18), new MeshStandardMaterial({ color: 0x343b26 })); hband.position.y = 0.26; this.hatG.add(hband);
     this.hatG.visible = false; this.head.add(this.hatG);
-    // combat helmet with camo cover
-    const shell = new Mesh(new SphereGeometry(0.15, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), camo); shell.scale.set(1, 0.85, 1.08); shell.position.y = 0.19; this.helmetG.add(shell);
-    const rim = new Mesh(new CylinderGeometry(0.152, 0.158, 0.03, 18), new MeshStandardMaterial({ color: 0x3a412a, roughness: 0.9 })); rim.position.y = 0.19; this.helmetG.add(rim);
+    // combat helmet with camo cover and chin strap
+    const shell = new Mesh(new SphereGeometry(0.15, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.56), camo); shell.scale.set(1, 0.86, 1.08); shell.position.y = 0.205; this.helmetG.add(shell);
+    const rim = new Mesh(new TorusGeometry(0.152, 0.012, 8, 24), new MeshStandardMaterial({ color: 0x3a412a, roughness: 0.9 })); rim.rotation.x = Math.PI / 2; rim.scale.set(1, 1.08, 1); rim.position.y = 0.205; this.helmetG.add(rim);
+    const strap = new Mesh(new TorusGeometry(0.098, 0.006, 6, 18, Math.PI), new MeshStandardMaterial({ color: 0x23261b })); strap.position.set(0, 0.17, 0.0); strap.rotation.set(0, Math.PI / 2, Math.PI); this.helmetG.add(strap);
     this.helmetG.visible = false; this.head.add(this.helmetG);
     this.torso.add(this.head);
     this.root.add(this.torso);
 
+    const gloveM = skinM;
     for (const s of [-1, 1]) {
-      const arm = new Group(); arm.position.set(s * 0.26, 0.54, 0);
-      const upper = new Mesh(new CapsuleGeometry(0.062, 0.22, 4, 10), camo); upper.position.y = -0.14; upper.castShadow = true; arm.add(upper); this.parts.upper.push(upper);
+      const arm = new Group(); arm.position.set(s * 0.225, 0.52, 0);
+      const shoulder = new Mesh(new SphereGeometry(0.075, 14, 10), camo); shoulder.scale.set(1, 0.9, 0.95); arm.add(shoulder); this.parts.upper.push(shoulder);
+      const upper = new Mesh(new CylinderGeometry(0.066, 0.056, 0.27, 14), camo); upper.position.y = -0.14; upper.castShadow = true; arm.add(upper); this.parts.upper.push(upper);
       const fore = new Group(); fore.position.y = -0.28; arm.add(fore);
-      const fm = new Mesh(new CapsuleGeometry(0.052, 0.2, 4, 10), camo); fm.position.y = -0.11; fore.add(fm); this.parts.fore.push(fm);
-      const hand = new Mesh(new SphereGeometry(0.05, 10, 8), skinM); hand.position.y = -0.26; fore.add(hand);
+      const elbow = new Mesh(new SphereGeometry(0.056, 12, 8), camo); fore.add(elbow); this.parts.fore.push(elbow);
+      const fm = new Mesh(new CylinderGeometry(0.054, 0.044, 0.23, 14), camo); fm.position.y = -0.115; fore.add(fm); this.parts.fore.push(fm);
+      const cuff = new Mesh(new CylinderGeometry(0.047, 0.047, 0.025, 14), camo); cuff.position.y = -0.225; fore.add(cuff); this.parts.fore.push(cuff);
+      const palm = new Mesh(new RoundedBoxGeometry(0.06, 0.085, 0.032, 2, 0.012), gloveM); palm.position.y = -0.28; fore.add(palm); this.parts.hand.push(palm);
+      const thumb = new Mesh(new CapsuleGeometry(0.011, 0.03, 3, 6), gloveM); thumb.position.set(-s * 0.03, -0.27, 0.014); thumb.rotation.z = -s * 0.5; fore.add(thumb); this.parts.hand.push(thumb);
       this.torso.add(arm); this.arms.push(arm); this.fore.push(fore);
-      const leg = new Group(); leg.position.set(s * 0.1, 0.98, 0);
-      const thigh = new Mesh(new CapsuleGeometry(0.088, 0.36, 4, 10), camo); thigh.position.y = -0.25; thigh.castShadow = true; leg.add(thigh); this.parts.thigh.push(thigh);
-      const shin = new Mesh(new CapsuleGeometry(0.075, 0.3, 4, 10), camo); shin.position.y = -0.64; leg.add(shin); this.parts.shin.push(shin);
-      const bt = new Mesh(new BoxGeometry(0.12, 0.2, 0.28), boot); bt.position.set(0, -0.88, 0.04); bt.castShadow = true; leg.add(bt); this.parts.boot.push(bt);
+      const leg = new Group(); leg.position.set(s * 0.098, 0.98, 0);
+      const hip = new Mesh(new SphereGeometry(0.1, 14, 10), camo); hip.scale.set(1, 0.8, 0.95); hip.position.y = -0.02; leg.add(hip); this.parts.thigh.push(hip);
+      const thigh = new Mesh(new CylinderGeometry(0.094, 0.074, 0.44, 14), camo); thigh.position.y = -0.24; thigh.castShadow = true; leg.add(thigh); this.parts.thigh.push(thigh);
+      const knee = new Mesh(new SphereGeometry(0.074, 12, 8), camo); knee.position.y = -0.46; leg.add(knee); this.parts.shin.push(knee);
+      const shin = new Mesh(new CylinderGeometry(0.074, 0.07, 0.3, 14), camo); shin.position.y = -0.62; leg.add(shin); this.parts.shin.push(shin);
+      // trousers bloused over the boot top
+      const blouse = new Mesh(new TorusGeometry(0.066, 0.022, 8, 16), camo); blouse.rotation.x = Math.PI / 2; blouse.position.y = -0.76; blouse.name = 'blouse'; leg.add(blouse); this.parts.shin.push(blouse);
+      const bt = new Group(); bt.position.set(0, -0.88, 0.035);
+      const shaft = new Mesh(new CylinderGeometry(0.068, 0.072, 0.16, 14), boot); shaft.position.set(0, 0.03, -0.035); shaft.name = 'shaft'; bt.add(shaft);
+      const foot = new Mesh(new RoundedBoxGeometry(0.115, 0.09, 0.27, 3, 0.04), boot); foot.position.set(0, -0.045, 0.01); bt.add(foot);
+      const sole = new Mesh(new RoundedBoxGeometry(0.12, 0.025, 0.28, 2, 0.01), SHARED.sole); sole.position.set(0, -0.09, 0.01); bt.add(sole);
+      shaft.castShadow = foot.castShadow = true;
+      leg.add(bt); this.parts.boot.push(shaft, foot);
       this.root.add(leg); this.legs.push(leg);
     }
 
@@ -119,6 +181,13 @@ export class Soldier {
     const vest = new Mesh(new CapsuleGeometry(0.215, 0.22, 4, 14), vestM); vest.scale.set(1.2, 1, 0.82); vest.position.y = 0.3; this.vestG.add(vest);
     for (const sx of [-0.12, 0, 0.12]) { const mp = new Mesh(new BoxGeometry(0.075, 0.12, 0.05), web); mp.position.set(sx, 0.2, 0.18); this.vestG.add(mp); }
     this.vestG.visible = false; this.torso.add(this.vestG);
+    // field pack (bergen) for load marches and jumps
+    const packM = new MeshStandardMaterial({ map: camoTex(), color: 0x9a9a88, roughness: 0.95 });
+    const bag = new Mesh(new RoundedBoxGeometry(0.36, 0.5, 0.22, 3, 0.06), packM); bag.position.set(0, 0.3, -0.27); bag.castShadow = true; this.pack.add(bag);
+    const lid = new Mesh(new RoundedBoxGeometry(0.34, 0.1, 0.24, 2, 0.04), packM); lid.position.set(0, 0.58, -0.27); this.pack.add(lid);
+    for (const sx of [-1, 1]) { const sp = new Mesh(new RoundedBoxGeometry(0.1, 0.3, 0.12, 2, 0.03), packM); sp.position.set(sx * 0.23, 0.22, -0.27); this.pack.add(sp); }
+    const roll = new Mesh(new CylinderGeometry(0.06, 0.06, 0.38, 10).rotateZ(Math.PI / 2), web); roll.position.set(0, 0.03, -0.27); this.pack.add(roll);
+    this.pack.visible = false; this.torso.add(this.pack);
 
     // bullpup 5.56 mm service rifle: magazine behind the grip, integrated optic, folding foregrip
     this.rifle = rifleModel();
@@ -126,7 +195,42 @@ export class Soldier {
     this.torso.add(this.rifle);
     this.rifle.visible = false;
 
+    this.bake();
     scene.add(this.root);
+  }
+
+  /** merge sibling meshes that share a material (and outfit slot) into one draw call each */
+  private bake(): void {
+    const tag = new Map<Mesh, string>();
+    for (const [k, list] of Object.entries(this.parts)) for (const m of list) tag.set(m, k);
+    const parents: Object3D[] = [];
+    this.root.traverse(o => { if (o.children.length) parents.push(o); });
+    for (const par of parents) {
+      const buckets = new Map<string, Mesh[]>();
+      for (const ch of par.children) {
+        if (!(ch instanceof Mesh) || ch.children.length || ch.name || ch === this.tab) continue;
+        const key = (ch.material as MeshStandardMaterial).uuid + '|' + (tag.get(ch) ?? '-');
+        (buckets.get(key) ?? buckets.set(key, []).get(key)!).push(ch);
+      }
+      for (const list of buckets.values()) {
+        if (list.length < 2) continue;
+        const geos = list.map(m => { m.updateMatrix(); const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(); return g.applyMatrix4(m.matrix); });
+        const merged = mergeGeometries(geos, false);
+        if (!merged) continue;
+        const mesh = new Mesh(merged, list[0].material);
+        mesh.castShadow = list.some(m => m.castShadow);
+        for (const m of list) { par.remove(m); m.geometry.dispose(); }
+        geos.forEach(g => g.dispose());
+        par.add(mesh);
+        const t = tag.get(list[0]);
+        if (t) { const arr = this.parts[t as keyof typeof this.parts]; this.parts[t as keyof typeof this.parts] = [...arr.filter(m => !list.includes(m)), mesh]; tag.set(mesh, t); }
+      }
+    }
+  }
+
+  dispose(): void {
+    this.root.removeFromParent();
+    this.root.traverse(o => { if (o instanceof Mesh) o.geometry.dispose(); });
   }
 
   setBeret(color: number): void { this.beretM.color.setHex(color); }
@@ -139,14 +243,17 @@ export class Soldier {
 
   setDress(d: Dress): void {
     this.dress = d;
-    const m = this.mats, pt = d === 'pt';
-    for (const x of this.parts.chest) x.material = pt ? m.pt : m.camo;
-    for (const x of this.parts.upper) x.material = pt ? m.pt : m.camo;
-    for (const x of this.parts.fore) x.material = pt ? m.skin : m.camo;
-    for (const x of this.parts.thigh) x.material = pt ? m.shorts : m.camo;
-    for (const x of this.parts.shin) x.material = pt ? m.skin : m.camo;
-    for (const x of this.parts.boot) { x.material = pt ? m.shoe : m.boot; x.scale.y = pt ? 0.6 : 1; x.position.y = pt ? -0.92 : -0.88; }
-    this.beretG.visible = d === 'celoreng';
+    const m = this.mats, pt = d === 'pt', cl = d === 'istiadat' ? m.green : m.camo;
+    for (const x of this.parts.chest) x.material = pt ? m.pt : cl;
+    for (const x of this.parts.upper) x.material = pt ? m.pt : cl;
+    for (const x of this.parts.fore) x.material = pt ? m.skin : cl;
+    for (const x of this.parts.thigh) x.material = pt ? m.shorts : cl;
+    for (const x of this.parts.shin) x.material = pt ? m.skin : cl;
+    for (const x of this.parts.hand) x.material = d === 'istiadat' ? m.glove : m.skin;
+    for (const x of this.parts.boot) x.material = pt ? m.shoe : m.boot;
+    for (const x of this.parts.boot) if (x.name === 'shaft') x.visible = !pt;
+    for (const x of this.parts.shin) if (x.name === 'blouse') x.visible = !pt;
+    this.beretG.visible = d === 'celoreng' || d === 'istiadat';
     this.hatG.visible = d === 'hutan';
     this.helmetG.visible = d === 'tempur';
     this.webbingG.visible = d === 'hutan';
@@ -163,6 +270,7 @@ export class Soldier {
     for (const x of this.parts.thigh) x.material = pm;
     for (const x of this.parts.shin) x.material = pm;
     for (const x of this.parts.boot) x.material = this.mats.shoe;
+    for (const x of this.parts.hand) x.material = this.mats.skin;
     this.beretG.visible = police; this.hatG.visible = false; this.helmetG.visible = false; this.webbingG.visible = false; this.vestG.visible = false;
     this.tab.visible = false;
   }
@@ -222,6 +330,7 @@ export class Soldier {
       if (this.pose === 'senang') { aL = aR = 0.25; yA = 2.2; yB = -2.2; fL = fR = -1.4; } // hands clasped behind the back
       if (this.pose === 'hormat') { aR = 0; zR = 0; aL = -2.3; zL = -0.55; fL = -2.0; } // right-hand salute (index 0 = right side? see below)
       if (this.pose === 'bebas') { aL = aR = 0.05; zL = 0.08; zR = -0.08; }
+      if (this.pose === 'naik') { aL = aR = -2.75; zL = -0.25; zR = 0.25; fL = fR = -0.3; } // both hands up on the risers
     }
     // arms[0] is at -x (the soldier's right, since forward is +z and left is +x)
     lerp(this.arms[0], 'x', aL); lerp(this.arms[1], 'x', aR);
