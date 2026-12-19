@@ -173,3 +173,20 @@ The camp, units and names are fictional, with no official crests. The UI languag
   - turn rate capped at 6 rad/s walking and 3.4 rad/s running;
   - a sharp reversal drops the wanted speed to 35%.
 - `stepped` is true on a heel-strike frame. Footstep sounds in free roam, act-free acts, Run, Komando and NPCs use it instead of distance timers.
+
+## Phase 9: emblems (`src/ui/Emblems.ts`, `src/world/Boards.ts`) - all fictional
+- Canvas-drawn motifs in a 100×100 box (`M`): gajah, senapang, rantai, meriam, perisai, sayap, belati, kasut, sasaran, kompas, tembok, malam, panji, bintang, katil, piala.
+- `FORMATION[kor]`: a shield patch per corps with a motif and a short unit code (27 RI, 14 AR, 9 ART, 3 PT, 8 PARA, 5 PK). `formationCanvas(kor)`.
+- `campCanvas()`: the round camp crest, a gold elephant head, ring text "KEM LATIHAN BUKIT GAJAH" / "SEDIA BERKHIDMAT".
+- `BADGES`: training badges keyed by medal name, with `how` hints. `badgeCanvas(name, size, earned)`.
+- `emblemTex(key, make)` caches CanvasTextures. `imgOf(canvas, cls)` returns an `<img>` for HTML.
+- **Sleeve patch:** `Soldier.setPatch(tex)` sits on the left upper arm and is hidden in PT kit. `applyFormation()` in main sets it on the player and NPCs (except NPC 10) and on the berek board; it is called at start and on a kor transfer.
+- **Boards:**
+  - camp crest at the main gate (13, 127.5), the HQ forecourt and the parade ground;
+  - badges at the track, range, obstacle course and jungle gate;
+  - the player's formation patch outside Berek A (-10.5, 36).
+- **UI:**
+  - crest on the title screen; formation patches in the kor pickers;
+  - Fail Peribadi header (patch + crest) and a badge grid (earned / locked with a hint);
+  - the new-medal badge in the result modal.
+- Menu panels (`panel()` wrapper) show a toast instead of failing silently.

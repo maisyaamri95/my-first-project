@@ -31,6 +31,8 @@ import { ParaAct } from './game/acts/Para';
 import { KomandoAct } from './game/acts/Komando';
 import { HalanganAct, buildCourse } from './game/acts/Halangan';
 import { RondaanAct } from './game/acts/Rondaan';
+import { buildBoards } from './world/Boards';
+import { BADGES, badgeCanvas, campCanvas, emblemTex, formationCanvas, imgOf } from './ui/Emblems';
 import { ISSUES, rollIssue, hasSquad, squadMoral, squadTitle } from './game/Squad';
 import { EV_INFO, CEDERA_SPOTS, HANTAR_TO, FIRST_AID, ULAR_OPTS, rollEvents, type DayEvent } from './game/Events';
 import { drawInsignia } from './ui/Insignia';
@@ -90,6 +92,7 @@ player.place(PLACES.spawn.x, PLACES.spawn.z, Math.PI / 2);
 const world = { colliders: camp.colliders, treeHit: camp.treeHit };
 const town = buildTown(scene, camp.colliders);
 buildCourse(scene);
+const boards = buildBoards(scene);
 const vehicles = camp.assets.filter(a => SPECS[a.id]).map(a => new Vehicle(a.id, a.name, a.mesh, a.box, SPECS[a.id]));
 let driving: Vehicle | null = null;
 let lastVehicle: Vehicle | null = null;
@@ -214,7 +217,7 @@ function showMenu(): void {
   $('hud').hidden = true;
   const cont = loadSave();
   openModal(`
-    <h1>ASKAR <em>HIDUP DI KEM</em></h1>
+    <div class="title-crest">${imgOf(campCanvas(256), 'crest')}<h1>ASKAR <em>HIDUP DI KEM</em></h1></div>
     <p>Kem Latihan Bukit Gajah. Pilih laluan kerjaya dan kor, ikut jadual harian dari subuh sampai lampu padam, dan naik pangkat ikut prestasi.</p>
     ${cont ? `<button class="go2 wide" id="mCont">Sambung: ${esc(cont.name)} · ${RANKS[cont.path][cont.rank].name} · Hari ${cont.day}</button>` : ''}
     <h3>Rekrut baru</h3>
@@ -224,7 +227,7 @@ function showMenu(): void {
       <button data-p="pegawai"><b>Pegawai</b><small>Mula sebagai Kadet Pegawai. Kepimpinan dan navigasi paling penting. Naik sampai Leftenan Kolonel.</small></button>
     </div>
     <h3>Kor</h3>
-    <div class="kors">${(Object.keys(KOR) as Kor[]).map((k, i) => `<button data-k="${k}" aria-pressed="${i === 0}"><b><i style="background:#${KOR[k].beret.toString(16).padStart(6, '0')}"></i>${KOR[k].name}</b><small>${KOR[k].desc} Beret ${KOR[k].beretName}.</small></button>`).join('')}</div>
+    <div class="kors">${(Object.keys(KOR) as Kor[]).map((k, i) => `<button data-k="${k}" aria-pressed="${i === 0}"><b>${imgOf(formationCanvas(k, 64), 'kpatch')}${KOR[k].name}</b><small>${KOR[k].desc} Beret ${KOR[k].beretName}.</small></button>`).join('')}</div>
     <div class="skins">Warna kulit ${SKINS.map((c, i) => `<button data-s="${i}" style="background:#${c.toString(16).padStart(6, '0')}" aria-pressed="${i === 1}" aria-label="Warna kulit ${i + 1}"></button>`).join('')}</div>
     <button class="go2 wide" id="mNew">Daftar masuk kem</button>
     <p class="fine">Kem, unit dan nama dalam game ini rekaan. Bukan simulasi rasmi mana-mana pasukan tentera.</p>
@@ -244,6 +247,14 @@ function showMenu(): void {
   });
 }
 
+/** formation patch on every soldier's sleeve and on the board outside the berek */
+function applyFormation(): void {
+  const k = save!.kor, t = emblemTex('f:' + k, () => formationCanvas(k, 256));
+  player.setPatch(t);
+  npcs.list.forEach((n, i) => { if (i !== 10) n.setPatch(t); });
+  boards.setKor(k);
+}
+
 function startGame(fresh: boolean): void {
   sfx.start();
   closeModal();
@@ -251,6 +262,7 @@ function startGame(fresh: boolean): void {
   player = new Soldier(scene, SKINS[save!.skin], KOR[save!.kor].beret);
   player.place(PLACES.spawn.x, PLACES.spawn.z, Math.PI / 2);
   npcs.setBeret(KOR[save!.kor].beret);
+  applyFormation();
   updateTab();
   camYaw = Math.PI / 2;
   mode = 'free';
@@ -321,7 +333,7 @@ function finishAct(r: Result): void {
   s.done.push(it.id);
   s.best[it.act!] = Math.max(s.best[it.act!] ?? 0, r.score);
   let medal = '';
-  if (r.medal && !s.medals.includes(r.medal)) { s.medals.push(r.medal); medal = `<p class="medal">🎖 Pingat baru: <b>${r.medal}</b></p>`; sfx.cash(); }
+  if (r.medal && !s.medals.includes(r.medal)) { s.medals.push(r.medal); medal = `<p class="medal medal-img">${imgOf(badgeCanvas(r.medal, 120))}<span>🎖 Pingat baru: <b>${r.medal}</b></span></p>`; sfx.cash(); }
   if (it.act === 'para' && r.title.includes('berjaya')) {
     s.paraJumps++;
     if (s.paraJumps >= 3 && !s.courses.includes('para')) { s.courses.push('para'); s.medals.push('Sayap Payung Terjun'); medal += '<p class="medal">🪂 <b>Sayap Payung Terjun</b> dianugerahkan. Anda boleh memohon ke Briged Para.</p>'; sfx.bugle(); }
@@ -447,14 +459,16 @@ function updateTab(): void {
 function openFile(): void {
   const s = save!;
   const best = (Object.entries(s.best) as [ActId, number][]).map(([k, v]) => `<span>${k}</span><b>${v}%</b>`).join('');
-  openModal(`<h2>FAIL PERIBADI</h2>
+  const badges = BADGES.map(b => { const has = s.medals.includes(b.name); return `<div class="bdg ${has ? '' : 'off'}" title="${esc(b.how)}">${imgOf(badgeCanvas(b.name, 120, has))}<small>${esc(b.name.replace('Lencana ', ''))}</small>${has ? '' : `<em>${esc(b.how)}</em>`}</div>`; }).join('');
+  openModal(`<div class="file-head">${imgOf(formationCanvas(s.kor, 160), 'patch')}<div><h2>FAIL PERIBADI</h2><p class="fine">Lencana formasi: ${KOR[s.kor].unit}</p></div>${imgOf(campCanvas(160), 'crest-s')}</div>
     <div class="kv"><span>Nama</span><b>${esc(s.name)}</b><span>No. tentera</span><b>${s.noTentera}</b><span>Pangkat</span><b>${rankOf(s).name}</b>
     <span>Laluan</span><b>${s.path === 'pegawai' ? 'Pegawai' : 'Lain-lain Pangkat'}</b><span>Kor</span><b>${KOR[s.kor].name}</b><span>Unit</span><b>${KOR[s.kor].unit}</b>
     <span>Hari berkhidmat</span><b>${s.day}</b><span>Gaji harian</span><b>${rm(rankOf(s).pay)}</b><span>Amaran</span><b>${s.late}</b>${best}</div>
-    <p class="fine">Pingat: ${s.medals.length ? s.medals.join(', ') : 'belum ada'}</p>
+    <h3>Lencana latihan & pingat (${s.medals.filter(m => BADGES.some(b => b.name === m)).length}/${BADGES.length})</h3>
+    <div class="badges">${badges}</div>
     <h3>Rantaian pemerintahan</h3>
     <div class="kv">${CHAIN.map(c => `<span>${c.role}</span><b>${c.rank} ${c.name}</b>`).join('')}</div>
-    <p class="fine">Nama dan unit rekaan.</p>
+    <p class="fine">Nama, unit dan semua lambang adalah rekaan.</p>
     <button class="wide" data-close>Tutup</button>`);
 }
 
@@ -1117,7 +1131,7 @@ function openCareer(): void {
     const need = KOR_NEED[k];
     const extra = need && !s.courses.includes(need) ? `Perlu lulus ${COURSES.find(x => x.id === need)!.name}` : k === 'polis' && s.stats.disiplin < 55 ? 'Perlu Disiplin 55' : k === 'armor' && !s.courses.includes('lesen') ? 'Perlu Lesen Memandu Tentera' : k === 'artileri' && s.stats.menembak < 45 ? 'Perlu Menembak 45' : null;
     const why = s.posting ? 'Sedang dalam posting' : korWait > 0 ? `Boleh mohon selepas ${korWait} hari lagi` : extra;
-    return `<button data-k="${k}" ${why ? 'disabled' : ''}><b><i style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#${KOR[k].beret.toString(16).padStart(6, '0')}"></i> ${KOR[k].name}</b><small>${KOR[k].desc}</small><em>${why ?? 'Mohon pertukaran'}</em></button>`;
+    return `<button data-k="${k}" ${why ? 'disabled' : ''}><b>${imgOf(formationCanvas(k, 64), 'kpatch')} ${KOR[k].name}</b><small>${KOR[k].desc}</small><em>${why ?? 'Mohon pertukaran'}</em></button>`;
   }).join('');
   const posts = POSTINGS.map(p => {
     const cur = s.posting?.id === p.id;
@@ -1136,7 +1150,7 @@ function openCareer(): void {
     root.querySelectorAll<HTMLButtonElement>('[data-k]').forEach(b => b.onclick = () => {
       const k = b.dataset.k as Kor;
       s.kor = k; s.korDay = s.day; s.log.push({ day: s.day, text: `Bertukar ke Kor ${KOR[k].name}` });
-      player.setBeret(KOR[k].beret); npcs.setBeret(KOR[k].beret);
+      player.setBeret(KOR[k].beret); npcs.setBeret(KOR[k].beret); applyFormation();
       writeSave(s); renderHud(); sfx.stamp();
       openModal(`<h2>Pertukaran kor diluluskan</h2><p>Anda kini anggota <b>${KOR[k].unit}</b>. Beret ${KOR[k].beretName} dikeluarkan oleh stor.</p><button class="wide" data-close>Terima kasih, tuan!</button>`);
     });

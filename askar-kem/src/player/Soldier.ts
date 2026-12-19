@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, CapsuleGeometry, ConeGeometry, CylinderGeometry, Group, LatheGeometry, Mesh, MeshStandardMaterial, Object3D, Scene, SphereGeometry, TorusGeometry, Vector2, Vector3,
+  BoxGeometry, CapsuleGeometry, ConeGeometry, CylinderGeometry, Group, LatheGeometry, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, Scene, SphereGeometry, Texture, TorusGeometry, Vector2, Vector3,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -246,6 +246,20 @@ export class Soldier {
 
   setBeret(color: number): void { this.beretM.color.setHex(color); }
 
+  private patch: Mesh | null = null;
+  /** formation patch on the left sleeve (hidden in PT kit) */
+  setPatch(tex: Texture | null): void {
+    if (!tex) { if (this.patch) this.patch.visible = false; return; }
+    if (!this.patch) {
+      this.patch = new Mesh(new PlaneGeometry(0.075, 0.09), new MeshStandardMaterial({ transparent: true, alphaTest: 0.3, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2 }));
+      this.patch.position.set(0.064, -0.1, 0.004); this.patch.rotation.y = Math.PI / 2;
+      this.arms[1].add(this.patch);
+    }
+    const m = this.patch.material as MeshStandardMaterial;
+    if (m.map !== tex) { m.map = tex; m.needsUpdate = true; }
+    this.patch.visible = this.dress !== 'pt';
+  }
+
   /** show a rank tab on the chest; officers' tabs are gold-edged */
   setTab(officer: boolean | null): void {
     this.tab.visible = officer !== null;
@@ -254,6 +268,7 @@ export class Soldier {
 
   setDress(d: Dress): void {
     this.dress = d;
+    if (this.patch) this.patch.visible = d !== 'pt' && !!(this.patch.material as MeshStandardMaterial).map;
     const m = this.mats, pt = d === 'pt', cl = d === 'istiadat' ? m.green : m.camo;
     for (const x of this.parts.chest) x.material = pt ? m.pt : cl;
     for (const x of this.parts.upper) x.material = pt ? m.pt : cl;
