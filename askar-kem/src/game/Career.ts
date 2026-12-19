@@ -133,7 +133,34 @@ export interface Save {
   kor: Kor;
   noTentera: string;
   hormat: number;         // salutes rewarded today (capped)
+  courses: string[];      // finished courses / licences
+  posting: { id: string; until: number } | null;
+  korDay: number;         // day of the last corps change
+  imej: number;           // public image of the unit, 0..100
+  missionDay: number;     // last day a mission was taken
 }
+
+/** fictional unit vision, mission and core values shown in the HQ */
+export const VISI = 'Pasukan darat yang profesional, berdisiplin dan sentiasa siap siaga mempertahankan kedaulatan negara.';
+export const MISI = 'Melatih dan menyediakan anggota yang cergas, berkemahiran dan berintegriti untuk mempertahankan negara serta membantu rakyat ketika bencana dan keperluan.';
+export const NILAI = ['Taat setia kepada Raja dan Negara', 'Berani dan sanggup berkorban', 'Amanah dan berintegriti', 'Disiplin dan profesional', 'Setia kawan'];
+
+/** courses on the career ladder. needRank applies to the player's current path */
+export const COURSES: { id: string; name: string; desc: string; path: Path | 'semua'; minRank: number; need: Partial<Record<Stat, number>>; days: number; unlock: string }[] = [
+  { id: 'lesen', name: 'Lesen Memandu Tentera', desc: 'Ujian memandu dalam kem. Wajib untuk memandu lori 3 tan dan kenderaan perisai.', path: 'semua', minRank: 0, need: {}, days: 0, unlock: 'Pandu lori & kenderaan perisai, misi konvoi' },
+  { id: 'kkb', name: 'Kursus Kepimpinan Bintara', desc: 'Kursus untuk Koperal yang mahu jadi Sarjan.', path: 'llp', minRank: 3, need: { kepimpinan: 45, disiplin: 50 }, days: 1, unlock: 'Syarat naik pangkat Sarjan' },
+  { id: 'tauliah', name: 'Kursus Pegawai Kadet (dari LLP)', desc: 'Sarjan yang cemerlang boleh ditauliahkan sebagai pegawai.', path: 'llp', minRank: 4, need: { kepimpinan: 60, disiplin: 60 }, days: 1, unlock: 'Ditauliahkan sebagai Leftenan Muda' },
+  { id: 'kapm', name: 'Kursus Asas Pegawai Muda', desc: 'Taktik platun dan pentadbiran untuk pegawai muda.', path: 'pegawai', minRank: 1, need: { kepimpinan: 50 }, days: 1, unlock: 'Syarat naik pangkat Kapten' },
+  { id: 'staf', name: 'Kursus Staf', desc: 'Perancangan operasi peringkat briged.', path: 'pegawai', minRank: 3, need: { kepimpinan: 68, navigasi: 50 }, days: 1, unlock: 'Syarat naik pangkat Mejar' },
+];
+/** course required to be promoted INTO a rank (path, rank index) */
+export const RANK_COURSE: Record<Path, Record<number, string>> = { llp: { 4: 'kkb' }, pegawai: { 3: 'kapm', 4: 'staf' } };
+
+export const POSTINGS: { id: string; name: string; desc: string; days: number; elaun: number; minRank: Record<Path, number>; need: Partial<Record<Stat, number>> }[] = [
+  { id: 'briged', name: 'Markas Briged, Kuala Lumpur', desc: 'Tugas staf dan pentadbiran di markas. Kelas memberi lebih markah kepimpinan.', days: 7, elaun: 10, minRank: { llp: 2, pegawai: 1 }, need: { kepimpinan: 40 } },
+  { id: 'pantai', name: 'Op Pantai Timur, Sabah', desc: 'Operasi keselamatan pesisir. Rondaan setiap hari, elaun operasi.', days: 7, elaun: 30, minRank: { llp: 1, pegawai: 1 }, need: { kecergasan: 45, navigasi: 40 } },
+  { id: 'pbb', name: 'Misi Pengaman Antarabangsa', desc: 'Pasukan pengaman di luar negara. Elaun tinggi, perlukan disiplin dan imej baik.', days: 7, elaun: 60, minRank: { llp: 3, pegawai: 2 }, need: { disiplin: 60, kepimpinan: 50 } },
+];
 
 const KEY = 'askar_kem_v1';
 
@@ -145,6 +172,7 @@ export function newSave(name: string, path: Path, skin: number, kor: Kor = 'infa
     money: 200, day: 1, time: 5 * 60 + 30, energy: 100, done: [], late: 0, owned: [], medals: [], lastEval: 1,
     log: [], best: {}, dayStats: {}, dayPay: 0,
     kor, noTentera: (path === 'pegawai' ? '30' : '11') + String(Math.floor(10000 + Math.random() * 89999)), hormat: 0,
+    courses: [], posting: null, korDay: 1, imej: 50, missionDay: 0,
   };
   for (const [k, v] of Object.entries(KOR[kor].bonus)) s.stats[k as Stat] += v!;
   return s;
@@ -153,7 +181,7 @@ export function newSave(name: string, path: Path, skin: number, kor: Kor = 'infa
 export function loadSave(): Save | null {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (s && s.v === 1) { s.kor ??= 'infantri'; s.noTentera ??= '11' + String(Math.floor(10000 + Math.random() * 89999)); s.hormat ??= 0; return s as Save; }
+    if (s && s.v === 1) { s.kor ??= 'infantri'; s.noTentera ??= '11' + String(Math.floor(10000 + Math.random() * 89999)); s.hormat ??= 0; s.courses ??= []; s.posting ??= null; s.korDay ??= 1; s.imej ??= 50; s.missionDay ??= 0; return s as Save; }
   } catch { /* ignore */ }
   return null;
 }

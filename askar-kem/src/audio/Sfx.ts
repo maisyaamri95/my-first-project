@@ -66,6 +66,23 @@ export class Sfx {
   step(run: boolean): void { this.burst(0.06, run ? 900 : 600, 1.2, run ? 0.09 : 0.05); }
   stamp(): void { this.burst(0.12, 400, 1, 0.35); this.tone(80, 0.12, 'sine', 0.25); }
   door(): void { this.burst(0.25, 300, 2, 0.2); this.tone(140, 0.2, 'triangle', 0.1, 0.05); }
+  private eng: { o: OscillatorNode; o2: OscillatorNode; g: GainNode; f: BiquadFilterNode } | null = null;
+  /** continuous diesel hum while driving; load 0..1 raises pitch */
+  drive(on: boolean, load: number, heavy: boolean): void {
+    const c = this.ctx; if (!c || !this.master) return;
+    if (on && !this.eng) {
+      const o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
+      o.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.frequency.value = 420; g.gain.value = 0;
+      o.connect(f); o2.connect(f); f.connect(g); g.connect(this.master); o.start(); o2.start();
+      this.eng = { o, o2, g, f };
+    }
+    if (!this.eng) return;
+    const t = c.currentTime, base = heavy ? 34 : 48;
+    this.eng.o.frequency.setTargetAtTime(base + load * (heavy ? 50 : 80), t, 0.1);
+    this.eng.o2.frequency.setTargetAtTime((base + load * (heavy ? 50 : 80)) * 0.5, t, 0.1);
+    this.eng.g.gain.setTargetAtTime(on ? 0.07 + load * 0.05 : 0, t, 0.15);
+  }
+  horn(): void { this.tone(415, 0.5, 'square', 0.12); this.tone(523, 0.5, 'square', 0.1); }
   engine(on: boolean): void { if (on) { this.burst(1.6, 120, 1, 0.25, 0, 'lowpass'); this.tone(55, 1.4, 'sawtooth', 0.05); } }
   /** short bugle call (original motif on the notes a bugle can play) */
   bugle(): void {

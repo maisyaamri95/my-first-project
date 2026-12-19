@@ -154,6 +154,19 @@ export class Soldier {
     if (pt) this.tab.visible = false;
   }
 
+  /** civilian clothes (short sleeves) or a police uniform with a navy beret */
+  setCivvies(shirt: number, pants: number, police = false): void {
+    const sm = new MeshStandardMaterial({ color: shirt, roughness: 0.85 }), pm = new MeshStandardMaterial({ color: pants, roughness: 0.85 });
+    for (const x of this.parts.chest) x.material = sm;
+    for (const x of this.parts.upper) x.material = sm;
+    for (const x of this.parts.fore) x.material = police ? sm : this.mats.skin;
+    for (const x of this.parts.thigh) x.material = pm;
+    for (const x of this.parts.shin) x.material = pm;
+    for (const x of this.parts.boot) x.material = this.mats.shoe;
+    this.beretG.visible = police; this.hatG.visible = false; this.helmetG.visible = false; this.webbingG.visible = false; this.vestG.visible = false;
+    this.tab.visible = false;
+  }
+
   place(x: number, z: number, h: number): void {
     this.pos.set(x, 0, z); this.heading = this.targetHeading = h; this.speed = 0; this.sync(0);
   }

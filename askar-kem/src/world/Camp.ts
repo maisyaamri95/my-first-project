@@ -364,7 +364,8 @@ export function buildCamp(scene: Scene): Camp {
   for (let i = 0; i < 260; i++) {
     const a = R() * Math.PI * 2, d = 170 + R() * 260;
     const x = 20 + Math.cos(a) * d, z = Math.sin(a) * d;
-    if (!inCamp(x, z) && x > -110) trunkPos.push({ x, z, s: 0.8 + R() * 0.6, kind: 1 });
+    const town = (Math.abs(x) < 16 && z > 110 && z < 540) || (Math.abs(x) < 100 && z > 350 && z < 460);
+    if (!inCamp(x, z) && x > -110 && !town) trunkPos.push({ x, z, s: 0.8 + R() * 0.6, kind: 1 });
   }
   const trunkGeo = new CylinderGeometry(0.22, 0.35, 6, 7).translate(0, 3, 0);
   const crownGeo = mergeGeometries([

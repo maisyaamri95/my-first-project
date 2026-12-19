@@ -7,7 +7,7 @@ import type { Box } from './Camp';
 // Motor pool / asset park: army vehicles and a towed gun on a hardstand, each with an info plaque.
 // Shapes are simplified look-alikes built from primitives; no markings or crests.
 
-export interface AssetInfo { id: string; name: string; type: string; role: string; facts: string[]; x: number; z: number }
+export interface AssetInfo { id: string; name: string; type: string; role: string; facts: string[]; x: number; z: number; mesh: Group; box: Box; home: [number, number] }
 
 const std = (o: ConstructorParameters<typeof MeshStandardMaterial>[0]) => new MeshStandardMaterial(o);
 const paint = () => std({ map: vehCamoTex(), roughness: 0.75, metalness: 0.15 });
@@ -96,7 +96,7 @@ function lightGun(): Group {
   return g;
 }
 
-export const ASSETS: Omit<AssetInfo, 'x' | 'z'>[] = [
+export const ASSETS: Omit<AssetInfo, 'x' | 'z' | 'mesh' | 'box' | 'home'>[] = [
   { id: '8x8', name: 'Kenderaan Perisai 8x8', type: 'Kenderaan tempur infantri beroda', role: 'Bawa seksyen infantri ke medan dan beri bantuan tembakan.', facts: ['Kru 3 + 8 askar', 'Meriam 30 mm dalam turet', 'Boleh berenang & tahan periuk api ringan'] },
   { id: 'trek', name: 'Kenderaan Perisai Berantai', type: 'Pengangkut personel berperisai (APC)', role: 'Gerak merentas paya dan ladang di mana roda tak sesuai.', facts: ['Kru 3 + 8 askar', 'Meriam 25 mm', 'Rantai besi untuk tanah lembut'] },
   { id: '4x4', name: 'Kenderaan Utiliti 4x4', type: 'Kenderaan ringan pelbagai guna', role: 'Rondaan, komunikasi dan bawa pegawai di jalan ladang.', facts: ['4 hingga 6 orang', 'Bar senjata di belakang', 'Antena radio untuk Semboyan'] },
@@ -120,12 +120,13 @@ export function buildAssets(scene: Scene, colliders: Box[], cx: number, cz: numb
     const x = cx - 22 + i * 11, z = cz - 2;
     const m = makers[a.id](); m.position.set(x, 0, z); m.rotation.y = 0; scene.add(m); // facing +z (south, toward the plaques)
     const len = a.id === '8x8' ? 4.3 : a.id === 'lori' ? 3.8 : a.id === 'meriam' ? 3.6 : 2.8, wid = a.id === '4x4' || a.id === 'meriam' ? 1.1 : 1.45;
-    colliders.push({ minX: x - wid, maxX: x + wid, minZ: z - len, maxZ: z + len });
+    const box = { minX: x - wid, maxX: x + wid, minZ: z - len, maxZ: z + len };
+    colliders.push(box);
     // plaque on a post in front
     const pl = new Mesh(new PlaneGeometry(2.4, 0.55), std({ map: signTex(a.name.toUpperCase(), a.type, '#22301a'), roughness: 0.7 }));
     pl.position.set(x, 1.1, z + len + 2.4); pl.rotation.x = -0.4; scene.add(pl);
     const post = new Mesh(new BoxGeometry(0.08, 0.9, 0.08), steel); post.position.set(x, 0.45, z + len + 2.35); scene.add(post);
-    out.push({ ...a, x, z: z + len + 3.2 });
+    out.push({ ...a, x, z: z + len + 3.2, mesh: m, box, home: [x, z] });
   });
   return out;
 }

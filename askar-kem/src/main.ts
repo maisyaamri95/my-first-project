@@ -16,7 +16,7 @@ import { Input } from './game/Input';
 import { Sfx } from './audio/Sfx';
 import {
   ActId, Path, Place, RANKS, SHOP, STATS, Save, SchedItem, Stat, WINDOW_AFTER, WINDOW_BEFORE, LATE_AFTER, KOR, Kor, CHAIN,
-  dayName, isFriday, addStat, clearSave, fmtClock, fmtTime, loadSave, newSave, nextRank, promoScore, rankOf, scheduleFor, writeSave,
+  dayName, isFriday, addStat, VISI, MISI, NILAI, COURSES, RANK_COURSE, POSTINGS, clearSave, fmtClock, fmtTime, loadSave, newSave, nextRank, promoScore, rankOf, scheduleFor, writeSave,
 } from './game/Career';
 import type { Activity, Ctx, Result } from './game/Activity';
 import { RunAct } from './game/acts/Run';
@@ -27,6 +27,9 @@ import { ClassAct } from './game/acts/Class';
 import { GuardAct } from './game/acts/Guard';
 import { PeriksaAct } from './game/acts/Periksa';
 import { drawInsignia } from './ui/Insignia';
+import { buildTown, TOWN, outsideCamp, speedLimit } from './world/Town';
+import { Vehicle, SPECS } from './game/Drive';
+import { MISSIONS, SCRIPTS, CIV_TALK, type Mission, type Line } from './game/Missions';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -78,6 +81,12 @@ let save: Save | null = loadSave();
 let player = new Soldier(scene, SKINS[save?.skin ?? 1]);
 player.place(PLACES.spawn.x, PLACES.spawn.z, Math.PI / 2);
 const world = { colliders: camp.colliders, treeHit: camp.treeHit };
+const town = buildTown(scene, camp.colliders);
+const vehicles = camp.assets.filter(a => SPECS[a.id]).map(a => new Vehicle(a.id, a.name, a.mesh, a.box, SPECS[a.id]));
+let driving: Vehicle | null = null;
+let lastVehicle: Vehicle | null = null;
+let mission: { m: Mission; i: number; right: number; total: number; imej: number; talking: boolean } | null = null;
+const talked = new Set<string>();
 
 // ---------------------------------------------------------------- UI helpers
 const toastEl = $('toast');
@@ -278,6 +287,7 @@ function finishAct(r: Result): void {
     const real = addStat(s, k, v);
     if (real) changes.push(`<span class="${real > 0 ? 'up' : 'dn'}">${STATS.find(x => x[0] === k)![1]} ${real > 0 ? '+' : ''}${real}</span>`);
   }
+  if (it.act === 'kelas' && s.posting?.id === 'briged') { const x = addStat(s, 'kepimpinan', 1); if (x) changes.push('<span class="up">Kepimpinan +1 (markas)</span>'); }
   s.energy = Math.max(0, s.energy - r.energy);
   s.time = Math.max(actStartTime, it.at) + it.dur;
   s.done.push(it.id);
@@ -445,6 +455,8 @@ function openBoard(): void {
     <div class="btnrow">${canTry ? '<button class="go2" id="bTry">Hadap lembaga</button>' : ''}<button data-close>Tutup</button></div>`, root => {
     const b = root.querySelector('#bTry') as HTMLElement | null;
     if (b) b.onclick = () => {
+      const needC = RANK_COURSE[s.path][s.rank + 1];
+      if (needC && !s.courses.includes(needC)) { openModal(`<h2>Belum layak</h2><p>Perlu lulus <b>${COURSES.find(x => x.id === needC)!.name}</b> dahulu. Mohon di Pejabat Kerjaya.</p><button class="wide" data-close>Faham</button>`); return; }
       s.lastEval = s.day;
       if (score >= nr!.need && s.late < 3) {
         s.rank++; s.late = 0;
@@ -478,6 +490,15 @@ function endDay(forced: boolean): void {
   if (forced) addStat(s, 'disiplin', -5);
   const pay = rankOf(s).pay;
   s.money += pay;
+  let postLine = '';
+  if (s.posting) {
+    const p = POSTINGS.find(x => x.id === s.posting!.id)!;
+    s.money += p.elaun; postLine = `Elaun posting (${p.name}): +${rm(p.elaun)}<br>`;
+    if (s.day + 1 >= s.posting.until) { postLine += `Posting di ${p.name} tamat. Kembali ke unit asal. Kepimpinan +2.<br>`; addStat(s, 'kepimpinan', 2); s.log.push({ day: s.day, text: `Tamat posting ${p.name}` }); s.posting = null; }
+  }
+  talked.clear();
+  if (mission) mission = null;
+  if (driving) exitVehicle();
   const chg = Object.entries(s.dayStats).filter(([, v]) => v).map(([k, v]) => `<span class="${v! > 0 ? 'up' : 'dn'}">${STATS.find(x => x[0] === k)![1]} ${v! > 0 ? '+' : ''}${v}</span>`).join(' ');
   const day = s.day;
   s.day++; s.time = 5 * 60 + 30; s.energy = 100; s.done = []; s.dayStats = {}; s.hormat = 0;
@@ -486,7 +507,7 @@ function endDay(forced: boolean): void {
   openModal(`<small class="kicker">Laporan Hari ${day}</small><h2>${forced ? 'Lewat tidur!' : 'Lampu padam. Selamat malam.'}</h2>
     <p>${forced ? 'Anda tak masuk berek sebelum 2300. Disiplin -5.<br>' : ''}${absentAll.length ? `Tidak hadir: ${absentAll.join(', ')} (disiplin -6 setiap satu)<br>` : 'Semua aktiviti dihadiri. Bagus!<br>'}</p>
     <p class="chg">${chg || 'Tiada perubahan statistik hari ini'}</p>
-    <p>Gaji harian masuk: <b>+${rm(pay)}</b> · Duit: ${rm(s.money)}</p>
+    <p>${postLine}Gaji harian masuk: <b>+${rm(pay)}</b> · Duit: ${rm(s.money)}</p>
     <button class="go2 wide" data-close>Bangun: Hari ${s.day}, 0530</button>`, () => { sfx.bugle(); });
 }
 
@@ -531,6 +552,7 @@ function openHelp(): void {
     <span><b>E</b> aksi / mula aktiviti</span><span><b>H</b> beri hormat</span><span><b>J</b> Perintah Harian</span><span><b>P</b> Fail Peribadi</span><span><b>T</b> tunggu ke aktiviti seterusnya</span><span><b>Esc</b> tutup</span></div>
     <p><b>Larian:</b> tahan W untuk jog, Shift pecut. Jaga nafas. <b>Kawad:</b> tekan kekunci bila perkataan kuning keluar. <b>Menembak:</b> gerak tetikus untuk bidik, Shift untuk bidik dan tahan nafas, klik untuk tembak. <b>Navigasi:</b> ikut bearing di kompas, M untuk peta. <b>Kawalan:</b> semak pas, E benarkan, Q tahan.</p>
     <p><b>Adat:</b> beri hormat kepada pegawai (Leftenan ke atas) bila berselisih dalam jarak 7 m. Pegawai Waran dan bintara tidak diberi tabik hormat. Masa upacara bendera 0750 dan 1830, berhenti dan berdiri tegak. Malam Jumaat ada Malam Mess. Sabtu ada pemeriksaan berek. Ahad cuti: boleh keluar kem di pos kawalan.</p>
+    <p><b>Memandu:</b> E dekat kenderaan di Kawasan Aset untuk naik. W/S gas dan brek, A/D stereng, Space brek tangan, Q hon. Had laju 30 km/j dalam kem, 50 di pekan, 80 di jalan luar. Kenderaan tentera perlu tugasan (Arahan Pergerakan) untuk keluar kem. <b>Ibu Pejabat:</b> Bilik Gerakan (tugasan), Pejabat Kerjaya (kursus, lesen, pertukaran kor, posting), Visi & Misi.</p>
     <div class="btnrow"><button data-close class="go2">Faham</button><button id="hMenu">Menu utama</button></div>`, root => {
     (root.querySelector('#hMenu') as HTMLElement).onclick = () => { if (act) { act.end(); act = null; hudAct.innerHTML = ''; pad.innerHTML = ''; document.body.classList.remove('in-act', 'act-free'); npcs.reset(); } showMenu(); };
   });
@@ -551,6 +573,9 @@ type Action = { text: string; fn: () => void } | null;
 let action: Action = null;
 function findAction(): Action {
   const s = save!, p = player.pos;
+  if (driving) return driving.kmh < 3 ? { text: `turun dari ${driving.name}`, fn: exitVehicle } : null;
+  for (const v of vehicles) if (Math.hypot(p.x - v.x, p.z - v.z) < v.spec.len + 1.6) return { text: `naik ${v.name}`, fn: () => enterVehicle(v) };
+  for (const c of town.civs) if (Math.hypot(p.x - c.s.pos.x, p.z - c.s.pos.z) < 2.4) return { text: `bercakap dengan ${c.name}`, fn: () => talkCiv(c) };
   const near = (pl: Place, r = 5) => { const q = placePos(pl); return Math.hypot(p.x - q.x, p.z - q.z) < r; };
   for (const it of today()) {
     if (!it.act || s.done.includes(it.id)) continue;
@@ -570,9 +595,298 @@ function findAction(): Action {
     return meal ? { text: `makan: ${meal.label}`, fn: () => eat(meal) } : { text: 'Dewan makan tutup sekarang', fn: () => toast('Waktu makan: 0700, 1230, 1900') };
   }
   if (near('kantin')) return { text: 'beli di Kedai Kantin', fn: openShop };
-  if (near('pejabat')) return { text: 'Lembaga Kenaikan Pangkat', fn: openBoard };
+  if (near('pejabat')) return { text: 'masuk Ibu Pejabat (misi, kerjaya, lembaga)', fn: openHQ };
   if (near('berek')) return { text: s.time >= 21 * 60 ? 'tidur (tamat hari)' : 'rehat sejam', fn: sleep };
   return null;
+}
+
+// ---------------------------------------------------------------- vehicles
+function enterVehicle(v: Vehicle): void {
+  const s = save!;
+  if (v.spec.heavy && !s.courses.includes('lesen')) { toast(`${v.name} perlu Lesen Memandu Tentera. Mohon di Pejabat Kerjaya (Ibu Pejabat).`); sfx.bad(); return; }
+  driving = v; lastVehicle = v; v.speed = 0;
+  player.root.visible = false; player.speed = 0;
+  camYaw = v.h; sfx.door(); sfx.engine(true);
+  toast(touch ? 'Joystick: gas/brek & stereng. LARI = brek tangan.' : 'W/S gas & brek · A/D stereng · Space brek tangan · Q hon · E turun bila berhenti');
+}
+function exitVehicle(): void {
+  const v = driving; if (!v) return;
+  const h = v.h, off = v.spec.wid + 0.9;
+  player.place(v.x - Math.cos(h) * off, v.z + Math.sin(h) * off, h);
+  player.root.visible = true; driving = null; v.speed = 0;
+  sfx.door(); sfx.drive(false, 0, false);
+}
+function parkHome(v: Vehicle): void {
+  const a = camp.assets.find(x => x.mesh === v.mesh)!;
+  v.mesh.position.set(a.home[0], 0, a.home[1]); v.mesh.rotation.y = 0; v.speed = 0; v.hits = 0; v.syncBox();
+}
+
+/** dialogue runner shared by missions, mess-style quizzes and street chats */
+function runScript(title: string, intro: string, lines: Line[], done: (right: number, total: number, imej: number) => void): void {
+  let i = 0, right = 0, imej = 0;
+  const show = () => {
+    const q = lines[i];
+    openModal(`<small class="kicker">${title} · ${i + 1}/${lines.length}</small>${i === 0 && intro ? `<p class="fine">${intro}</p>` : ''}
+      ${q.who ? `<p><b>${q.who}</b></p>` : ''}<h2>${q.q}</h2>
+      <div class="opts">${q.a.map((t, k) => `<button data-k="${k}"><b>${'ABC'[k]}</b> ${t}</button>`).join('')}</div><p class="why" hidden></p><button class="go2 wide" id="scNext" hidden>Seterusnya</button><span data-lock></span>`, root => {
+      root.querySelectorAll<HTMLButtonElement>('[data-k]').forEach(b => b.onclick = () => {
+        const k = Number(b.dataset.k);
+        root.querySelectorAll<HTMLButtonElement>('[data-k]').forEach((x, j) => { x.disabled = true; if (j === q.ok) x.classList.add('ok'); else if (j === k) x.classList.add('no'); });
+        const good = k === q.ok;
+        if (good) { right++; imej += q.imej ?? 0; sfx.ok(); } else { imej -= Math.ceil((q.imej ?? 2) / 2); sfx.bad(); }
+        const why = root.querySelector('.why') as HTMLElement; why.hidden = false; why.textContent = (good ? 'Betul. ' : 'Kurang tepat. ') + q.why;
+        const nx = root.querySelector('#scNext') as HTMLElement; nx.hidden = false;
+        nx.onclick = () => { i++; if (i < lines.length) show(); else { closeModal(); done(right, lines.length, imej); } };
+      });
+    });
+  };
+  show();
+}
+
+function talkCiv(c: (typeof town.civs)[number]): void {
+  const s = save!;
+  if (talked.has(c.name)) { toast(`${c.name}: "Terima kasih, encik. Jumpa lagi!"`); return; }
+  talked.add(c.name);
+  const pool = CIV_TALK[c.kind];
+  const q = { ...pool[Math.floor(Math.random() * pool.length)], who: c.name };
+  c.s.targetHeading = Math.atan2(player.pos.x - c.s.pos.x, player.pos.z - c.s.pos.z);
+  runScript(c.kind === 'polis' ? 'Polis' : 'Orang awam', '', [q], (r, _t, im) => {
+    s.imej = Math.max(0, Math.min(100, s.imej + im)); writeSave(s);
+    toast(r ? `Imej pasukan +${im}` : `Imej pasukan ${im}`);
+  });
+}
+
+// ---------------------------------------------------------------- police and the gate
+let policeCool = 0, mpCool = 0, gateCool = 0, overT = 0;
+function policeStop(reason: string): void {
+  const s = save!;
+  if (driving) driving.speed = 0;
+  sfx.whistle();
+  openModal(`<small class="kicker">Polis Trafik</small><h2>Anda ditahan polis</h2><p>${reason}</p><p><b>Konstabel:</b> "Lesen dan kad pengenalan, encik."</p>
+    <div class="opts"><button data-o="0"><b>A</b> Serah dokumen, mengaku salah dan terima saman</button><button data-o="1"><b>B</b> Tunjuk kad tentera dan minta dilepaskan</button><button data-o="2"><b>C</b> Bertengkar dengan polis</button></div><span data-lock></span>`, root => {
+    root.querySelectorAll<HTMLButtonElement>('[data-o]').forEach(b => b.onclick = () => {
+      const o = Number(b.dataset.o);
+      if (o === 0) { s.money = Math.max(0, s.money - 100); addStat(s, 'disiplin', -1); }
+      if (o === 1) { s.money = Math.max(0, s.money - 150); addStat(s, 'disiplin', -4); s.imej = Math.max(0, s.imej - 5); }
+      if (o === 2) { s.money = Math.max(0, s.money - 300); addStat(s, 'disiplin', -6); s.imej = Math.max(0, s.imej - 8); s.late++; }
+      writeSave(s); renderHud();
+      const msg = ['Saman RM100. Disiplin -1. Pegawai polis menghargai kerjasama anda.',
+        'Saman RM150. Disiplin -4, imej -5. Anggota tentera tidak kebal undang-undang jalan raya. Kesalahan juga dilaporkan kepada unit.',
+        'Saman RM300, laporan kepada Polis Tentera. Disiplin -6, imej -8, amaran +1.'][o];
+      openModal(`<h2>${o === 0 ? 'Saman diterima' : 'Tindakan yang salah'}</h2><p>${msg}</p><button class="wide" data-close>Teruskan</button>`);
+    });
+  });
+}
+function missionNeedsOutside(): boolean {
+  if (!mission) return false;
+  return mission.m.steps.slice(mission.i).some(st => st.k === 'goto' && outsideCamp(st.x, st.z)) || mission.m.steps[mission.i]?.k === 'park' || mission.m.steps[mission.i]?.k === 'gate';
+}
+function maySleepOut(): boolean { const s = save!; return s.day % 7 === 0 && s.time >= 9 * 60 && s.time < 17 * 60 + 30; }
+
+function updateDriving(dt: number): void {
+  const s = save!, v = driving!;
+  const mv = input.move();
+  if (input.pressed('KeyQ')) sfx.horn();
+  const counted = v.update(dt, mv.y, mv.x, input.down('Space') || input.run(), camp.colliders, camp.treeHit);
+  if (counted) { sfx.bad(); toast(`Berlanggar! (${v.hits})`); }
+  player.pos.set(v.x, 0, v.z); player.heading = v.h; player.speed = v.speed;
+  sfx.drive(true, Math.min(1, Math.abs(v.speed) / v.spec.max + Math.abs(mv.y) * 0.25), v.spec.heavy);
+  // gate: military vehicles need a movement order (an active mission) to leave
+  const auth = missionNeedsOutside();
+  if (!auth && v.z > 113 && v.z < 125 && Math.abs(v.x) < 9) {
+    v.mesh.position.z = 113; v.speed = 0; v.syncBox();
+    if (gateCool <= 0) { gateCool = 20; addStat(s, 'disiplin', -1); renderHud(); sfx.whistle(); toast('Pengawal: "Tuan, mana Arahan Pergerakan Kenderaan? Kenderaan tentera tak boleh keluar tanpa tugasan." Disiplin -1'); }
+  }
+  // speed limits: Military Police inside the camp, traffic police outside
+  const lim = speedLimit(v.x, v.z);
+  overT = v.kmh > lim + 6 ? overT + dt : 0;
+  if (overT > 2) {
+    overT = 0;
+    if (!outsideCamp(v.x, v.z)) { if (mpCool <= 0) { mpCool = 40; addStat(s, 'disiplin', -2); renderHud(); sfx.whistle(); toast(`Polis Tentera: "Had laju dalam kem ${lim} km/j!" Disiplin -2`); } }
+    else if (policeCool <= 0 && (Math.abs(v.z - TOWN.roadblock.z) < 120 || v.z > 340)) { policeCool = 60; policeStop(`Anda dikesan memandu ${Math.round(v.kmh)} km/j di zon had laju ${lim} km/j.`); }
+  }
+  if (Math.abs(v.z - TOWN.roadblock.z) < 12 && v.kmh > 28 && policeCool <= 0 && !(mission && mission.m.id === 'sekatan')) { policeCool = 60; policeStop('Anda tidak memperlahankan kenderaan di sekatan jalan raya.'); }
+}
+
+// ---------------------------------------------------------------- missions
+function currentStepText(): string {
+  if (!mission) return '';
+  const st = mission.m.steps[mission.i];
+  return st ? st.text : '';
+}
+function stepTarget(): { x: number; z: number } | null {
+  if (!mission) return null;
+  const st = mission.m.steps[mission.i];
+  if (!st) return null;
+  if (st.k === 'goto') return { x: st.x, z: st.z };
+  if (st.k === 'board') { const v = vehicles.find(v => st.want.includes(v.id)); return v ? { x: v.x, z: v.z } : null; }
+  if (st.k === 'park') { const a = lastVehicle ? camp.assets.find(x => x.mesh === lastVehicle!.mesh) : null; return a ? { x: a.home[0], z: a.home[1] + 6 } : { x: -82, z: 104 }; }
+  if (st.k === 'gate') return { x: 0, z: 112 };
+  return null;
+}
+function startMission(m: Mission): void {
+  const s = save!;
+  mission = { m, i: 0, right: 0, total: 0, imej: 0, talking: false };
+  s.missionDay = s.day; writeSave(s);
+  vehicles.forEach(v => v.hits = 0);
+  closeModal(); sfx.ok();
+  toast(`Tugasan: ${m.name}`);
+}
+function failMission(why: string): void {
+  const s = save!, m = mission!.m;
+  mission = null;
+  addStat(s, 'disiplin', -2); s.imej = Math.max(0, s.imej - 2); writeSave(s); renderHud(); sfx.bad();
+  if (driving) { driving.speed = 0; }
+  openModal(`<small class="kicker">${m.name}</small><h2>Tugasan gagal</h2><p>${why}</p><p class="chg"><span class="dn">Disiplin -2</span> <span class="dn">Imej -2</span></p><button class="wide" data-close>Faham</button>`);
+}
+function completeMission(): void {
+  const s = save!, mm = mission!, m = mm.m;
+  mission = null;
+  const chg: string[] = [];
+  for (const [k, v] of Object.entries(m.reward.stats) as [Stat, number][]) { const r = addStat(s, k, v); if (r) chg.push(`<span class="up">${STATS.find(x => x[0] === k)![1]} +${r}</span>`); }
+  const imej = m.reward.imej + mm.imej;
+  s.imej = Math.max(0, Math.min(100, s.imej + imej));
+  s.money += m.reward.money;
+  if (m.reward.course && !s.courses.includes(m.reward.course)) s.courses.push(m.reward.course);
+  s.log.push({ day: s.day, text: `Tugasan selesai: ${m.name}` });
+  writeSave(s); renderHud(); sfx.cash();
+  openModal(`<small class="kicker">${m.kind}</small><h2>Tugasan selesai: ${m.name}</h2>
+    ${mm.total ? `<p>Keputusan di lapangan: ${mm.right}/${mm.total} tindakan betul.</p>` : ''}
+    ${m.reward.course ? '<p class="medal">🪪 Lulus: <b>Lesen Memandu Tentera</b>. Kini boleh pandu lori dan kenderaan perisai.</p>' : ''}
+    <p class="chg">${chg.join(' ')} <span class="${imej >= 0 ? 'up' : 'dn'}">Imej pasukan ${imej >= 0 ? '+' : ''}${imej}</span>${m.reward.money ? ` · Elaun tugasan +${rm(m.reward.money)}` : ''}</p>
+    <button class="go2 wide" data-close>Siap, tuan!</button>`);
+}
+function updateMission(): void {
+  const s = save!;
+  if (!mission || modalOpen || mission.talking) return;
+  const m = mission.m, st = m.steps[mission.i];
+  if (s.time > 19 * 60 + 30) { failMission('Tamat masa tugasan (1930).'); return; }
+  const v = driving ?? lastVehicle;
+  if (m.maxHits !== undefined && v && v.hits > m.maxHits) { failMission(`Kenderaan berlanggar ${v.hits} kali. Kenderaan perlu dibaiki di bengkel.`); return; }
+  if (m.maxKmh && driving && driving.kmh > m.maxKmh) { failMission(`Terlalu laju (${Math.round(driving.kmh)} km/j) semasa ujian.`); return; }
+  if (!st) { completeMission(); return; }
+  const p = driving ? { x: driving.x, z: driving.z } : player.pos;
+  const next = () => { mission!.i++; sfx.beep(); if (mission!.m.steps[mission!.i]) toast(mission!.m.steps[mission!.i].text); };
+  if (st.k === 'board' && driving && st.want.includes(driving.id)) next();
+  else if (st.k === 'goto' && Math.hypot(p.x - st.x, p.z - st.z) < st.r) {
+    if (st.drive && !driving) { if (gateCool <= 0) { gateCool = 6; toast('Bawa kenderaan ke sini.'); } }
+    else next();
+  } else if (st.k === 'talk') {
+    if (driving && driving.kmh > 3) return;
+    mission.talking = true;
+    const sc = SCRIPTS[st.script];
+    runScript(sc.title, sc.intro, sc.lines, (r, t, im) => { if (mission) { mission.right += r; mission.total += t; mission.imej += im; mission.talking = false; next(); } });
+  } else if (st.k === 'park' && !driving && lastVehicle) {
+    const a = camp.assets.find(x => x.mesh === lastVehicle!.mesh)!;
+    if (Math.hypot(lastVehicle.x - a.home[0], lastVehicle.z - a.home[1]) < 18) { parkHome(lastVehicle); next(); }
+  } else if (st.k === 'gate' && !outsideCamp(p.x, p.z) && p.z < 118) next();
+}
+
+// ---------------------------------------------------------------- HQ: vision & mission, operations room, careers
+function openHQ(): void {
+  openModal(`<h2>IBU PEJABAT</h2><p class="fine">${KOR[save!.kor].unit} · Kem Latihan Bukit Gajah</p>
+    <div class="shop">
+      <button id="hqVisi"><b>Visi & Misi Pasukan</b><small>Visi, misi dan nilai teras</small></button>
+      <button id="hqOps"><b>Bilik Gerakan</b><small>Tugasan: konvoi, bantuan banjir, sekatan bersama polis, hari kerjaya</small></button>
+      <button id="hqCareer"><b>Pejabat Kerjaya</b><small>Kursus, lesen, pertukaran kor, posting</small></button>
+      <button id="hqBoard"><b>Lembaga Kenaikan Pangkat</b><small>Hadap lembaga setiap 2 hari</small></button>
+    </div><button class="wide" data-close>Keluar</button>`, root => {
+    (root.querySelector('#hqVisi') as HTMLElement).onclick = openVisi;
+    (root.querySelector('#hqOps') as HTMLElement).onclick = openOps;
+    (root.querySelector('#hqCareer') as HTMLElement).onclick = openCareer;
+    (root.querySelector('#hqBoard') as HTMLElement).onclick = openBoard;
+  });
+}
+function openVisi(): void {
+  openModal(`<div class="ph"><h4>VISI, MISI & NILAI TERAS</h4><div class="c">${KOR[save!.kor].unit}</div>
+    <p><b>VISI</b><br>${VISI}</p><p><b>MISI</b><br>${MISI}</p><p><b>NILAI TERAS</b></p><ol>${NILAI.map(n => `<li>${n}</li>`).join('')}</ol>
+    <p><b>MOTO</b><br>"Sedia Berkhidmat"</p></div><p class="fine">Pernyataan ini rekaan untuk unit dalam game, bukan pernyataan rasmi mana-mana pasukan.</p>
+    <div class="btnrow"><button id="bBack">Kembali</button><button data-close>Tutup</button></div>`, r => { (r.querySelector('#bBack') as HTMLElement).onclick = openHQ; });
+}
+function openOps(): void {
+  const s = save!;
+  const busy = mission ? `<p class="medal">Tugasan aktif: <b>${mission.m.name}</b><br>${currentStepText()}</p>` : '';
+  const done = s.missionDay === s.day && !mission;
+  openModal(`<h2>BILIK GERAKAN</h2>${busy}<p class="fine">Satu tugasan sehari. Tamat sebelum 1930. Tugasan tidak mengecualikan jadual harian.</p>
+    <div class="shop">${MISSIONS.map(m => {
+      const why = m.ok(s) ?? (mission ? 'Selesaikan tugasan aktif dulu' : done ? 'Tugasan hari ini sudah diambil' : s.time > 18 * 60 ? 'Sudah lewat petang' : null);
+      return `<button data-m="${m.id}" ${why ? 'disabled' : ''}><b>${m.name}</b><small>${m.kind} · ${m.brief}</small><em>${why ?? 'Terima tugasan'}</em></button>`;
+    }).join('')}</div><div class="btnrow">${mission ? '<button id="bAbort">Batal tugasan</button>' : ''}<button id="bBack">Kembali</button><button data-close>Tutup</button></div>`, root => {
+    root.querySelectorAll<HTMLButtonElement>('[data-m]').forEach(b => b.onclick = () => startMission(MISSIONS.find(m => m.id === b.dataset.m)!));
+    (root.querySelector('#bBack') as HTMLElement).onclick = openHQ;
+    const ab = root.querySelector('#bAbort') as HTMLElement | null;
+    if (ab) ab.onclick = () => failMission('Tugasan dibatalkan.');
+  });
+}
+function reqText(need: Partial<Record<Stat, number>>): string {
+  return Object.entries(need).map(([k, v]) => `${STATS.find(x => x[0] === k)![1]} ${v}`).join(', ');
+}
+function meets(need: Partial<Record<Stat, number>>): boolean {
+  const s = save!;
+  return Object.entries(need).every(([k, v]) => s.stats[k as Stat] >= v!);
+}
+function openCareer(): void {
+  const s = save!;
+  const ladder = RANKS[s.path].map((r, i) => {
+    const c = RANK_COURSE[s.path][i];
+    return `<li${i === s.rank ? ' style="color:var(--yel)"' : ''}>${r.name}${c ? ` <small>(perlu ${COURSES.find(x => x.id === c)!.name})</small>` : ''}${i === s.rank ? ' ← anda' : ''}</li>`;
+  }).join('');
+  const courses = COURSES.filter(c => c.path === 'semua' || c.path === s.path).map(c => {
+    const has = s.courses.includes(c.id);
+    const why = has ? 'Lulus ✓' : s.rank < c.minRank ? `Perlu pangkat ${RANKS[s.path][c.minRank].name}` : !meets(c.need) ? `Perlu ${reqText(c.need)}` : mission ? 'Ada tugasan aktif' : null;
+    return `<button data-c="${c.id}" ${why ? 'disabled' : ''}><b>${c.name}</b><small>${c.desc} Membuka: ${c.unlock}.</small><em>${why ?? (c.days ? 'Mohon (hantar berkursus hari ini)' : 'Mula ujian')}</em></button>`;
+  }).join('');
+  const korWait = s.korDay + 5 - s.day;
+  const kors = (Object.keys(KOR) as Kor[]).filter(k => k !== s.kor).map(k => {
+    const extra = k === 'polis' && s.stats.disiplin < 55 ? 'Perlu Disiplin 55' : k === 'armor' && !s.courses.includes('lesen') ? 'Perlu Lesen Memandu Tentera' : k === 'artileri' && s.stats.menembak < 45 ? 'Perlu Menembak 45' : null;
+    const why = s.posting ? 'Sedang dalam posting' : korWait > 0 ? `Boleh mohon selepas ${korWait} hari lagi` : extra;
+    return `<button data-k="${k}" ${why ? 'disabled' : ''}><b><i style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#${KOR[k].beret.toString(16).padStart(6, '0')}"></i> ${KOR[k].name}</b><small>${KOR[k].desc}</small><em>${why ?? 'Mohon pertukaran'}</em></button>`;
+  }).join('');
+  const posts = POSTINGS.map(p => {
+    const cur = s.posting?.id === p.id;
+    const why = cur ? `Sedang berkhidmat (tamat Hari ${s.posting!.until})` : s.posting ? 'Sudah ada posting' : s.rank < p.minRank[s.path] ? `Perlu pangkat ${RANKS[s.path][p.minRank[s.path]].name}` : !meets(p.need) ? `Perlu ${reqText(p.need)}` : p.id === 'pbb' && s.imej < 55 ? 'Perlu imej pasukan 55' : null;
+    return `<button data-p="${p.id}" ${why ? 'disabled' : ''}><b>${p.name}</b><small>${p.desc} ${p.days} hari · elaun ${rm(p.elaun)}/hari</small><em>${why ?? 'Mohon posting'}</em></button>`;
+  }).join('');
+  openModal(`<h2>PEJABAT KERJAYA</h2>
+    <h3>Laluan kerjaya: ${s.path === 'pegawai' ? 'Pegawai' : 'Lain-lain Pangkat'}</h3><ol class="fine">${ladder}</ol>
+    ${s.path === 'llp' ? '<p class="fine">Lain-lain Pangkat yang cemerlang boleh ditauliahkan sebagai pegawai melalui Kursus Pegawai Kadet (pangkat Sarjan ke atas).</p>' : ''}
+    <h3>Kursus & lesen</h3><div class="shop">${courses}</div>
+    <h3>Pertukaran kor (sekarang: ${KOR[s.kor].name})</h3><div class="shop">${kors}</div>
+    <h3>Posting</h3><div class="shop">${posts}</div>
+    <div class="btnrow"><button id="bBack">Kembali</button><button data-close>Tutup</button></div>`, root => {
+    (root.querySelector('#bBack') as HTMLElement).onclick = openHQ;
+    root.querySelectorAll<HTMLButtonElement>('[data-c]').forEach(b => b.onclick = () => takeCourse(b.dataset.c!));
+    root.querySelectorAll<HTMLButtonElement>('[data-k]').forEach(b => b.onclick = () => {
+      const k = b.dataset.k as Kor;
+      s.kor = k; s.korDay = s.day; s.log.push({ day: s.day, text: `Bertukar ke Kor ${KOR[k].name}` });
+      player.setBeret(KOR[k].beret); npcs.setBeret(KOR[k].beret);
+      writeSave(s); renderHud(); sfx.stamp();
+      openModal(`<h2>Pertukaran kor diluluskan</h2><p>Anda kini anggota <b>${KOR[k].unit}</b>. Beret ${KOR[k].beretName} dikeluarkan oleh stor.</p><button class="wide" data-close>Terima kasih, tuan!</button>`);
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-p]').forEach(b => b.onclick = () => {
+      const p = POSTINGS.find(x => x.id === b.dataset.p)!;
+      s.posting = { id: p.id, until: s.day + p.days }; s.log.push({ day: s.day, text: `Dipos ke ${p.name}` });
+      writeSave(s); sfx.stamp();
+      openModal(`<h2>Arahan posting</h2><p>Anda dipos ke <b>${p.name}</b> selama ${p.days} hari, hingga Hari ${s.posting.until}. Elaun ${rm(p.elaun)} sehari dibayar bersama gaji.</p>${p.id !== 'briged' ? '<p>Tugasan harian <b>Rondaan Kawasan Operasi</b> kini dibuka di Bilik Gerakan.</p>' : '<p>Kelas kepimpinan memberi markah kepimpinan tambahan semasa di markas.</p>'}<button class="wide" data-close>Terima arahan</button>`);
+    });
+  });
+}
+function takeCourse(id: string): void {
+  const s = save!, c = COURSES.find(x => x.id === id)!;
+  if (id === 'lesen') { startMission(MISSIONS.find(m => m.id === 'ujian')!); return; }
+  s.courses.push(id);
+  addStat(s, 'kepimpinan', 3);
+  for (const it of today()) if (it.act && !s.done.includes(it.id)) s.done.push(it.id); // excused: away on course
+  s.time = Math.max(s.time, 18 * 60);
+  let extra = '';
+  if (id === 'tauliah') {
+    s.path = 'pegawai'; s.rank = 1; s.late = 0; s.lastEval = s.day;
+    s.log.push({ day: s.day, text: 'Ditauliahkan sebagai Leftenan Muda' });
+    extra = '<p class="medal">⭐ Anda <b>ditauliahkan sebagai Leftenan Muda</b>. Kini anda seorang pegawai: anggota akan memberi hormat kepada anda.</p>';
+    sfx.bugle(); updateTab();
+  } else s.log.push({ day: s.day, text: `Lulus ${c.name}` });
+  writeSave(s); renderHud(); sfx.cash();
+  openModal(`<h2>Lulus ${c.name}</h2><p>Anda dihantar berkursus sepanjang hari. Aktiviti jadual hari ini dikecualikan.</p>${extra}<p class="chg"><span class="up">Kepimpinan +3</span></p><button class="go2 wide" data-close>Kembali ke unit</button>`);
 }
 
 // ---------------------------------------------------------------- customs: salutes and flag ceremonies
@@ -656,7 +970,7 @@ function updateCeremony(dt: number): void {
   if (Math.abs(player.speed) > 0.6 && cer.t > 2) {
     if (!cer.moved) { cer.moved = true; sfx.bad(); }
   }
-  if (Math.abs(player.speed) < 0.3) { player.pose = 'sedia'; player.targetHeading = Math.atan2(35 - player.pos.x, 76.5 - player.pos.z); player.turnToward(dt, 3); }
+  if (Math.abs(player.speed) < 0.3 && !driving) { player.pose = 'sedia'; player.targetHeading = Math.atan2(35 - player.pos.x, 76.5 - player.pos.z); player.turnToward(dt, 3); }
   box.innerHTML = `<b>🎺 ${cer.c.name}</b>Berhenti, berdiri tegak menghadap bendera. Jangan bergerak sehingga tamat.${cer.moved ? '<br><span style="color:#ff6b5e">Anda bergerak semasa upacara!</span>' : ''}<i><em style="width:${Math.min(100, cer.t / CER_LEN * 100)}%"></em></i>`;
   if (cer.t >= CER_LEN) {
     if (cer.moved) { addStat(s, 'disiplin', -3); toast('Bergerak semasa upacara bendera. Disiplin -3'); }
@@ -734,11 +1048,18 @@ function frame(now: number): void {
     const maxSt = s.owned.includes('kasut') ? 125 : 100;
     const wantRun = input.run() && (mv.x || mv.y) && stamina > 2;
     stamina = Math.max(0, Math.min(maxSt, stamina + (wantRun ? -9 : 14) * dt));
-    if (saluteT > 0) player.move(dt, 0, 0, false, world); else player.move(dt, wx, wz, !!wantRun, world, s.energy < 20 ? 3.8 : 5.2);
+    policeCool -= dt; mpCool -= dt; gateCool -= dt;
+    if (driving) updateDriving(dt);
+    else if (saluteT > 0) player.move(dt, 0, 0, false, world); else player.move(dt, wx, wz, !!wantRun, world, s.energy < 20 ? 3.8 : 5.2);
+    if (!driving && player.pos.z > 121.5 && Math.abs(player.pos.x) < 8 && !missionNeedsOutside() && !maySleepOut() && !outsideCamp(player.pos.x, player.pos.z - 4)) {
+      player.pos.z = 118; player.speed = 0;
+      if (gateCool <= 0) { gateCool = 8; sfx.whistle(); toast('Pengawal: "Keluar kem perlu kebenaran. Hari Ahad boleh keluar 0900-1730."'); }
+    }
+    updateMission();
     if (cer && Math.abs(player.speed) < 0.3 && !(mv.x || mv.y)) { /* standing for the flag */ }
     updateCeremony(dt);
-    player.sync(dt);
-    if (Math.abs(player.speed) > 0.5) { lastStep += dt * Math.abs(player.speed); if (lastStep > 1.5) { lastStep = 0; sfx.step(player.speed > 3); } }
+    if (!driving) player.sync(dt);
+    if (!driving && Math.abs(player.speed) > 0.5) { lastStep += dt * Math.abs(player.speed); if (lastStep > 1.5) { lastStep = 0; sfx.step(player.speed > 3); } }
     // schedule: missed activities and lights out
     for (const it of today()) {
       if (s.done.includes(it.id)) continue;
@@ -782,7 +1103,11 @@ function frame(now: number): void {
   fog.far += ((inJungle ? 120 : 700) - fog.far) * Math.min(1, dt * 2);
   const officersOn = !!s && s.time > 7 * 60 && s.time < 18 * 60 + 20 && s.day % 7 !== 0;
   if (mode !== 'act' || (act?.id !== 'kawad' && act?.id !== 'larian')) npcs.update(dt, world, dayInfo.night > 0.6 && (s?.time ?? 0) > 21 * 60 + 30, officersOn);
-  if (s && mode === 'free' && !modalOpen) updateSalutes(dt, officersOn);
+  if (s && mode === 'free' && !modalOpen) updateSalutes(dt, officersOn && !driving);
+  town.update(dt, dayInfo.night, driving ? { x: driving.x, z: driving.z } : null);
+  for (const c of town.cars) c.g.visible = !(mode === 'act' && act?.id === 'kawalan');
+  if (mode !== 'act') { const open = !!driving && Math.abs(driving.x) < 10 && driving.z > 100 && driving.z < 135 && missionNeedsOutside(); camp.barrier.rotation.z += ((open ? -Math.PI / 2 * 0.95 : 0) - camp.barrier.rotation.z) * Math.min(1, dt * 3); }
+  if (!driving || mode !== 'free') sfx.drive(false, 0, false);
   camp.flagRaise(flagLevel(s ? s.time : 9 * 60));
   sfx.ambient(dt, dayInfo.night, inJungle);
 
@@ -791,7 +1116,8 @@ function frame(now: number): void {
     const p = player.pos;
     if (mode === 'menu') { camYaw += dt * 0.05; camPitch = 0.25; }
     const cp = Math.cos(camPitch), sp = Math.sin(camPitch);
-    const dist = mode === 'menu' ? 26 : camDist;
+    if (driving && mode === 'free') { let d = driving.h - camYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(input.dragX) < 0.5) camYaw += d * Math.min(1, dt * 2.5); camPitch += (0.26 - camPitch) * Math.min(1, dt * 2); }
+    const dist = mode === 'menu' ? 26 : driving ? driving.spec.cam : camDist;
     const tx = mode === 'menu' ? 35 : p.x, tz = mode === 'menu' ? 50 : p.z;
     let dd = dist;
     if (mode !== 'menu') {
@@ -801,13 +1127,13 @@ function frame(now: number): void {
         const f = k / steps * dist;
         const qx = tx - Math.sin(camYaw) * cp * f, qz = tz - Math.cos(camYaw) * cp * f, qy = 1.6 + sp * f;
         let hit = false;
-        for (const b of camp.colliders) if (qy < 6 && qx > b.minX - 0.3 && qx < b.maxX + 0.3 && qz > b.minZ - 0.3 && qz < b.maxZ + 0.3 && (b.maxX - b.minX) > 1 && (b.maxZ - b.minZ) > 1) { hit = true; break; }
+        for (const b of camp.colliders) if (b !== driving?.box && qy < 6 && qx > b.minX - 0.3 && qx < b.maxX + 0.3 && qz > b.minZ - 0.3 && qz < b.maxZ + 0.3 && (b.maxX - b.minX) > 1 && (b.maxZ - b.minZ) > 1) { hit = true; break; }
         if (hit) { dd = Math.max(1.2, f - dist / steps); break; }
       }
     }
-    camPos.set(tx - Math.sin(camYaw) * cp * dd, 1.6 + sp * dd, tz - Math.cos(camYaw) * cp * dd);
+    camPos.set(tx - Math.sin(camYaw) * cp * dd, (driving ? 2.6 : 1.6) + sp * dd, tz - Math.cos(camYaw) * cp * dd);
     camera.position.lerp(camPos, mode === 'menu' ? 1 : 1 - Math.exp(-dt * 12));
-    camera.lookAt(tx, mode === 'menu' ? 3 : 1.45, tz);
+    camera.lookAt(tx, mode === 'menu' ? 3 : driving ? 2.2 : 1.45, tz);
   }
 
   // shadows follow the camera focus
@@ -818,10 +1144,23 @@ function frame(now: number): void {
 
   // HUD
   if (s && mode !== 'menu') {
-    $('hClock').textContent = `Hari ${s.day} · ${fmtClock(s.time)}`;
+    $('hClock').textContent = `${dayName(s.day)}, Hari ${s.day} · ${fmtClock(s.time)}${s.posting ? ' · ' + (POSTINGS.find(p => p.id === s.posting!.id)?.name.split(',')[0] ?? '') : ''}`;
     const n = nextItem();
-    camp.marker.visible = !!n && mode === 'free';
-    if (n) {
+    const mt = mode === 'free' ? stepTarget() : null;
+    camp.marker.visible = (!!n || !!mt) && mode === 'free';
+    const spd = $('speedo');
+    spd.hidden = !driving || mode !== 'free';
+    if (driving) { const lim = speedLimit(driving.x, driving.z); spd.innerHTML = `<b style="color:${driving.kmh > lim + 3 ? '#ff5a4a' : '#fff'}">${Math.round(driving.kmh)}</b><small>km/j · had ${lim}</small><em>${driving.name}${mission?.m.maxHits !== undefined ? ` · langgar ${driving.hits}/${mission.m.maxHits}` : ''}</em>`; }
+    const mEl = $('mission');
+    mEl.hidden = !mission || mode !== 'free';
+    if (mission) mEl.innerHTML = `<small>TUGASAN</small><b>${mission.m.name}</b><span>${currentStepText()}</span>`;
+    if (mt) {
+      markerPos.set(mt.x, 0, mt.z); camp.marker.position.set(mt.x, 0, mt.z);
+      const d = Math.round(Math.hypot(mt.x - player.pos.x, mt.z - player.pos.z));
+      $('hNext').innerHTML = `<b>TUGASAN</b> ${currentStepText()} · ${d} m`;
+      const a = Math.atan2(mt.x - player.pos.x, mt.z - player.pos.z) - camYaw;
+      ($('hArrow') as HTMLElement).style.transform = `rotate(${-a}rad)`;
+    } else if (n) {
       const q = placePos(n.place);
       markerPos.copy(q);
       camp.marker.position.set(q.x, 0, q.z);
@@ -842,7 +1181,7 @@ function frame(now: number): void {
     if (sp) $('tSalute').textContent = touch ? 'HORMAT' : 'H · HORMAT';
     if (sp && !action) { pr.hidden = false; pr.innerHTML = touch ? `Pegawai: ${sp.text}` : `<kbd>H</kbd> beri hormat: ${sp.text}`; }
     renderBars();
-    if (Math.floor(clock * 10) !== Math.floor((clock - dt) * 10)) { drawMini(n ? markerPos : null); $('hMoney').textContent = rm(s.money); }
+    if (Math.floor(clock * 10) !== Math.floor((clock - dt) * 10)) { drawMini(n || mt ? markerPos : null); $('hMoney').textContent = rm(s.money); }
   }
   toastT -= dt; if (toastT <= 0) toastEl.classList.remove('on');
 
@@ -857,6 +1196,7 @@ function frame(now: number): void {
   startAct: (id: string) => { const it = today().find(i => i.act === id) ?? { id, act: id as ActId, place: 'padang', at: save!.time, dur: 30, label: id } as SchedItem; startAct(it); },
   setTime: (m: number) => { save!.time = m; }, closeModal, newGame: (n: string, p: Path, k: Kor = 'infantri') => { save = newSave(n, p, 1, k); startGame(false); },
   setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; },
+  vehicles, town, enterVehicle, exitVehicle, get driving() { return driving; }, get mission() { return mission; }, startMission: (id: string) => startMission(MISSIONS.find(m => m.id === id)!), openHQ, openCareer, openOps,
   doSalute, get salutePrompt() { return salutePrompt; }, get cer() { return cer; }, openSchedule, openFile,
   findAction: () => action?.text,
 };

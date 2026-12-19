@@ -101,6 +101,11 @@ button.red{background:#7a1f1f!important}
 #tRun{right:24px;bottom:30px}#tSalute{position:fixed;z-index:5;right:24px;bottom:120px;border-radius:14px;padding:12px 14px;font-weight:700;background:rgba(232,197,71,.85);color:#111;border:0}
 body.in-act #tSalute{display:none!important}
 #ceremony{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:6;background:rgba(10,12,8,.82);border:2px solid var(--yel);border-radius:16px;padding:14px 22px;text-align:center;max-width:min(560px,90vw)}
+#speedo{position:fixed;right:20px;bottom:24px;z-index:5;background:rgba(10,12,8,.8);border:1px solid #3a4230;border-radius:16px;padding:10px 18px;text-align:center;min-width:130px}
+#speedo b{display:block;font:700 40px 'Chakra Petch';line-height:1}#speedo small{display:block;color:#aaa}#speedo em{display:block;font-style:normal;font-size:12px;color:var(--yel);margin-top:4px}
+body.touch #speedo{right:auto;left:50%;transform:translateX(-50%);bottom:auto;top:96px;padding:6px 12px}body.touch #speedo b{font-size:26px}
+#mission{position:fixed;left:16px;top:230px;z-index:5;max-width:300px;background:rgba(10,12,8,.8);border-left:4px solid var(--yel);border-radius:10px;padding:8px 12px}
+#mission small{color:var(--yel);font-weight:700;letter-spacing:1px}#mission b{display:block}#mission span{display:block;color:#ddd;font-size:13px;margin-top:2px}
 #ceremony b{display:block;font:700 22px 'Chakra Petch';color:var(--yel)}#ceremony i{display:block;height:6px;background:#333;border-radius:3px;margin-top:10px;overflow:hidden}#ceremony i em{display:block;height:100%;background:var(--yel)}
 .act-periksa{position:fixed;left:16px;top:16px;width:min(470px,92vw);z-index:5}
 .act-periksa .tasks{display:grid;gap:6px;margin-top:8px}
@@ -194,6 +199,8 @@ table.sched tr.done{opacity:.45}table.sched tr.now{background:rgba(232,197,71,.1
 <button id="tAct" hidden>E</button>
 <button id="tSalute" hidden>HORMAT</button>
 <div id="ceremony" hidden></div>
+<div id="speedo" hidden></div>
+<div id="mission" hidden></div>
 
 <div id="modal" hidden><div class="card" id="modalBody"></div></div>
 <script type="module" src="/src/main.ts"></script>
