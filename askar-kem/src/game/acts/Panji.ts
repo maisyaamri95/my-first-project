@@ -134,8 +134,10 @@ export class PanjiAct implements Activity {
       </div>
       <p class="fine">Kekunci: ${k('A')} kaki kiri / ke kiri pusing · ${k('D')} kaki kanan / ke kanan pusing / pandang kanan · ${k('W')} bahu senjata / pandang hadapan · ${k('E')} hormat senjata</p>
       <button class="go2 wide" id="pjGo">Faham, mulakan istiadat</button></div>`);
-    c.hud.appendChild(how);
-    (how.querySelector('#pjGo') as HTMLElement).onclick = () => { how.remove(); this.ready = true; };
+    document.body.appendChild(how); // above the touch pad, which sits over the act HUD
+    const go = () => { how.remove(); this.ready = true; };
+    (how.querySelector('#pjGo') as HTMLElement).addEventListener('pointerdown', e => { e.preventDefault(); go(); });
+    (how.querySelector('#pjGo') as HTMLElement).onclick = go;
     c.hud.appendChild(this.hudEl);
     if (c.input.touch) {
       for (const [k, l] of [['kiri', 'KIRI'], ['kanan', 'KANAN'], ['bahu', 'BAHU / HADAPAN'], ['hormat', 'HORMAT']] as [Key, string][]) this.padKeys.set(k, padBtn(c, l, () => { this.pending = k; }, 'sm'));
@@ -311,7 +313,7 @@ export class PanjiAct implements Activity {
     const c = this.c;
     this.clock += dt;
     for (const n of c.npcs) n.root.visible = false;
-    if (!this.ready) { this.pressed(); if (this.c.input.pressed('Enter') || this.c.input.pressed('Space')) { this.hudEl.parentElement?.querySelector('.pj-how')?.remove(); this.ready = true; } }
+    if (!this.ready) { this.pressed(); if (this.c.input.pressed('Enter') || this.c.input.pressed('Space')) { document.querySelector('.pj-how')?.remove(); this.ready = true; } }
     else if (this.si < 0 || (this.steps[this.si] && this.steps[this.si].update(dt))) {
       this.si++;
       if (this.si >= this.steps.length) return this.finish();
@@ -357,6 +359,7 @@ export class PanjiAct implements Activity {
   }
 
   end(): void {
+    document.querySelector('.pj-how')?.remove();
     this.c.scene.remove(this.colour.g);
     for (const s of this.extras) s.dispose();
     this.c.player.marching = false; this.c.player.pose = 'bebas';

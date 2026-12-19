@@ -92,7 +92,7 @@ body.in-act:not(.act-free) #tr #mini{display:none}
 .pjg.wait{border-color:#e8c547;color:#e8c547}.pjg.go{border-color:#5fd068;color:#5fd068;animation:pjpulse .5s infinite alternate}
 .pjg.march{border-color:#e8c547;color:#fff}.pjg.march .pjg-bar i{background:var(--yel)}.pjg.still{border-color:#7fc3ff;color:#7fc3ff}
 .pjg .pjg-keys span{color:#ddd}@keyframes pjpulse{to{box-shadow:0 0 22px rgba(95,208,104,.6)}}
-.pj-how{z-index:5}.pj-rows{display:flex;flex-direction:column;gap:8px;margin:6px 0 10px}.pj-rows div{display:flex;flex-direction:column;gap:2px;background:rgba(255,255,255,.05);border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.4}.pj-rows b{font-size:14px}.pj-how kbd{background:var(--yel);color:#111;border-radius:5px;padding:0 6px}
+.pj-how{position:fixed;z-index:30;max-height:calc(100dvh - 16px);overflow:auto;pointer-events:auto}.pj-how #pjGo{position:sticky;bottom:0;box-shadow:0 -10px 18px rgba(16,18,14,.95)}@media (max-height:500px){.pj-how h3{font-size:15px;margin:4px 0 6px}.pj-rows div{padding:5px 8px;font-size:12px}}.pj-rows{display:flex;flex-direction:column;gap:8px;margin:6px 0 10px}.pj-rows div{display:flex;flex-direction:column;gap:2px;background:rgba(255,255,255,.05);border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.4}.pj-rows b{font-size:14px}.pj-how kbd{background:var(--yel);color:#111;border-radius:5px;padding:0 6px}
 #pad button.sm.hot{background:rgba(232,197,71,.55);border-color:var(--yel)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;font-size:13px}.chips span{background:rgba(12,14,10,.74);border-radius:10px;padding:4px 8px;display:flex;gap:6px;align-items:center}
 .act-range .row{position:absolute;top:12px;left:50%;transform:translateX(-50%)}
