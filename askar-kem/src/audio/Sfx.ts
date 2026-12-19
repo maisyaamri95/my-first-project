@@ -110,6 +110,16 @@ export class Sfx {
     s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random() * 0.5); s.stop(t + len + 0.05);
   }
 
+  /** mud / water splash */
+  splash(vol = 0.6): void { this.hit(0.35, 700, 0.7, vol, 0, 'lowpass'); this.hit(0.18, 2200, 1.2, vol * 0.4, 0.05); }
+  /** body landing on the ground */
+  land(): void { this.thump(70, 0.25, 0.5); this.hit(0.2, 500, 0.8, 0.35); }
+  /** parachute flare: pop, then a long hiss */
+  flare(): void { this.thump(180, 0.2, 0.4, 0, true); this.hit(4, 3000, 0.3, 0.12, 0.15, 'highpass', true, 0.4); }
+  /** radio squelch + click */
+  radio(): void { this.hit(0.25, 1800, 2, 0.25, 0, 'bandpass'); this.tone(1200, 0.05, 'square', 0.06, 0.27); }
+  /** distant automatic fire */
+  burstFire(n = 5): void { for (let i = 0; i < n; i++) { this.hit(0.05, 2800, 0.5, 0.6, i * 0.09, 'highpass'); this.hit(0.3, 800, 0.5, 0.5, i * 0.09 + 0.004, 'bandpass', true); } }
   beep(f = 880, len = 0.12): void { this.tone(f, len, 'square', 0.08); }
   ok(): void { this.tone(880, 0.09, 'triangle', 0.18); this.tone(1320, 0.12, 'triangle', 0.18, 0.08); }
   bad(): void { this.tone(220, 0.25, 'sawtooth', 0.12); }

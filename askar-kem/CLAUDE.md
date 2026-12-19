@@ -144,3 +144,16 @@ The camp, units and names are fictional, with no official crests. The UI languag
   - A live event (`evt`) uses a real-seconds timer and takes over the marker, `hNext` and the `#mission` card. It won't fire within 25 min of a timetable activity, during a mission, during a ceremony or while driving.
 - **Selesai pantas** (`chooseAct`/`quickAct`): an activity done before (`save.best`) can be auto-resolved. The score comes from its main stat (`QUICK_STAT`), max 72, with a small stat gain.
 - Debug: `askar.fireEvent(kind, arg)`, `askar.evt`, `askar.chooseAct(id)`.
+
+## Phase 7: tough, busy days
+- **Latihan halangan** (`acts/Halangan.ts`): weekdays at 1600, place `halangan`. The course is built once at startup (`buildCourse`) along +x at z=-122, from x=0 to 112 (start at `PLACES.halangan`).
+  - 8 stations, each with a different input: tayar, tembok, kawat (prone), titian (balance), parit (timing), tali, tangga (rhythm) and paya.
+  - Falls add seconds. Par is 95 s. The medal (Lencana Halangan Emas) needs under 80 s with no falls.
+- **Rondaan malam** (`acts/Rondaan.ts`): even weekdays at 2030 from the jungle gate; `ownsCamera` is false (free movement).
+  - Route R1–R4, then back to the gate, within 6 min.
+  - NVG on N or the touch button: a CSS filter on the 3D canvas plus the `.nvg-ov` overlay. The battery drains.
+  - 3 hidden OPFOR Soldiers: spot one by facing it within 13 m (40 m with NVG) and pressing E. Getting within 6.5 m unseen, or running within 24 m, means an ambush.
+  - Parachute flares every 38–60 s: don't move until they burn out.
+- Events: 3 per weekday (2 on Wednesday). The slots moved around the new 1600 and 2030 items.
+- Sfx additions: `splash`, `land`, `flare`, `radio`, `burstFire`.
+- Toasts sit just under the visible HUD (`placeToast`) and keep clear of tall side cards.

@@ -29,6 +29,8 @@ import { PeriksaAct } from './game/acts/Periksa';
 import { PanjiAct } from './game/acts/Panji';
 import { ParaAct } from './game/acts/Para';
 import { KomandoAct } from './game/acts/Komando';
+import { HalanganAct, buildCourse } from './game/acts/Halangan';
+import { RondaanAct } from './game/acts/Rondaan';
 import { ISSUES, rollIssue, hasSquad, squadMoral, squadTitle } from './game/Squad';
 import { EV_INFO, CEDERA_SPOTS, HANTAR_TO, FIRST_AID, ULAR_OPTS, rollEvents, type DayEvent } from './game/Events';
 import { drawInsignia } from './ui/Insignia';
@@ -87,6 +89,7 @@ let player = new Soldier(scene, SKINS[save?.skin ?? 1]);
 player.place(PLACES.spawn.x, PLACES.spawn.z, Math.PI / 2);
 const world = { colliders: camp.colliders, treeHit: camp.treeHit };
 const town = buildTown(scene, camp.colliders);
+buildCourse(scene);
 const vehicles = camp.assets.filter(a => SPECS[a.id]).map(a => new Vehicle(a.id, a.name, a.mesh, a.box, SPECS[a.id]));
 let driving: Vehicle | null = null;
 let lastVehicle: Vehicle | null = null;
@@ -99,7 +102,7 @@ let toastT = 0;
 /** messages sit at the top, just under whatever HUD is showing, so they never cover the buttons at the bottom */
 const placeToast = () => {
   const vh = innerHeight; let y = 0;
-  const boxes: Element[] = document.body.classList.contains('in-act') ? [...hudAct.querySelectorAll(':scope > * > *, :scope > *')] : [$('hud')];
+  const boxes: Element[] = document.body.classList.contains('in-act') ? [...hudAct.querySelectorAll(':scope > * > *, :scope > *')] : [...$('hud').querySelectorAll(':scope > *, :scope > * > *')];
   for (const b of boxes) { const r = b.getBoundingClientRect(); if (r.height > 0 && r.height < vh * 0.45 && r.top < vh * 0.35 && r.width < innerWidth * 0.98 + 1) y = Math.max(y, r.bottom); }
   toastEl.style.top = `${Math.min(vh * 0.45, Math.max(70, y + 10))}px`;
   // keep clear of a tall side card (e.g. the gate-duty rules panel in landscape)
@@ -145,7 +148,7 @@ const today = () => scheduleFor(save!.day);
 const placePos = (p: Place) => PLACES[p];
 const PLACE_NAME: Record<Place, string> = {
   trek: 'Trek larian', padang: 'Padang kawad', sasar: 'Lapang sasar', hutan: 'Pintu hutan', pejabat: 'Ibu pejabat',
-  pintu: 'Pos kawalan', dewan: 'Dewan makan', berek: 'Berek A', kantin: 'Kedai kantin',
+  pintu: 'Pos kawalan', dewan: 'Dewan makan', berek: 'Berek A', kantin: 'Kedai kantin', halangan: 'Kawasan halangan',
 };
 
 /** next thing on today's timetable that isn't done yet */
@@ -279,6 +282,8 @@ function makeAct(id: ActId): Activity {
     case 'panji': return new PanjiAct(c);
     case 'para': return new ParaAct(c);
     case 'komando': return new KomandoAct(c);
+    case 'halangan': return new HalanganAct(c);
+    case 'rondaan': return new RondaanAct(c);
   }
 }
 
@@ -292,7 +297,7 @@ function startAct(it: SchedItem): void {
   hudAct.innerHTML = ''; pad.innerHTML = '';
   document.body.classList.add('in-act');
   act = makeAct(it.act);
-  const dress: Partial<Record<ActId, Dress>> = { larian: 'pt', navigasi: 'hutan', menembak: 'tempur', panji: 'istiadat', para: 'tempur', komando: 'tempur' };
+  const dress: Partial<Record<ActId, Dress>> = { larian: 'pt', navigasi: 'hutan', menembak: 'tempur', panji: 'istiadat', para: 'tempur', komando: 'tempur', halangan: 'pt', rondaan: 'hutan' };
   player.setDress(dress[it.act] ?? 'celoreng');
   if (it.act === 'larian') npcs.list.slice(0, 5).forEach(n => n.setDress('pt'));
   mode = 'act';
@@ -334,6 +339,7 @@ function finishAct(r: Result): void {
     navigasi: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2], kelas: [PLACES.pejabat.x, PLACES.pejabat.z - 2.5, Math.PI], kawalan: [3, 112, Math.PI],
     periksa: [PLACES.berek.x + 2.5, PLACES.berek.z, Math.PI / 2],
     panji: [31, 64, 0], para: [TRACK.cx, TRACK.cz, 0], komando: [PLACES.trek.x, PLACES.trek.z + 3, Math.PI],
+    halangan: [PLACES.halangan.x, PLACES.halangan.z + 5, Math.PI], rondaan: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2],
   };
   const [bx, bz, bh] = back[it.act!];
   player.place(bx, bz, bh); player.pose = 'bebas'; player.marching = false; player.rifle.visible = false; player.root.visible = true; player.setDress('celoreng'); updateTab();
@@ -884,7 +890,7 @@ function updateMission(): void {
 
 
 // ---------------------------------------------------------------- quick finish (skip an activity you've done before)
-const QUICK_STAT: Partial<Record<ActId, Stat>> = { larian: 'kecergasan', kawad: 'disiplin', menembak: 'menembak', navigasi: 'navigasi', kelas: 'kepimpinan', kawalan: 'disiplin', periksa: 'disiplin', panji: 'disiplin' };
+const QUICK_STAT: Partial<Record<ActId, Stat>> = { larian: 'kecergasan', kawad: 'disiplin', menembak: 'menembak', navigasi: 'navigasi', kelas: 'kepimpinan', kawalan: 'disiplin', periksa: 'disiplin', panji: 'disiplin', halangan: 'kecergasan', rondaan: 'navigasi' };
 function chooseAct(it: SchedItem): void {
   const s = save!, st = it.act ? QUICK_STAT[it.act] : undefined;
   if (!it.act || !st || s.best[it.act] === undefined) { startAct(it); return; }

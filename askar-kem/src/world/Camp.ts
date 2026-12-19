@@ -24,7 +24,8 @@ export const PLACES = {
   trek: new Vector3(35, 0, -35),           // running track start line (north straight)
   sasar: new Vector3(-75, 0, -30),         // firing point
   pintu: new Vector3(4.5, 0, 116),         // guard post at the main gate
-  hutan: new Vector3(-104, 0, 20),         // jungle training gate
+  hutan: new Vector3(-104, 0, 20),
+  halangan: new Vector3(-4, 0, -122),      // obstacle course start         // jungle training gate
 };
 
 export const TRACK = { cx: 35, cz: -60, half: 40, r: 25 }; // straights along x, radius at the ends
@@ -348,6 +349,7 @@ export function buildCamp(scene: Scene): Camp {
     if (x > 6 && x < 64 && z > 26 && z < 74) return false; // parade ground
     if (x > -38 && x < 108 && z > -90 && z < -30) return false; // track
     if (x > -100 && x < -50 && z > -150 && z < -24) return false; // range
+    if (x > -12 && x < 124 && z > -130 && z < -114) return false; // obstacle course
     return true;
   };
   // rows of rain trees along the roads in camp
