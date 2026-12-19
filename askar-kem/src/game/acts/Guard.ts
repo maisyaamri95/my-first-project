@@ -142,10 +142,11 @@ export class GuardAct implements Activity {
     (this.hudEl.querySelector('#gdCard') as HTMLElement).innerHTML = car.card;
     box.hidden = false;
     this.waitT = 0;
-    this.c.sfx.beep(660, 0.1);
+    this.c.sfx.beep(660, 0.1); this.c.sfx.say('Berhenti! Tunjukkan pas.');
     this.decide = (ok: boolean) => {
       this.decide = null; box.hidden = true;
       const correct = ok === car.valid;
+      if (ok) this.c.sfx.say('Baik, silakan masuk.');
       if (correct) { this.right++; this.c.sfx.ok(); this.c.toast(ok ? 'Betul, dibenarkan masuk.' : `Betul ditahan: ${car.flaw}.`); }
       else { this.c.sfx.bad(); this.c.toast(ok ? `Salah! ${car.flaw}.` : 'Salah! Pas itu sah.'); this.log.push(ok ? `Silap benarkan: ${car.flaw}` : 'Silap tahan pas yang sah'); }
       if (this.waitT > 20) this.slow++;

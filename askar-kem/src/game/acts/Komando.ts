@@ -27,6 +27,7 @@ export class KomandoAct implements Activity {
   private s = 0;
   private pacer = -8;
   private speed = 0;
+  private shoutT = 10;
   private stamina = 100;
   private water = 3;
   private t = 0; private st = 0;
@@ -145,7 +146,10 @@ export class KomandoAct implements Activity {
     if (this.cur?.kind === 'kawat') pl.root.position.y = -0.55;
     const q = trackPoint(((this.pacer % TRACK_LEN) + TRACK_LEN) % TRACK_LEN), n0 = c.npcs[0];
     n0.pos.set(q.x + q.nx * 1.2, 0, q.z + q.nz * 1.2); n0.heading = n0.targetHeading = q.h; n0.speed = 2.35; n0.sync(dt);
-    if (this.speed > 1.8) { this.lastStep += dt * this.speed; if (this.lastStep > 1.4) { this.lastStep = 0; c.sfx.step(this.speed > 3); } }
+    if (this.speed > 1.8) { this.lastStep += dt * this.speed; if (this.lastStep > 1.4) { this.lastStep = 0; c.sfx.step(this.speed > 3, 'gravel', 1.2); } }
+    c.sfx.breath(this.speed > 1 ? Math.min(1, 0.45 + (1 - this.stamina / 100) * 0.8) : 0.25, 0.5 + this.speed * 0.1, dt);
+    this.shoutT -= dt;
+    if (this.shoutT <= 0 && this.s - this.pacer < 25 && !this.cut) { this.shoutT = 18; c.sfx.say('Gerak! Gerak! Jangan berhenti!'); }
     this.cam(dt);
     // HUD
     const shown = this.t * 6;
@@ -156,7 +160,7 @@ export class KomandoAct implements Activity {
     (this.hudEl.querySelector('#kmP') as HTMLElement).innerHTML = gap > 0 ? `<span style="color:#3ee07a">+${Math.round(gap)} m</span>` : '<span style="color:#ff3b2f">POTONG</span>';
     const sb = this.hudEl.querySelector('#kmS') as HTMLElement; sb.style.width = this.stamina + '%'; sb.style.background = this.stamina < 25 ? '#ff3b2f' : '#3ee07a';
     if (this.s >= DIST) {
-      c.sfx.whistle();
+      c.sfx.whistle(); c.sfx.breath(0);
       this.stage = 'memory'; this.st = 0;
       this.code = Array.from({ length: 5 }, () => Math.floor(Math.random() * 10)).join(' ');
       this.showMemory();
@@ -233,6 +237,7 @@ export class KomandoAct implements Activity {
   }
 
   end(): void {
+    this.c.sfx.breath(0);
     this.c.scene.remove(this.grp);
     this.c.player.pack.visible = false; this.c.player.root.position.y = 0;
     this.c.npcs.forEach(n => { n.root.visible = true; });

@@ -9,7 +9,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { buildCamp, PLACES, RANGE, TRACK } from './world/Camp';
+import { buildCamp, PLACES, RANGE, TRACK, surfaceAt } from './world/Camp';
 import { Soldier, SKINS, type Dress } from './player/Soldier';
 import { Npcs, OFFICERS } from './game/Npcs';
 import { Input } from './game/Input';
@@ -114,6 +114,7 @@ let act: Activity | null = null;
 let actItem: SchedItem | null = null;
 let actStartTime = 0;
 let stamina = 100;
+const npcStep: number[] = [];
 let camYaw = Math.PI / 2, camPitch = 0.32, camDist = 4.6;
 let dayInfo = { night: 0, day: 1 };
 const camPos = new Vector3();
@@ -240,7 +241,7 @@ function startGame(fresh: boolean): void {
   renderHud();
   writeSave(save!);
   if (fresh) {
-    sfx.bugle();
+    sfx.bugle(true);
     openModal(`<h2>Selamat datang, ${esc(rankOf(save!).name)} ${esc(save!.name)}!</h2>
       <p>No. tentera <b>${save!.noTentera}</b> · ${KOR[save!.kor].unit}. Hari pertama di kem. Ikut <b>jadual</b>: pergi ke tempat yang ditanda <b style="color:var(--yel)">tiang cahaya kuning</b> dan tekan <b>E</b> untuk mula aktiviti. Datang lewat atau ponteng = disiplin jatuh.</p>
       <ul class="tips"><li>Makan di Dewan Makan untuk tenaga. Tidur di Berek A selepas 2100.</li><li>Gaji harian masuk bila tidur. Beli kelengkapan di Kedai Kantin.</li><li>Hadap Lembaga Kenaikan Pangkat di Ibu Pejabat bila markah cukup.</li><li><b>Beri hormat (H)</b> kepada pegawai bila berselisih. Pegawai Waran tidak diberi tabik hormat.</li><li>Masa upacara bendera (0750 & 1830), <b>berhenti dan berdiri tegak</b>.</li><li>Baca <b>Perintah Harian</b> untuk jadual dan pakaian hari ini.</li></ul>
@@ -743,7 +744,7 @@ let policeCool = 0, mpCool = 0, gateCool = 0, overT = 0;
 function policeStop(reason: string): void {
   const s = save!;
   if (driving) driving.speed = 0;
-  sfx.whistle();
+  sfx.whistle(); sfx.play('polis_lesen', 1, 1, 0.6, false);
   openModal(`<small class="kicker">Polis Trafik</small><h2>Anda ditahan polis</h2><p>${reason}</p><p><b>Konstabel:</b> "Lesen dan kad pengenalan, encik."</p>
     <div class="opts"><button data-o="0"><b>A</b> Serah dokumen, mengaku salah dan terima saman</button><button data-o="1"><b>B</b> Tunjuk kad tentera dan minta dilepaskan</button><button data-o="2"><b>C</b> Bertengkar dengan polis</button></div><span data-lock></span>`, root => {
     root.querySelectorAll<HTMLButtonElement>('[data-o]').forEach(b => b.onclick = () => {
@@ -1147,6 +1148,7 @@ function frame(now: number): void {
     const maxSt = s.owned.includes('kasut') ? 125 : 100;
     const wantRun = input.run() && (mv.x || mv.y) && stamina > 2;
     stamina = Math.max(0, Math.min(maxSt, stamina + (wantRun ? -9 : 14) * dt));
+    sfx.breath(driving ? 0 : wantRun ? 0.3 + (1 - stamina / maxSt) * 0.7 : Math.max(0, 0.7 - stamina / maxSt) * 1.2, wantRun ? 0.9 : 0.6, dt);
     policeCool -= dt; mpCool -= dt; gateCool -= dt;
     if (driving) updateDriving(dt);
     else if (saluteT > 0) player.move(dt, 0, 0, false, world); else player.move(dt, wx, wz, !!wantRun, world, s.energy < 20 ? 3.8 : 5.2);
@@ -1158,7 +1160,14 @@ function frame(now: number): void {
     if (cer && Math.abs(player.speed) < 0.3 && !(mv.x || mv.y)) { /* standing for the flag */ }
     updateCeremony(dt);
     if (!driving) player.sync(dt);
-    if (!driving && Math.abs(player.speed) > 0.5) { lastStep += dt * Math.abs(player.speed); if (lastStep > 1.5) { lastStep = 0; sfx.step(player.speed > 3); } }
+    // nearby soldiers' boots, quieter with distance
+    npcs.list.forEach((n, i) => {
+      if (n.root.visible === false || Math.abs(n.speed) < 0.4) return;
+      const d = Math.hypot(n.pos.x - player.pos.x, n.pos.z - player.pos.z); if (d > 16) return;
+      npcStep[i] = (npcStep[i] ?? Math.random()) + dt * Math.abs(n.speed);
+      if (npcStep[i] > 1.5) { npcStep[i] = 0; sfx.step(n.speed > 3, surfaceAt(n.pos.x, n.pos.z), Math.max(0, 1 - d / 16) * 0.7); }
+    });
+    if (!driving && Math.abs(player.speed) > 0.5) { lastStep += dt * Math.abs(player.speed); if (lastStep > 1.5) { lastStep = 0; sfx.step(player.speed > 3, surfaceAt(player.pos.x, player.pos.z)); } }
     // schedule: missed activities and lights out
     for (const it of today()) {
       if (s.done.includes(it.id)) continue;
@@ -1181,9 +1190,10 @@ function frame(now: number): void {
       const maxSt = s.owned.includes('kasut') ? 125 : 100;
       const wantRun = input.run() && (mv.x || mv.y) && stamina > 2;
       stamina = Math.max(0, Math.min(maxSt, stamina + (wantRun ? -9 : 14) * dt));
+      sfx.breath(wantRun ? 0.3 + (1 - stamina / maxSt) * 0.7 : Math.max(0, 0.7 - stamina / maxSt) * 1.2, wantRun ? 0.9 : 0.6, dt);
       player.move(dt, wx, wz, !!wantRun, world, s.energy < 20 ? 3.8 : 5.2);
       player.sync(dt);
-      if (Math.abs(player.speed) > 0.5) { lastStep += dt * Math.abs(player.speed); if (lastStep > 1.5) { lastStep = 0; sfx.step(player.speed > 3); } }
+      if (Math.abs(player.speed) > 0.5) { lastStep += dt * Math.abs(player.speed); if (lastStep > 1.5) { lastStep = 0; sfx.step(player.speed > 3, surfaceAt(player.pos.x, player.pos.z)); } }
     }
     if (!modalOpen) {
       const r = act.update(dt);

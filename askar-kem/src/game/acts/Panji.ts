@@ -151,18 +151,18 @@ export class PanjiAct implements Activity {
     let ph = 0, t = 0, done = false, execAt = 1.5;
     return {
       name: caution,
-      start: () => { ph = 0; t = 0; done = false; execAt = 1.3 + Math.random() * 0.5; this.say(caution); this.chips([key]); if (voice) this.c.sfx.say(caution.replace('…', ''), 0.9); },
+      start: () => { ph = 0; t = 0; done = false; execAt = Math.max(1.3 + Math.random() * 0.5, this.c.sfx.lineLen('p:' + caution.replace('…', '')) + 0.15 + Math.random() * 0.3); this.say(caution); this.chips([key]); if (voice) this.c.sfx.say('p:' + caution.replace('…', ''), 0.9); },
       update: dt => {
         t += dt; const p = this.pressed();
         if (ph === 0) {
           if (p) { this.stats.wrong++; this.pts -= 2; this.fb('Gopoh! Tunggu kata kerja.', 'bad'); this.c.sfx.bad(); }
-          if (t > execAt) { ph = 1; t = 0; this.max += 10; this.say(caution, exec); if (voice) this.c.sfx.say(exec.replace('!', ''), 1.2); }
+          if (t > execAt) { ph = 1; t = 0; this.max += 10; this.say(caution, exec); if (voice) this.c.sfx.say('p:' + exec.replace('!', ''), 1.2); }
         } else {
           if (p && !done) {
             done = true;
             if (!this.same(key, p)) { this.stats.wrong++; this.fb(`Salah! Arahan: ${KEYS[key].label}`, 'bad'); this.c.sfx.bad(); }
-            else if (t < 0.5) { this.pts += 10; this.stats.good++; this.fb('Serentak!', 'good'); this.c.sfx.stamp(); }
-            else { this.pts += 6; this.fb('Lambat sedikit', 'ok'); this.c.sfx.stamp(); }
+            else if (t < 0.5) { this.pts += 10; this.stats.good++; this.fb('Serentak!', 'good'); this.c.sfx.stamp(12); }
+            else { this.pts += 6; this.fb('Lambat sedikit', 'ok'); this.c.sfx.stamp(6); }
           }
           if (t > 0.25 && t - dt <= 0.25) after();
           if (t > 1.1) { if (!done) { this.stats.miss++; this.fb('Terlepas!', 'bad'); } return true; }
@@ -177,7 +177,7 @@ export class PanjiAct implements Activity {
     let b = 0, t = 0, hit = false;
     return {
       name,
-      start: () => { b = 0; t = 0; hit = false; this.say(name, slow ? 'Langkah perlahan' : 'Langkah biasa'); this.chips(['kiri', 'kanan']); for (const s of this.guards) s.marching = true; if (slow) this.c.sfx.band(); },
+      start: () => { b = 0; t = 0; hit = false; this.say(name, slow ? 'Langkah perlahan' : 'Langkah biasa'); this.chips(['kiri', 'kanan']); for (const s of this.guards) s.marching = true; this.c.sfx.say(slow ? 'Perlahan jalan' : 'Cepat jalan'); if (slow) this.c.sfx.band(); },
       update: dt => {
         t += dt; const p = this.pressed();
         const want: Key = b % 2 === 0 ? 'kiri' : 'kanan';
@@ -193,7 +193,7 @@ export class PanjiAct implements Activity {
         if (t >= interval) {
           if (!hit) this.stats.miss++;
           this.max += 3; t -= interval; b++; hit = false;
-          this.c.sfx.drum(b % 2 === 0);
+          this.c.sfx.drum(b % 2 === 0); this.c.sfx.march(this.guards.length, 0.8);
           (this.hudEl.querySelector('#pjE') as HTMLElement).textContent = b % 2 === 0 ? 'KIRI' : 'KANAN';
           if (b >= beats) { for (const s of this.guards) s.marching = false; return true; }
         }
@@ -240,7 +240,7 @@ export class PanjiAct implements Activity {
       S('Perbarisan masuk', 1, this.march('Perbarisan masuk ke padang', 16, 0.85, k => this.moveGuards(k, west, sl, Math.PI / 2)), shot([6, 6, 44], [22, 1.4, 58])),
       S('Kanan pusing', 1, this.cmd('Perbarisan, ke kanan…', 'PUSING!', 'pusingKanan', turn(-Math.PI / 2))),
       S('Ketibaan Tetamu Kehormat', 2, this.still('Ketibaan Tetamu Kehormat', 4, () => { /* VIP on the rostrum */ }), shot([35, 4, 48], [35, 1.6, 73])),
-      S('Hormat', 2, this.cmd('Perbarisan, hormat…', 'SENJATA!', 'hormat', () => { setPose('hormat')(); this.commander.pose = 'hormat'; this.c.sfx.bugle(); })),
+      S('Hormat', 2, this.cmd('Perbarisan, hormat…', 'SENJATA!', 'hormat', () => { setPose('hormat')(); this.commander.pose = 'hormat'; this.c.sfx.bugle(true); })),
       S('Bahu', 2, this.cmd('Perbarisan, bahu…', 'SENJATA!', 'bahu', () => { setPose('sedia')(); this.commander.pose = 'sedia'; })),
       S('Pemeriksaan perbarisan', 3, this.still('Tetamu Kehormat memeriksa perbarisan', 10, k => {
         const x = 15 + k * 42; this.vip.root.position.y = 0; this.vip.pos.set(x, 0, 60.2); this.vip.heading = Math.PI / 2; this.vip.speed = k < 1 ? 1.2 : 0;

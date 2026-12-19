@@ -17,6 +17,7 @@ export class RunAct implements Activity {
   private stamina = 100;
   private maxSt = 100;
   private speed = 0;
+  private shoutT = 12;
   private t = 0;
   private count = 3.5;
   private gassed = false;
@@ -115,7 +116,10 @@ export class RunAct implements Activity {
     const pl = c.player;
     pl.speed = this.speed; pl.sync(dt);
     c.npcs.slice(0, 5).forEach((n, i) => { n.speed = this.rivals[i].done ? 1.2 : this.rivals[i].pace; n.sync(dt); });
-    if (this.speed > 2.6) { this.lastStep += dt * this.speed; if (this.lastStep > 1.4) { this.lastStep = 0; c.sfx.step(true); } }
+    if (this.speed > 2.6) { this.lastStep += dt * this.speed; if (this.lastStep > 1.4) { this.lastStep = 0; c.sfx.step(true, 'gravel'); } }
+    c.sfx.breath(this.speed > 2 ? Math.min(1, 0.35 + (1 - this.stamina / this.maxSt) * 0.9) : 0.2, 0.55 + this.speed * 0.08, dt);
+    this.shoutT -= dt;
+    if (this.shoutT <= 0 && this.speed < 3 && this.t > 8) { this.shoutT = 25; c.sfx.say('Lagi laju! Ayuh!'); }
     this.cam(dt, false);
     // HUD
     const shownT = this.t * SCALE;
@@ -156,6 +160,7 @@ export class RunAct implements Activity {
   }
 
   end(): void {
+    this.c.sfx.breath(0);
     this.c.npcs.forEach(n => { n.root.visible = true; });
     this.c.input.btn = {};
   }

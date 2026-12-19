@@ -112,3 +112,20 @@ The camp, units and names are fictional, with no official crests. The UI languag
 ## Testing
 - Headless Chromium is slow. Set localStorage `askar_q`='lite' before loading.
 - Drive activities through `askar.startAct(id)` and `askar.act` internals.
+
+## Phase 5: realistic audio
+- **Recorded clips** are in `public/audio/*.mp3` (40 files, about 1 MB). They were made with ElevenLabs and cut per line with ffmpeg using word timings plus silence detection.
+  - Drill voice: Zain, energetic. Parade commander: Shahrul, resonant. Sentry/police: Zain, deep.
+  - SFX: cheer, door, bugle.
+- `Sfx` loads them at `start()` (`loadClips`).
+  - `play(clip, vol, rate, at, echo, max)` returns false when a clip is missing.
+  - `say(text)` maps normalised text to a clip through `LINES` (a `p:` prefix = the parade commander) and falls back to speechSynthesis.
+  - `lineLen(text)` lets Drill/Panji wait for the caution word to finish before the executive word.
+- An echo bus (`bus`, a generated impulse with a slap at 0.13 s) gives voices and outdoor sounds a parade-ground echo.
+- Procedural sounds:
+  - `step(run, surface, vol)`: heel + sole, by ground type from `Camp.surfaceAt` (hard/grass/gravel/jungle/wood), with kit rattle when running.
+  - `stamp(n)`: n boots landing together. `march(n)`: a squad footfall on the drum beat.
+  - `breath(level, rate, dt)`: a breathing loop, driven by stamina in free roam, Run and Komando.
+  - `shot()`: crack + boom + berm echo.
+- Nearby NPCs make footsteps (within 16 m, quieter with distance).
+- Still procedural: the drum, the band and the engine.

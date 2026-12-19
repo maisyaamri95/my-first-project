@@ -134,7 +134,7 @@ export class RangeAct implements Activity {
         if (this.stage >= 3) this.done = this.t;
         else {
           this.left = ROUNDS; this.stageT = 0; this.brief = 2.2; this.showStage(); this.drawSpot();
-          c.sfx.say(`Jarak ${RANGE.dists[this.stage]} meter. Muat lima butir.`);
+          if (c.sfx.play('henti_tembak')) c.sfx.play('muat', 1, 1, 1.3); else c.sfx.say(`Jarak ${RANGE.dists[this.stage]} meter. Muat lima butir.`);
         }
       }
     }

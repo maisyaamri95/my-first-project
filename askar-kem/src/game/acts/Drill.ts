@@ -118,7 +118,7 @@ export class DrillAct implements Activity {
         if (this.i >= TOTAL) return this.finish();
         const nc = this.seq[this.i];
         this.phase = 'caution'; this.t = 0; this.answered = false;
-        this.execAt = clamp(1.6 - this.i * 0.05, 0.9, 1.6) + Math.random() * 0.4;
+        this.execAt = Math.max(clamp(1.6 - this.i * 0.05, 0.9, 1.6), c.sfx.lineLen(CMDS[nc].caution.replace('…', '')) + 0.1) + Math.random() * 0.4;
         (this.hudEl.querySelector('#dkC') as HTMLElement).textContent = CMDS[nc].caution;
         (this.hudEl.querySelector('#dkE') as HTMLElement).textContent = '';
         (this.hudEl.querySelector('#dkN') as HTMLElement).textContent = `${this.i + 1}/${TOTAL}`;
@@ -152,7 +152,7 @@ export class DrillAct implements Activity {
     // npc reactions & animation
     for (let k = this.npcDue.length - 1; k >= 0; k--) {
       const d = this.npcDue[k]; d.at -= dt;
-      if (d.at <= 0) { this.act(d.s, d.cmd); this.npcDue.splice(k, 1); if (k === 0) c.sfx.stamp(); }
+      if (d.at <= 0) { this.act(d.s, d.cmd); this.npcDue.splice(k, 1); if (k === 0) c.sfx.stamp(10); }
     }
     for (const s of [...this.squad, this.instructor]) {
       const st = this.saluteT.get(s);

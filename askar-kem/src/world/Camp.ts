@@ -560,3 +560,20 @@ export function truck(): Group {
   }
   return g;
 }
+
+export type Surface = 'hard' | 'grass' | 'gravel' | 'jungle' | 'wood';
+/** what the ground is made of at (x, z), for footstep sounds */
+export function surfaceAt(x: number, z: number): Surface {
+  if (x > 300 && z > 300) return 'wood'; // inspection room
+  if (z > 124.5) return Math.abs(x) < 6 ? 'hard' : 'grass';
+  if (x < -104) return 'jungle';
+  if (Math.abs(x) < 4.2 && z > -27 && z < 124) return 'hard';
+  if (Math.abs(z + 10) < 4.2 && x > -105 && x < 95) return 'hard';
+  if (x > -17.5 && x < -2.5 && z > 30 && z < 70) return 'hard';
+  if (x > 7.5 && x < 62.5 && z > 27.5 && z < 72.5) return 'hard';
+  const { cx, cz, half, r } = TRACK;
+  const dx = Math.max(0, Math.abs(x - cx) - half);
+  if (Math.abs(Math.hypot(dx, z - cz) - r) < 3.2) return 'gravel';
+  if (Math.abs(x - RANGE.x) < 14 && z < RANGE.line + 4 && z > RANGE.line - 110) return 'gravel';
+  return 'grass';
+}

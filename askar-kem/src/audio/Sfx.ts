@@ -1,4 +1,27 @@
-// Procedural sound effects with the Web Audio API (no audio files).
+// Sound: recorded voice lines and effects in public/audio (loaded at start),
+// with procedural Web Audio sounds and speechSynthesis as the fallback.
+import type { Surface } from '../world/Camp';
+
+const CLIPS = ['c_platun', 'e_sedia', 'c_senang', 'e_diri', 'c_kanan', 'c_kiri', 'c_belakang', 'e_pusing', 'c_hormat', 'e_hormat',
+  'kawad_intro', 'bilik_sedia', 'cepat_jalan', 'perlahan_jalan', 'gerak', 'laju',
+  'p_kanan', 'p_kiri', 'p_pusing', 'p_hormat', 'p_bahu', 'p_hormatpanji', 'p_senjata', 'p_pandang', 'p_ekanan', 'p_ehadapan',
+  'muat', 'tembak', 'henti_tembak', 'para_berdiri', 'para_pergi', 'hafal', 'loceng',
+  'henti_pas', 'silakan', 'polis_lesen', 'polis_laju', 'cheer', 'door', 'bugle'] as const;
+export type Clip = typeof CLIPS[number];
+/** spoken text (normalised) -> clip; 'p:' marks the parade commander's voice */
+const LINES: Record<string, Clip> = {
+  'platun': 'c_platun', 'sedia': 'e_sedia', 'senang': 'c_senang', 'diri': 'e_diri', 'ke kanan': 'c_kanan', 'ke kiri': 'c_kiri',
+  'ke belakang': 'c_belakang', 'pusing': 'e_pusing', 'hadapan beri': 'c_hormat', 'hormat': 'e_hormat',
+  'platun bersedia untuk kawad': 'kawad_intro', 'bilik sedia': 'bilik_sedia', 'muat lima butir sedia': 'muat', 'tembak': 'tembak',
+  'berhenti tembak': 'henti_tembak', 'berdiri kaitkan tali statik': 'para_berdiri', 'pergi': 'para_pergi', 'hafal nombor ini': 'hafal',
+  'tekan loceng kalau mahu berhenti': 'loceng', 'cepat jalan': 'cepat_jalan', 'perlahan jalan': 'perlahan_jalan',
+  'gerak gerak jangan berhenti': 'gerak', 'lagi laju ayuh': 'laju', 'berhenti tunjukkan pas': 'henti_pas', 'baik silakan masuk': 'silakan',
+  'p:perbarisan ke kanan': 'p_kanan', 'p:perbarisan ke kiri': 'p_kiri', 'p:pusing': 'p_pusing', 'p:perbarisan hormat': 'p_hormat',
+  'p:perbarisan bahu': 'p_bahu', 'p:perbarisan hormat panji-panji': 'p_hormatpanji', 'p:senjata': 'p_senjata',
+  'p:perbarisan pandang ke': 'p_pandang', 'p:kanan': 'p_ekanan', 'p:hadapan': 'p_ehadapan',
+};
+const norm = (t: string) => t.toLowerCase().replace(/[…!.,?]/g, ' ').replace(/\s+/g, ' ').trim();
+
 export class Sfx {
   ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -6,6 +29,9 @@ export class Sfx {
   muted = false;
   voice = true;
   private ambT = 0;
+  private clips = new Map<string, AudioBuffer>();
+  private bus: GainNode | null = null;   // voices and outdoor sounds, with a parade-ground echo
+  private voiceSrc: AudioBufferSourceNode | null = null;
 
   start(): void {
     if (this.ctx) { void this.ctx.resume(); return; }
@@ -19,6 +45,46 @@ export class Sfx {
     this.noise = this.ctx.createBuffer(1, len, len);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    // outdoor echo: a short slap off the buildings, then a soft tail
+    const c = this.ctx, ir = c.createBuffer(2, Math.floor(c.sampleRate * 1.4), c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const b = ir.getChannelData(ch);
+      for (let i = 0; i < b.length; i++) {
+        const t = i / c.sampleRate;
+        b[i] = (Math.random() * 2 - 1) * Math.exp(-t * 4.5) * (t < 0.01 ? 0 : 0.5);
+        if (Math.abs(t - 0.13 - ch * 0.02) < 0.004) b[i] += (Math.random() * 2 - 1) * 0.9;
+      }
+    }
+    const conv = c.createConvolver(); conv.buffer = ir;
+    const wet = c.createGain(); wet.gain.value = 0.22;
+    this.bus = c.createGain();
+    this.bus.connect(this.master); this.bus.connect(conv); conv.connect(wet); wet.connect(this.master);
+    void this.loadClips();
+  }
+  private async loadClips(): Promise<void> {
+    const c = this.ctx; if (!c) return;
+    await Promise.all(CLIPS.map(async n => {
+      try {
+        const r = await fetch(`./audio/${n}.mp3`); if (!r.ok) return;
+        this.clips.set(n, await c.decodeAudioData(await r.arrayBuffer()));
+      } catch { /* missing or undecodable: keep the fallback */ }
+    }));
+  }
+  has(n: Clip): boolean { return this.clips.has(n); }
+  /** seconds the recorded version of a spoken line lasts (0 when it would use the speech engine) */
+  lineLen(text: string): number {
+    const panji = text.startsWith('p:'); const t = panji ? text.slice(2) : text;
+    const clip = LINES[(panji ? 'p:' : '') + norm(t)];
+    return clip ? this.clips.get(clip)?.duration ?? 0 : 0;
+  }
+  /** play a recorded clip; false when it is not loaded (use a fallback) */
+  play(n: Clip, vol = 1, rate = 1, at = 0, echo = true, max = 0): boolean {
+    const c = this.ctx, buf = this.clips.get(n); if (!c || !buf || !this.master || this.muted) return false;
+    const src = c.createBufferSource(), g = c.createGain(); src.buffer = buf; src.playbackRate.value = rate;
+    const t = c.currentTime + at; g.gain.setValueAtTime(vol, t);
+    src.connect(g); g.connect(echo && this.bus ? this.bus : this.master); src.start(t);
+    if (max > 0) { g.gain.setValueAtTime(vol, t + max - 0.6); g.gain.linearRampToValueAtTime(0, t + max); src.stop(t + max + 0.05); }
+    return true;
   }
   setMuted(m: boolean): void {
     this.muted = m;
@@ -57,15 +123,101 @@ export class Sfx {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.09, t + 0.02); g.gain.setValueAtTime(0.09, t + len - 0.05); g.gain.linearRampToValueAtTime(0, t + len);
     o.connect(g); g.connect(this.master); o.start(t); lfo.start(t); o.stop(t + len); lfo.stop(t + len);
   }
-  shot(): void {
-    this.burst(0.35, 1800, 0.6, 0.9);
-    this.burst(0.6, 300, 0.8, 0.7, 0, 'lowpass');
-    this.tone(90, 0.25, 'sine', 0.5, 0, -50);
-    this.burst(1.2, 600, 0.4, 0.12, 0.12); // echo off the berm
+  /** filtered noise hit with its own gain, into the echo bus or dry */
+  private hit(len: number, freq: number, q: number, vol: number, at = 0, type: BiquadFilterType = 'bandpass', echo = false, attack = 0.002): void {
+    const c = this.ctx; if (!c || !this.master || !this.noise) return;
+    const t = c.currentTime + at;
+    const s = c.createBufferSource(); s.buffer = this.noise; s.playbackRate.value = 0.8 + Math.random() * 0.4;
+    const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + attack + len);
+    s.connect(f); f.connect(g); g.connect(echo && this.bus ? this.bus : this.master); s.start(t, Math.random() * 0.8); s.stop(t + attack + len + 0.05);
   }
-  step(run: boolean): void { this.burst(0.06, run ? 900 : 600, 1.2, run ? 0.09 : 0.05); }
-  stamp(): void { this.burst(0.12, 400, 1, 0.35); this.tone(80, 0.12, 'sine', 0.25); }
-  door(): void { this.burst(0.25, 300, 2, 0.2); this.tone(140, 0.2, 'triangle', 0.1, 0.05); }
+  private thump(freq: number, len: number, vol: number, at = 0, echo = false): void {
+    const c = this.ctx; if (!c || !this.master) return;
+    const t = c.currentTime + at, o = c.createOscillator(), g = c.createGain();
+    o.frequency.setValueAtTime(freq * 1.6, t); o.frequency.exponentialRampToValueAtTime(freq, t + 0.03);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    o.connect(g); g.connect(echo && this.bus ? this.bus : this.master); o.start(t); o.stop(t + len + 0.02);
+  }
+  /** rifle: supersonic crack, muzzle boom, then the echo off the berm */
+  shot(): void {
+    this.hit(0.05, 3200, 0.5, 1.0, 0, 'highpass');
+    this.hit(0.4, 900, 0.5, 0.9, 0.004, 'bandpass', true);
+    this.hit(0.7, 260, 0.7, 0.8, 0.002, 'lowpass', true);
+    this.thump(70, 0.35, 0.7, 0, true);
+    this.hit(1.4, 500, 0.4, 0.14, 0.18, 'bandpass', true, 0.05);
+    this.hit(1.8, 350, 0.4, 0.07, 0.55, 'lowpass', false, 0.1);
+  }
+  private stepN = 0;
+  /** one boot footstep: heel strike, then the sole roll, coloured by the ground */
+  step(run: boolean, surf: Surface = 'hard', vol = 1): void {
+    const v = (run ? 1.35 : 1) * vol * (0.85 + Math.random() * 0.3), p = 0.9 + Math.random() * 0.2;
+    this.stepN++;
+    switch (surf) {
+      case 'hard':
+        this.thump(95 * p, 0.07, 0.22 * v);
+        this.hit(0.035, 2600 * p, 1.4, 0.16 * v);
+        this.hit(0.06, 1200 * p, 0.9, 0.09 * v, 0.03 + Math.random() * 0.02);
+        break;
+      case 'wood':
+        this.thump(130 * p, 0.12, 0.25 * v);
+        this.hit(0.05, 1700 * p, 2, 0.12 * v);
+        this.hit(0.05, 900 * p, 2, 0.06 * v, 0.04);
+        break;
+      case 'gravel':
+        this.thump(80 * p, 0.06, 0.12 * v);
+        for (let i = 0; i < 7; i++) this.hit(0.02 + Math.random() * 0.02, 2500 + Math.random() * 3000, 3, (0.05 + Math.random() * 0.06) * v, Math.random() * 0.12);
+        break;
+      case 'jungle':
+        this.thump(70 * p, 0.08, 0.14 * v);
+        this.hit(0.16, 3500 * p, 0.6, 0.07 * v, 0, 'bandpass', false, 0.02);
+        for (let i = 0; i < 3; i++) this.hit(0.015, 4500 + Math.random() * 2500, 4, 0.06 * v * Math.random(), 0.03 + Math.random() * 0.15);
+        break;
+      default: // grass
+        this.thump(75 * p, 0.07, 0.12 * v);
+        this.hit(0.12, 2800 * p, 0.5, 0.06 * v, 0, 'highpass', false, 0.015);
+    }
+    // webbing and kit rattle when running
+    if (run && this.stepN % 2 === 0) { this.hit(0.03, 5200, 6, 0.025 * vol, 0.02); this.hit(0.03, 3900, 6, 0.02 * vol, 0.05); }
+  }
+  /** a single sharp boot stamp; squad = how many boots land together */
+  stamp(squad = 1): void {
+    const n = Math.max(1, Math.min(12, squad));
+    for (let i = 0; i < n; i++) {
+      const at = i === 0 ? 0 : (Math.random() - 0.4) * 0.03 + 0.012;
+      const v = i === 0 ? 1 : 0.55;
+      this.thump(85 + Math.random() * 20, 0.12, 0.3 * v, Math.max(0, at), true);
+      this.hit(0.05, 2200 + Math.random() * 600, 1, 0.22 * v, Math.max(0, at), 'bandpass', true);
+      this.hit(0.07, 700, 0.8, 0.12 * v, Math.max(0, at) + 0.005, 'bandpass', true);
+    }
+  }
+  /** many boots marching a pace together (one footfall of the whole squad) */
+  march(n: number, vol = 1): void {
+    for (let i = 0; i < Math.min(14, n); i++) {
+      const at = Math.random() * 0.05;
+      this.thump(85 + Math.random() * 25, 0.06, 0.07 * vol, at, true);
+      this.hit(0.04, 2000 + Math.random() * 1200, 1.2, 0.05 * vol, at, 'bandpass', true);
+    }
+  }
+  door(): void { if (this.play('door', 0.8, 0.95 + Math.random() * 0.1, 0, false)) return; this.burst(0.25, 300, 2, 0.2); this.tone(140, 0.2, 'triangle', 0.1, 0.05); }
+  private br: { n: AudioBufferSourceNode; f: BiquadFilterNode; g: GainNode; ph: number } | null = null;
+  /** heavy breathing loop while exerting; level 0..1, rate = breaths per second */
+  breath(level: number, rate = 0.7, dt = 0.016): void {
+    const c = this.ctx; if (!c || !this.master || !this.noise) return;
+    if (!this.br && level > 0.05) {
+      const n = c.createBufferSource(); n.buffer = this.noise; n.loop = true;
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1100; f.Q.value = 0.8;
+      const g = c.createGain(); g.gain.value = 0; n.connect(f); f.connect(g); g.connect(this.master); n.start();
+      this.br = { n, f, g, ph: 0 };
+    }
+    if (!this.br) return;
+    const b = this.br; b.ph += dt * rate;
+    const cyc = b.ph % 1, inhale = cyc < 0.42;
+    const env = inhale ? Math.sin(cyc / 0.42 * Math.PI) * 0.6 : Math.sin((cyc - 0.42) / 0.58 * Math.PI);
+    const t = c.currentTime;
+    b.g.gain.setTargetAtTime(level * env * 0.09, t, 0.03);
+    b.f.frequency.setTargetAtTime(inhale ? 1500 : 800, t, 0.05);
+  }
   private eng: { o: OscillatorNode; o2: OscillatorNode; g: GainNode; f: BiquadFilterNode } | null = null;
   /** continuous diesel hum while driving; load 0..1 raises pitch */
   drive(on: boolean, load: number, heavy: boolean): void {
@@ -89,7 +241,7 @@ export class Sfx {
     const n = [523, 587, 659, 523, 784, 698, 659, 587];
     n.forEach((f, i) => { this.tone(f, 0.42, 'triangle', 0.06, i * 0.45); this.tone(f / 2, 0.42, 'sawtooth', 0.025, i * 0.45); });
   }
-  cheer(): void { for (let i = 0; i < 6; i++) this.burst(0.5, 900 + i * 200, 0.6, 0.08, i * 0.05); }
+  cheer(): void { if (this.play('cheer', 0.9, 1, 0, false, 9)) return; for (let i = 0; i < 6; i++) this.burst(0.5, 900 + i * 200, 0.6, 0.08, i * 0.05); }
   private hum: { o: OscillatorNode; g: GainNode; n: AudioBufferSourceNode; ng: GainNode } | null = null;
   /** aircraft drone / rushing wind loop, level 0..1 for each */
   air(engine: number, wind: number): void {
@@ -109,7 +261,9 @@ export class Sfx {
   horn(): void { this.tone(415, 0.5, 'square', 0.12); this.tone(523, 0.5, 'square', 0.1); }
   engine(on: boolean): void { if (on) { this.burst(1.6, 120, 1, 0.25, 0, 'lowpass'); this.tone(55, 1.4, 'sawtooth', 0.05); } }
   /** short bugle call (original motif on the notes a bugle can play) */
-  bugle(): void {
+  bugle(long = false): void {
+    if (long && this.play('bugle', 0.75, 1, 0, true)) return;
+    if (!long && this.play('bugle', 0.75, 1, 0, true, 5)) return;
     const n = [392, 523, 659, 784, 659, 523, 659, 784, 1046];
     const d = [0.18, 0.18, 0.18, 0.5, 0.18, 0.18, 0.18, 0.4, 0.9];
     let at = 0;
@@ -127,8 +281,22 @@ export class Sfx {
       if (jungle) this.tone(f * 0.7, 0.2, 'sine', 0.025, 0.15, 300);
     }
   }
+  /** a spoken line: the recorded voice when there is one, else the device's speech engine. 'p:' = parade commander */
   say(text: string, rate = 1.05): void {
-    if (this.muted || !this.voice || !('speechSynthesis' in window)) return;
+    if (this.muted || !this.voice) return;
+    const panji = text.startsWith('p:'); if (panji) text = text.slice(2);
+    let key = (panji ? 'p:' : '') + norm(text);
+    if (/^jarak \d+ meter/.test(key)) key = 'muat lima butir sedia';
+    const clip = LINES[key] ?? (panji ? LINES[norm(text)] : undefined);
+    if (clip && this.clips.has(clip)) {
+      try { this.voiceSrc?.stop(); } catch { /* already ended */ }
+      const c = this.ctx!, src = c.createBufferSource(), g = c.createGain();
+      src.buffer = this.clips.get(clip)!; g.gain.value = panji ? 1.1 : 1;
+      src.connect(g); g.connect(this.bus ?? this.master!); src.start();
+      this.voiceSrc = src;
+      return;
+    }
+    if (!('speechSynthesis' in window)) return;
     try {
       const u = new SpeechSynthesisUtterance(text);
       const v = speechSynthesis.getVoices().find(x => /^(ms|id)/i.test(x.lang));
