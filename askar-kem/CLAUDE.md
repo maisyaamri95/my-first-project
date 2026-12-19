@@ -275,3 +275,4 @@ The camp, units and names are fictional, with no official crests. The UI languag
 - **Audit** (`openAudit(kind, done)` in main): `kote` (weapons), `stor` (QM kit), `akaun` (canteen + welfare fund). 6 rows; 2–3 differ from the register. For each row pick Sepadan / Kurang / Lebih, then sign (75 s timer). `auditVerdict` gives kepimpinan +2 / disiplin +1 at ≥5/6, else disiplin -1 and names the missed rows.
   - Pejabat Kompeni: "Bantu audit stor / akaun" once a day (kind by `day % 3`, 45 min).
   - Event `audit`: surprise audit, report to the kompeni within 120 s.
+- Officer cadets are commissioned automatically at lights out on day 1 (`endDay`); that night report has a button to attend the ceremony next morning. Debug: `askar.endDay(false)`.

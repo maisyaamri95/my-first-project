@@ -821,7 +821,7 @@ function endDay(forced: boolean): void {
   if (s.path === 'pegawai' && s.rank === 0) {
     s.rank = 1; s.late = 0; s.lastEval = day + 1;
     s.log.push({ day, text: `Dinaikkan pangkat ke ${rankOf(s).name}` }, { day, text: 'Istiadat Pentauliahan Pegawai' });
-    commLine = `<p class="medal">⚔️ <b>Istiadat Pentauliahan Pegawai</b></p><p class="fine">Latihan kadet tamat. Di padang kawad, kadet berbaris dalam Pakaian Istiadat. Pedang dihunus, panji-panji dibawa masuk, dan anda melafazkan ikrar taat setia kepada Raja dan Negara. Kini anda <b>${rankOf(s).name}</b>, pegawai bertauliah. Gaji harian kini ${rm(rankOf(s).pay)}.</p>`;
+    commLine = `<p class="medal">⚔️ <b>Istiadat Pentauliahan Pegawai</b></p><p class="fine">Latihan kadet tamat. Di padang kawad, kadet berbaris dalam Pakaian Istiadat. Pedang dihunus, panji-panji dibawa masuk, dan anda melafazkan ikrar taat setia kepada Raja dan Negara. Kini anda <b>${rankOf(s).name}</b>, pegawai bertauliah. Gaji harian kini ${rm(rankOf(s).pay)}.</p><button class="wide" id="bCer2">🎖 Hadiri Majlis Pemakaian Pangkat (pagi esok)</button>`;
   }
   s.day++; s.time = 5 * 60 + 30; s.energy = 100; s.done = []; s.dayStats = {}; s.hormat = 0; s.solat = [];
   rollIssue(s);
@@ -832,7 +832,11 @@ function endDay(forced: boolean): void {
     <p>${forced ? 'Anda tak masuk berek sebelum 2300. Disiplin -5.<br>' : ''}${absentAll.length ? `Tidak hadir: ${absentAll.join(', ')} (disiplin -6 setiap satu)<br>` : 'Semua aktiviti dihadiri. Bagus!<br>'}</p>
     <p class="chg">${chg || 'Tiada perubahan statistik hari ini'}</p>
     <p>${squadLine}${postLine}Gaji harian masuk: <b>+${rm(pay)}</b> · Duit: ${rm(s.money)}</p>${commLine}
-    <button class="go2 wide" data-close>Bangun: Hari ${s.day}, 0530</button>`, () => { sfx.bugle(); });
+    <button class="go2 wide" data-close>Bangun: Hari ${s.day}, 0530</button>`, root => {
+      sfx.bugle();
+      const c2 = root.querySelector('#bCer2') as HTMLElement | null;
+      if (c2) c2.onclick = () => { closeModal(); startAct({ id: `pangkat${s.day}_${s.rank}`, act: 'pangkat', place: 'padang', at: s.time, dur: 20, label: 'Majlis Pemakaian Pangkat' }); };
+    });
 }
 
 // ---------------------------------------------------------------- anak buah (subordinates' welfare)
@@ -1906,7 +1910,7 @@ function frame(now: number): void {
   startAct: (id: string) => { const it = today().find(i => i.act === id) ?? { id, act: id as ActId, place: 'padang', at: save!.time, dur: 30, label: id } as SchedItem; startAct(it); },
   openSquad, takeCourse,
   fireEvent: (k: string, arg = 0) => fireEvent({ kind: k as DayEvent['kind'], at: save!.time, arg }), get evt() { return evt; }, chooseAct: (id: string) => { const it = today().find(i => i.act === id); if (it) chooseAct(it); },
-  setTime: (m: number) => { save!.time = m; }, closeModal, newGame: (n: string, p: Path, k: Kor = 'infantri', g: 'L' | 'P' = 'L') => { save = newSave(n, p, 1, k); save.gender = g; startGame(false); },
+  setTime: (m: number) => { save!.time = m; }, closeModal, endDay, newGame: (n: string, p: Path, k: Kor = 'infantri', g: 'L' | 'P' = 'L') => { save = newSave(n, p, 1, k); save.gender = g; startGame(false); },
   setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; },
   vehicles, town, enterVehicle, exitVehicle, get driving() { return driving; }, get mission() { return mission; }, startMission: (id: string) => startMission(MISSIONS.find(m => m.id === id)!), openHQ, openCareer, openOps,
   doSalute, get salutePrompt() { return salutePrompt; }, get cer() { return cer; }, openSchedule, openFile,
