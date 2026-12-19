@@ -96,7 +96,22 @@ const talked = new Set<string>();
 // ---------------------------------------------------------------- UI helpers
 const toastEl = $('toast');
 let toastT = 0;
-const toast = (m: string) => { toastEl.innerHTML = m; toastEl.classList.add('on'); toastT = 3; };
+/** messages sit at the top, just under whatever HUD is showing, so they never cover the buttons at the bottom */
+const placeToast = () => {
+  const vh = innerHeight; let y = 0;
+  const boxes: Element[] = document.body.classList.contains('in-act') ? [...hudAct.querySelectorAll(':scope > * > *, :scope > *')] : [$('hud')];
+  for (const b of boxes) { const r = b.getBoundingClientRect(); if (r.height > 0 && r.height < vh * 0.45 && r.top < vh * 0.35 && r.width < innerWidth * 0.98 + 1) y = Math.max(y, r.bottom); }
+  toastEl.style.top = `${Math.min(vh * 0.45, Math.max(70, y + 10))}px`;
+  // keep clear of a tall side card (e.g. the gate-duty rules panel in landscape)
+  let lo = 0, hi = innerWidth;
+  if (document.body.classList.contains('in-act')) for (const b of hudAct.querySelectorAll('.side')) {
+    const r = b.getBoundingClientRect(); if (r.width === 0 || r.width > innerWidth * 0.6) continue;
+    if (r.left < innerWidth / 2) lo = Math.max(lo, r.right); else hi = Math.min(hi, r.left);
+  }
+  toastEl.style.left = `${(lo + hi) / 2}px`;
+  toastEl.style.maxWidth = `${Math.max(200, hi - lo - 20)}px`;
+};
+const toast = (m: string) => { toastEl.innerHTML = m; placeToast(); toastEl.classList.add('on'); toastT = 3; };
 const modal = $('modal'), modalBody = $('modalBody');
 let modalOpen = false;
 const openModal = (html: string, wire?: (root: HTMLElement) => void) => {
