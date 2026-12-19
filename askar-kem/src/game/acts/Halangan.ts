@@ -91,7 +91,7 @@ const HELP: Record<Kind, [string, string]> = {
   tayar: ['Tekan <b>A</b> dan <b>D</b> berselang-seli, kaki dalam tayar', 'Tekan <b>◀</b> dan <b>▶</b> berselang-seli'],
   tembok: ['Tekan <b>SPACE</b> bertubi-tubi untuk panjat', 'Ketik <b>PANJAT</b> bertubi-tubi'],
   kawat: ['Merangkak: <b>A</b> / <b>D</b> berselang-seli. Jangan angkat kepala!', 'Merangkak: <b>◀</b> / <b>▶</b> berselang-seli'],
-  titian: ['Tahan <b>W</b> untuk melangkah, imbang dengan <b>A</b> / <b>D</b>', 'Tahan <b>LARI</b> untuk melangkah, imbang dengan <b>◀</b> / <b>▶</b>'],
+  titian: ['Penanda putih = berat badan. Jaga dalam hijau dengan <b>A</b> / <b>D</b>. <b>W</b> = langkah laju', 'Penanda putih = berat badan. Jaga dalam hijau dengan <b>◀</b> / <b>▶</b> (tekan atau tahan). <b>LARI</b> = langkah laju'],
   parit: ['Tekan <b>SPACE</b> bila penanda dalam zon hijau', 'Ketik <b>LOMPAT</b> bila penanda dalam zon hijau'],
   tali: ['Tangan kiri, tangan kanan: <b>A</b> / <b>D</b> berselang-seli', 'Tangan kiri, kanan: <b>◀</b> / <b>▶</b> berselang-seli'],
   tangga: ['Ikut rentak: <b>A</b> / <b>D</b> bila bulatan menyala. Lambat sangat = jatuh', 'Ikut rentak: <b>◀</b> / <b>▶</b> bila bulatan menyala'],
@@ -113,6 +113,7 @@ export class HalanganAct implements Activity {
   private prog = 0;         // 0..1 progress inside a station
   private lastSide = '';
   private bal = 0; private balV = 0;
+  private holdL = false; private holdR = false; private wobbleT = 0;
   private jumpPh = 0;
   private beat = 0;
   private falls = 0;
@@ -146,8 +147,13 @@ export class HalanganAct implements Activity {
     c.hud.appendChild(this.hudEl);
     this.sub = this.hudEl.querySelector('#hlSub') as HTMLElement;
     if (c.input.touch) {
-      padBtn(c, '◀', () => this.pend.push('KeyA'));
-      padBtn(c, '▶', () => this.pend.push('KeyD'));
+      // the arrows also count while held (for the beam), not only on the tap
+      const bl = padBtn(c, '◀', () => { this.pend.push('KeyA'); this.holdL = true; });
+      const br = padBtn(c, '▶', () => { this.pend.push('KeyD'); this.holdR = true; });
+      for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) {
+        bl.addEventListener(ev, () => { this.holdL = false; });
+        br.addEventListener(ev, () => { this.holdR = false; });
+      }
       padBtn(c, 'PANJAT / LOMPAT', () => this.pend.push('Space'), 'sm');
       const r = document.createElement('button'); r.textContent = 'LARI'; r.className = 'hot'; c.input.hold(r, 'run'); c.pad.appendChild(r);
     }
@@ -235,14 +241,22 @@ export class HalanganAct implements Activity {
         break;
       }
       case 'titian': {
+        // the white marker is where your weight is: ◀/A shifts it left, ▶/D shifts it right.
+        // Keep it in the green. Holding W/LARI walks faster but wobbles more; without it you
+        // still edge forward slowly.
         const go = inp.down('KeyW', 'ArrowUp') || inp.run() || inp.joyY > 0.3;
-        const steer = (inp.down('KeyD') ? 1 : 0) - (inp.down('KeyA') ? 1 : 0) + (this.pend.includes('KeyD') ? 1.2 : 0) - (this.pend.includes('KeyA') ? 1.2 : 0);
-        this.balV += ((Math.random() - 0.5) * (go ? 7 : 3) + this.bal * 1.6 - steer * 5) * dt;
-        this.balV *= 1 - dt * 1.2;
+        const steer = clamp((inp.down('KeyD', 'ArrowRight') || this.holdR ? 1 : 0) - (inp.down('KeyA', 'ArrowLeft') || this.holdL ? 1 : 0) + (Math.abs(inp.joyX) > 0.25 ? inp.joyX : 0), -1, 1);
+        if (this.key('KeyD') || this.key('ArrowRight')) this.balV += 0.45;
+        if (this.key('KeyA') || this.key('ArrowLeft')) this.balV -= 0.45;
+        const drift = Math.sin(this.t * 1.3) * 0.5 + Math.sin(this.t * 3.1 + 1) * 0.35 + (Math.random() - 0.5) * 2;
+        this.balV += (drift * (go ? 2.6 : 1.6) + this.bal * 1.6 + steer * 3.4) * dt;
+        this.balV *= 1 - Math.min(0.9, dt * 2.6);
         this.bal += this.balV * dt;
-        if (go) this.prog += dt / 5.5 * tiredK;
-        html = `<div class="balance"><i style="left:${50 + clamp(this.bal, -1, 1) * 46}%"></i></div>`;
-        if (Math.abs(this.bal) > 1) { this.fall('Hilang imbangan, jatuh dari titian! Naik semula. +8 s', 8); this.prog = 0; this.bal = 0; this.balV = 0; }
+        this.prog += dt / (go ? 4.5 : 9) * tiredK;
+        if (Math.abs(this.bal) > 0.7) { this.wobbleT -= dt; if (this.wobbleT <= 0) { this.wobbleT = 0.45; c.sfx.beep(520, 0.04); } }
+        const side = this.bal > 0.25 ? 'Condong ke kanan → tekan A / ◀' : this.bal < -0.25 ? 'Condong ke kiri → tekan D / ▶' : 'Stabil. Teruskan!';
+        html = `<div class="balance"><i style="left:${50 + clamp(this.bal, -1, 1) * 46}%"></i></div><small class="bal-tip">${side}</small>`;
+        if (Math.abs(this.bal) > 1.1) { this.fall('Hilang imbangan, jatuh dari titian! Naik semula. +6 s', 6); this.prog = Math.max(0, this.prog - 0.25); this.bal = 0; this.balV = 0; }
         break;
       }
       case 'parit': {
