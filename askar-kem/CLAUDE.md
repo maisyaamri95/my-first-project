@@ -225,3 +225,14 @@ The camp, units and names are fictional, with no official crests. The UI languag
 - A side-view strip test lived in a temporary `gait.html` (not committed): step `move`/`sync` at 1/60 s and render frames side by side.
 - Phase 13b: firmer, squarer gait (less hip drop/sway and torso roll, arm lag 0.14 rad, stiffer arm springs, slightly bent elbows).
 - Titian (Halangan) fix: the steering direction was inverted. Now the white marker is the body's weight: A/◀ moves it left, D/▶ right; touch arrows count while held (`holdL/holdR`) and taps add an impulse; joystick X works too. You edge forward without W (9 s) and faster with it (4.5 s). Fall at |bal| > 1.1 costs 6 s and a quarter of progress. A tip under the bar says which way to press; a beep warns past 0.7. Tuned by simulation: no input falls ~70%, a player reacting in 0.4 s almost never falls.
+
+## Phase 14: RKAT, panglima visit, mentors, celoreng from the fabric photo
+- **RKAT Bukit Gajah** (`src/world/Rkat.ts`, `buildRkat`): annex east of the camp (x 110–230, z -20–124) behind its own fence; gate at (110, 23) through a gap in the inner fence (z 20–26).
+  - Flats Blok A/B, Kedai Runcit Kak Ton (224, 2), terrace rows at (140, 42) and (200, 42) (unit No. 1 is the player's house, door (124, 36)), playground (200, 66), SK Bukit Gajah (140, 100), Tadika (190, 100), Surau An-Nur (210, 100). All names fictional.
+  - Hip roofs: the 4-sided cone is rotated inside a parent group and the parent is scaled (scaling the rotated cone directly skews it).
+  - Residents (`Person`): Ustazah Nurul (`openUstazah`), Cikgu Zainal (`openSekolah`, weekly "Jom Kenal Tentera" quiz), wives in baju kurung + tudung (`Soldier.setWoman`), kids (`setKid`), Kak Ton. Animated within 140 m.
+  - `openHome` (rank ≥ 1): makan malam 1900–2130, tolong anak, tidur di rumah (ends the day), rehat. Once-a-day flags in `save.daily`.
+- **Lawatan Panglima** (`acts/Panglima.ts`): Tuesday 1000 every second week (first on day 2), at the padang. Guard of honour: salute on the command (H/E within 2.6 s), stand still during inspection, answer 2 questions, amanat. Medal Kawad Terbaik at ≥ 95.
+- **Mentor**: Pejabat Kompeni → Ketua Platun (llp) / Ketua Kompeni (pegawai), once a day, 2 questions.
+- **Lawatan sambil belajar** event: a school bus and pupils appear at the asset park (`rkat.visit`).
+- **Celoreng**: `camoTex` follows the player's fabric photo: green ground, sand ~40 %, brown ~24 %, a few navy pixels, 4 px digital cells and a ripstop grid every 16 px.

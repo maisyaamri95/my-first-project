@@ -24,6 +24,7 @@ import { DrillAct } from './game/acts/Drill';
 import { RangeAct } from './game/acts/Range';
 import { NavAct } from './game/acts/Nav';
 import { ClassAct } from './game/acts/Class';
+import { PanglimaAct } from './game/acts/Panglima';
 import { GuardAct } from './game/acts/Guard';
 import { PeriksaAct } from './game/acts/Periksa';
 import { PanjiAct } from './game/acts/Panji';
@@ -38,6 +39,7 @@ import { ISSUES, rollIssue, hasSquad, squadMoral, squadTitle } from './game/Squa
 import { EV_INFO, CEDERA_SPOTS, HANTAR_TO, FIRST_AID, ULAR_OPTS, rollEvents, type DayEvent } from './game/Events';
 import { drawInsignia } from './ui/Insignia';
 import { buildTown, TOWN, outsideCamp, speedLimit } from './world/Town';
+import { buildRkat, RKAT, type Person } from './world/Rkat';
 import { Vehicle, SPECS } from './game/Drive';
 import { MISSIONS, SCRIPTS, CIV_TALK, type Mission, type Line } from './game/Missions';
 
@@ -92,6 +94,7 @@ let player = new Soldier(scene, SKINS[save?.skin ?? 1]);
 player.place(PLACES.spawn.x, PLACES.spawn.z, Math.PI / 2);
 const world = { colliders: camp.colliders, treeHit: camp.treeHit };
 const town = buildTown(scene, camp.colliders);
+const rkat = buildRkat(scene, camp.colliders);
 buildCourse(scene);
 const boards = buildBoards(scene);
 void loadOwn(); // the player's own emblem images, if any (redraws emblems once loaded)
@@ -202,6 +205,9 @@ function drawMini(markerAt: Vector3 | null): void {
   for (const b of camp.colliders) if ((b.maxX - b.minX) > 2 && (b.maxZ - b.minZ) > 2 && (b.maxX - b.minX) < 60) mg.fillRect(X(b.minX), Z(b.minZ), (b.maxX - b.minX) * sc, (b.maxZ - b.minZ) * sc);
   mg.strokeStyle = 'rgba(255,255,255,.35)'; mg.lineWidth = 1;
   mg.strokeRect(X(-110), Z(-150), 220 * sc, 274 * sc);
+  mg.strokeRect(X(110), Z(-20), 120 * sc, 144 * sc);
+  mg.fillStyle = '#5b5d60'; mg.fillRect(X(4), Z(20.5), 106 * sc, 5 * sc); mg.fillRect(X(110), Z(19.5), 116 * sc, 7 * sc); mg.fillRect(X(167), Z(-16), 6 * sc, 136 * sc);
+  mg.fillStyle = 'rgba(255,255,255,.7)'; mg.font = `700 ${Math.max(9, 11)}px Chakra Petch`; mg.textAlign = 'center'; mg.fillText('RKAT', X(170), Z(-24));
   if (markerAt) { mg.fillStyle = '#ffd21f'; mg.beginPath(); mg.arc(X(markerAt.x), Z(markerAt.z), 6, 0, 7); mg.fill(); }
   mg.restore();
   if (markerAt) {
@@ -292,6 +298,7 @@ function makeAct(id: ActId): Activity {
     case 'navigasi': return new NavAct(c);
     case 'kelas': return new ClassAct(c);
     case 'agama': return new ClassAct(c, 'agama');
+    case 'panglima': return new PanglimaAct(c);
     case 'kawalan': return new GuardAct(c);
     case 'periksa': return new PeriksaAct(c);
     case 'panji': return new PanjiAct(c);
@@ -312,7 +319,7 @@ function startAct(it: SchedItem): void {
   hudAct.innerHTML = ''; pad.innerHTML = '';
   document.body.classList.add('in-act');
   act = makeAct(it.act);
-  const dress: Partial<Record<ActId, Dress>> = { larian: 'pt', navigasi: 'hutan', menembak: 'tempur', panji: 'istiadat', para: 'tempur', komando: 'tempur', halangan: 'pt', rondaan: 'hutan', kelas: 'kerja', agama: 'kerja' };
+  const dress: Partial<Record<ActId, Dress>> = { larian: 'pt', navigasi: 'hutan', menembak: 'tempur', panji: 'istiadat', para: 'tempur', komando: 'tempur', halangan: 'pt', rondaan: 'hutan', kelas: 'kerja', agama: 'kerja', panglima: 'istiadat' };
   player.setDress(dress[it.act] ?? 'celoreng');
   if (it.act === 'larian') npcs.list.slice(0, 5).forEach(n => n.setDress('pt'));
   mode = 'act';
@@ -354,7 +361,7 @@ function finishAct(r: Result): void {
     navigasi: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2], kelas: [PLACES.pejabat.x, PLACES.pejabat.z - 2.5, Math.PI], kawalan: [3, 112, Math.PI],
     periksa: [PLACES.berek.x + 2.5, PLACES.berek.z, Math.PI / 2],
     panji: [31, 64, 0], para: [TRACK.cx, TRACK.cz, 0], komando: [PLACES.trek.x, PLACES.trek.z + 3, Math.PI],
-    halangan: [PLACES.halangan.x, PLACES.halangan.z + 5, Math.PI], agama: [PLACES.masjid.x + 1.5, PLACES.masjid.z, Math.PI / 2], rondaan: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2],
+    halangan: [PLACES.halangan.x, PLACES.halangan.z + 5, Math.PI], agama: [PLACES.masjid.x + 1.5, PLACES.masjid.z, Math.PI / 2], panglima: [34, 60, 0], rondaan: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2],
   };
   const [bx, bz, bh] = back[it.act!];
   player.place(bx, bz, bh); player.pose = 'bebas'; player.marching = false; player.rifle.visible = false; player.root.visible = true; player.setDress('celoreng'); updateTab();
@@ -548,6 +555,75 @@ function openBoard(): void {
   });
 }
 
+// ---------------------------------------------------------------- RKAT (married quarters)
+const doneToday = (k: string) => (save!.daily ?? {})[k] === save!.day;
+const markToday = (k: string) => { const s = save!; (s.daily ??= {})[k] = s.day; };
+function talkResident(pp: Person): void {
+  pp.s.targetHeading = Math.atan2(player.pos.x - pp.s.pos.x, player.pos.z - pp.s.pos.z);
+  if (pp.role === 'ustazah') { openUstazah(); return; }
+  if (pp.role === 'cikgu') { openSekolah(); return; }
+  toast(`<b>${pp.name}:</b> ${pp.lines[Math.floor(Math.random() * pp.lines.length)]}`);
+}
+function openHome(): void {
+  const s = save!;
+  if (s.rank === 0) { openModal(`<h2>Rumah Keluarga (RKAT)</h2><p>Rumah ini diperuntukkan kepada anggota yang telah tamat latihan. Semasa latihan asas, ${s.path === 'pegawai' ? 'kadet' : 'rekrut'} tinggal di <b>berek</b>.</p><p class="fine">Naik pangkat dahulu untuk mendapat kuarters keluarga di RKAT.</p><button class="wide" data-close>Faham</button>`); return; }
+  const t = s.time, work = s.day % 7 !== 0 && s.day % 7 !== 6 && t >= 7 * 60 && t < 17 * 60;
+  const opt = (id: string, title: string, sub: string, ok: boolean) => `<button id="${id}" ${ok ? '' : 'disabled'}><b>${title}</b><small>${sub}</small></button>`;
+  openModal(`<h2>No. 1, Jalan Perwira 2</h2>
+    <p class="fine">Rumah teres kuarters keluarga. ${work ? 'Sekarang waktu bekerja: anggota sepatutnya berada di unit.' : 'Anak anda, Adik Amir, berlari ke pintu bila nampak anda balik.'}</p>
+    <div class="opts">
+      ${opt('hMakan', 'Makan malam bersama keluarga', doneToday('makan') ? 'Sudah hari ini' : '1900–2130 · tenaga +15', !doneToday('makan') && t >= 19 * 60 && t <= 21 * 60 + 30)}
+      ${opt('hAnak', 'Tolong anak buat kerja sekolah', doneToday('anak') ? 'Sudah hari ini' : 'Selepas 1700 · kepimpinan +1, imej +1', !doneToday('anak') && t >= 17 * 60 && t < 22 * 60)}
+      ${opt('hTidur', 'Tidur di rumah (tamat hari)', 'Selepas 2100 · ganti tidur di berek', t >= 21 * 60)}
+      ${opt('hRehat', 'Rehat sejam', 'Tenaga +15', !work && t < 21 * 60)}
+    </div><button class="wide" data-close>Keluar</button>`, root => {
+    const on = (id: string, fn: () => void) => { const b = root.querySelector('#' + id) as HTMLButtonElement | null; if (b) b.onclick = fn; };
+    on('hMakan', () => { markToday('makan'); s.energy = Math.min(100, s.energy + 15); s.time += 40; writeSave(s); renderHud(); closeModal(); sfx.ok(); toast('Nasi, ikan masak lemak dan sayur kangkung. Semua bercerita tentang hari masing-masing. Tenaga +15'); });
+    on('hAnak', () => { markToday('anak'); s.time += 45; addStat(s, 'kepimpinan', 1); s.imej = Math.min(100, s.imej + 1); writeSave(s); renderHud(); closeModal(); sfx.ok(); toast('Kerja rumah Matematik siap. "Terima kasih, ayah!" Kepimpinan +1'); });
+    on('hTidur', () => { closeModal(); endDay(false); });
+    on('hRehat', () => { s.energy = Math.min(100, s.energy + 15); s.time += 60; writeSave(s); renderHud(); closeModal(); toast('Rehat sejam di rumah. Tenaga +15'); });
+  });
+}
+function openKedai(): void {
+  const s = save!, done = doneToday('kedai');
+  openModal(`<h2>Kedai Runcit Kak Ton</h2><p class="fine">"Masuk, masuk! Anggota dapat diskaun lima peratus."</p>
+    <button class="go2 wide" id="kNL" ${done || s.money < 2 ? 'disabled' : ''}>${done ? 'Sudah beli hari ini' : 'Nasi lemak bungkus & teh o ais · RM2 (tenaga +10)'}</button><button class="wide" data-close>Tutup</button>`, root => {
+    const b = root.querySelector('#kNL') as HTMLButtonElement;
+    b.onclick = () => { markToday('kedai'); s.money -= 2; s.energy = Math.min(100, s.energy + 10); writeSave(s); renderHud(); closeModal(); sfx.cash(); toast('Sedap! Tenaga +10'); };
+  });
+}
+function openUstazah(): void {
+  const s = save!, done = doneToday('ustazah');
+  const moral = s.agama === 'moral';
+  openModal(`<h2>Ustazah Nurul</h2><p class="fine">"Assalamualaikum. Petang ini saya ajar anak-anak RKAT mengaji dan fardu ain di tadika. Ibu bapa dialu-alukan."</p>
+    <button class="go2 wide" id="uK" ${done ? 'disabled' : ''}>${done ? 'Sudah hari ini' : moral ? 'Bantu susun buku cerita di perpustakaan tadika (30 minit · imej +2)' : 'Dengar tazkirah ringkas tentang amanah (30 minit · disiplin +1)'}</button><button class="wide" data-close>Terima kasih, ustazah</button>`, root => {
+    const b = root.querySelector('#uK') as HTMLButtonElement;
+    b.onclick = () => {
+      markToday('ustazah'); s.time += 30;
+      if (moral) s.imej = Math.min(100, s.imej + 2); else addStat(s, 'disiplin', 1);
+      writeSave(s); renderHud(); closeModal(); sfx.ok();
+      toast(moral ? '"Terima kasih! Anak-anak mesti suka." Imej +2' : '"Amanah itu bukan hanya pada harta, tapi pada masa dan tugas." Disiplin +1');
+    };
+  });
+}
+function openSekolah(): void {
+  const s = save!, wk = Math.floor(s.day / 7);
+  if ((s.daily ?? {}).sekolahWk === wk) { toast('<b>Cikgu Zainal:</b> "Terima kasih atas ceramah minggu ini. Murid-murid masih bercakap tentangnya!"'); return; }
+  openModal(`<h2>SK Bukit Gajah · Program "Jom Kenal Tentera"</h2><p class="fine">Cikgu Zainal menjemput anda memberi ceramah kerjaya kepada murid Tahun 6. Sekali seminggu.</p><button class="go2 wide" id="skGo">Beri ceramah (soalan murid)</button><button class="wide" data-close>Lain kali</button>`, root => {
+    (root.querySelector('#skGo') as HTMLElement).onclick = () => {
+      quiz('🏫 Soalan murid Tahun 6', [
+        { q: '"Encik, apa kerja askar masa tak ada perang?"', opts: ['Tidur je', 'Berlatih, menjaga sempadan, membantu masa banjir dan bencana', 'Main kad di berek'], right: 1, why: 'Tentera juga membantu rakyat semasa bencana.' },
+        { q: '"Askar perempuan ada tak?"', opts: ['Ada. Ramai wanita berkhidmat sebagai pegawai dan anggota', 'Tak ada', 'Hanya jadi tukang masak'], right: 0, why: 'Wanita berkhidmat dalam pelbagai kor dan jawatan.' },
+        { q: '"Kenapa askar kena bangun awal?"', opts: ['Sebab disiplin dan latihan fizikal pagi buat badan cergas', 'Sebab dendaan', 'Tak tahu'], right: 0, why: 'Jawab jujur dan beri contoh positif.' },
+      ], r => {
+        (s.daily ??= {}).sekolahWk = wk;
+        const chg = evReward({ kepimpinan: r >= 2 ? 1 : 0 }, 0, r + 1);
+        openModal(`<h2>${r >= 2 ? 'Murid-murid bertepuk tangan!' : 'Ceramah selesai'}</h2><p>${r}/3 jawapan terbaik. Guru Besar menghadiahkan cenderahati buatan murid.</p><p class="chg">${chg}</p><button class="go2 wide" data-close>Teruskan</button>`);
+      });
+    };
+  });
+}
+
 // ---------------------------------------------------------------- surau, masjid, company office
 const SOLAT: [string, number, number][] = [['Subuh', 5 * 60 + 30, 6 * 60 + 15], ['Zohor', 13 * 60 + 15, 14 * 60], ['Asar', 16 * 60 + 45, 17 * 60 + 25], ['Maghrib', 19 * 60 + 20, 20 * 60 + 15], ['Isyak', 20 * 60 + 25, 22 * 60 + 30]];
 function openSurau(): void {
@@ -587,13 +663,33 @@ function openSurau(): void {
     };
   });
 }
+function mentor(): void {
+  const s = save!, peg = s.path === 'pegawai';
+  const pool = peg ? [
+    { q: '"Leftenan, anak buah awak minta cuti kecemasan pada hari latihan besar. Apa awak buat?"', opts: ['Tolak terus, latihan lebih penting', 'Siasat keperluannya, luluskan jika benar, dan atur pengganti', 'Suruh dia minta pada orang lain'], right: 1, why: 'Kebajikan anggota dan misi kedua-duanya dijaga.' },
+    { q: '"Bagaimana awak bina kepercayaan sarjan platun yang lebih senior?"', opts: ['Tunjuk pangkat', 'Dengar pengalamannya, buat keputusan dengan jelas dan ambil tanggungjawab', 'Biar dia buat semua keputusan'], right: 1, why: 'Pegawai muda belajar daripada NCO dan tetap memimpin.' },
+    { q: '"Laporan latihan perlu dihantar petang ini tapi belum siap. Apa tindakan awak?"', opts: ['Hantar separuh siap tanpa makluman', 'Maklumkan awal, minta tempoh singkat dan siapkan dengan tepat', 'Diam dan harap tak ditanya'], right: 1, why: 'Komunikasi awal dan integriti laporan.' },
+  ] : [
+    { q: '"Kenapa awak lambat ke kawad pagi tadi?"', opts: ['Beri alasan panjang', 'Akui silap, terangkan ringkas dan janji tak berulang', 'Salahkan rakan sebilik'], right: 1, why: 'Ketua platun menghargai kejujuran.' },
+    { q: '"Apa matlamat awak dalam setahun ini?"', opts: ['Tak tahu lagi, tuan', 'Lulus kursus kenaikan pangkat dan tingkatkan kecergasan', 'Nak cepat pencen'], right: 1, why: 'Matlamat yang jelas memudahkan bimbingan.' },
+    { q: '"Rakan awak nampak murung sejak minggu lepas. Apa patut awak buat?"', opts: ['Biarkan', 'Tegur dengan baik, dengar dan maklumkan kepada ketua seksyen jika perlu', 'Ejek supaya dia kuat'], right: 1, why: 'Jaga rakan seperjuangan.' },
+  ];
+  const qs = pool.sort(() => Math.random() - 0.5).slice(0, 2);
+  quiz(peg ? '🎖 Bimbingan Ketua Kompeni' : '🎖 Bimbingan Ketua Platun', qs, r => {
+    markToday('mentor');
+    const chg = evReward(peg ? { kepimpinan: r } : { disiplin: r, kepimpinan: r >= 2 ? 1 : 0 }, 0, r);
+    openModal(`<h2>${r >= 2 ? '"Bagus. Teruskan."' : '"Fikir semula, dan jumpa saya esok."'}</h2><p class="fine">${peg ? 'Mejar Hisham' : 'Leftenan Muda Aiman'} mencatat dalam buku rekod anggota.</p><p class="chg">${chg}</p><button class="go2 wide" data-close>Terima kasih, tuan!</button>`);
+  });
+}
 function openKompeni(): void {
   const s = save!;
   const sq = hasSquad(s);
   openModal(`<h2>PEJABAT KOMPENI A</h2>
     <p class="fine">Ketuk pintu, berdiri tegak di depan meja dan beri tabik hormat sebelum bercakap. Kerani menyusun fail cuti, laporan sakit dan perintah harian.</p>
+    <button class="wide" id="kMentor" ${doneToday('mentor') ? 'disabled' : ''}><b>${s.path === 'pegawai' ? 'Jumpa Ketua Kompeni (Mejar Hisham)' : 'Jumpa Ketua Platun (Leftenan Muda Aiman)'}</b> · ${doneToday('mentor') ? 'sudah hari ini' : 'bimbingan ringkas, sekali sehari'}</button>
     <div class="btnrow"><button class="go2" id="kPH">Perintah Harian</button><button id="kFail">Fail Peribadi</button>${sq ? '<button id="kSq">Anak buah</button>' : ''}<button data-close>Tutup</button></div>`, root => {
     (root.querySelector('#kPH') as HTMLElement).onclick = () => { closeModal(); openSchedule(); };
+    (root.querySelector('#kMentor') as HTMLElement).onclick = () => { closeModal(); mentor(); };
     (root.querySelector('#kFail') as HTMLElement).onclick = () => { closeModal(); openFile(); };
     const q = root.querySelector('#kSq') as HTMLElement | null; if (q) q.onclick = () => { closeModal(); openSquad(); };
   });
@@ -791,6 +887,11 @@ function findAction(): Action {
     return meal ? { text: `makan: ${meal.label}`, fn: () => eat(meal) } : { text: 'Dewan makan tutup sekarang', fn: () => toast('Waktu makan: 0700, 1230, 1900') };
   }
   if (near('kantin')) return { text: 'beli di Kedai Kantin', fn: openShop };
+  for (const pp of rkat.people) if (pp.s.root.visible && Math.hypot(p.x - pp.s.pos.x, p.z - pp.s.pos.z) < 2.4) return { text: `bercakap dengan ${pp.name}`, fn: () => talkResident(pp) };
+  const nearV = (q: Vector3, r: number) => Math.hypot(p.x - q.x, p.z - q.z) < r;
+  if (nearV(RKAT.rumah, 3.2)) return { text: 'masuk rumah anda (RKAT)', fn: openHome };
+  if (nearV(RKAT.kedai, 3.2)) return { text: 'beli di Kedai Runcit Kak Ton', fn: openKedai };
+  if (nearV(RKAT.surau, 3.2)) return { text: 'masuk Surau An-Nur', fn: openSurau };
   if (near('surau', 4) || near('masjid', 5)) return { text: near('surau', 4) ? 'masuk Surau Al-Ikhlas' : 'masuk Masjid Al-Hidayah', fn: openSurau };
   if (near('kompeni', 4)) return { text: 'masuk Pejabat Kompeni A (perintah harian)', fn: openKompeni };
   if (near('pejabat')) return { text: 'masuk Ibu Pejabat (misi, kerjaya, lembaga)', fn: openHQ };
@@ -1121,12 +1222,13 @@ function fireEvent(e: DayEvent): void {
       brief('Hari Rabu: <b>sukan petang</b>. Pertandingan tarik tali Kompeni A lawan Kompeni B di <b>padang kawad</b>. Datang dalam 150 saat!', 'Ke padang!');
       break;
     case 'lawatan':
+      rkat.visit.show();
       live(-82, 92, 14, 240, 'Sambut murid sekolah di Kawasan Aset', () => quiz('🏫 Soalan murid', [
         { q: '"Abang askar, kenapa kenderaan perisai ini ada rantai, bukan tayar?"', opts: ['Rantai sebar berat supaya boleh jalan di tanah lembut dan berlumpur', 'Saja nampak garang', 'Rahsia tentera! Pergi main jauh-jauh.'], right: 0, why: 'Terangkan dengan mesra dan ringkas.' },
         { q: '"Boleh saya pegang senapang abang?"', opts: ['Boleh, ambil lah', 'Tak boleh adik. Senjata hanya untuk anggota terlatih, tapi adik boleh tengok dari jauh', 'Jangan banyak tanya!'], right: 1, why: 'Keselamatan dahulu, tetap mesra.' },
         { q: '"Macam mana nak jadi askar macam abang?"', opts: ['Tak payah sekolah, terus masuk', 'Belajar rajin, jaga kesihatan, bersukan, dan mohon bila cukup umur', 'Askar ni susah, jangan'], right: 1, why: 'Jadi contoh yang baik kepada generasi muda.' },
-      ], r => evResult(e, r >= 2 ? 'Murid-murid gembira!' : 'Lawatan biasa sahaja', `${r}/3 jawapan terbaik. Cikgu mengucapkan terima kasih kepada pasukan.`, evReward({ kepimpinan: r >= 2 ? 1 : 0 }, 0, r * 2), r >= 2)), () => { e.done = true; toast('Lawatan sekolah sudah tamat.'); });
-      brief('Rombongan <b>murid sekolah rendah</b> melawat kem. Anda diminta menyambut mereka di <b>Kawasan Aset</b> dan menjawab soalan.', 'Saya pergi!');
+      ], r => { evResult(e, r >= 2 ? 'Murid-murid gembira!' : 'Lawatan biasa sahaja', `${r}/3 jawapan terbaik. Cikgu mengucapkan terima kasih kepada pasukan. Murid-murid bergambar di depan kenderaan perisai sebelum menaiki bas.`, evReward({ kepimpinan: r >= 2 ? 1 : 0 }, 0, r * 2), r >= 2); setTimeout(() => rkat.visit.hide(), 40000); }), () => { e.done = true; rkat.visit.hide(); toast('Lawatan sekolah sudah tamat.'); });
+      brief('Rombongan <b>lawatan sambil belajar</b> murid sekolah rendah tiba dengan bas. Anda diminta menyambut mereka di <b>Kawasan Aset</b> dan menjawab soalan.', 'Saya pergi!');
       break;
   }
 }
@@ -1504,6 +1606,7 @@ function frame(now: number): void {
   if (mode !== 'act' || (act?.id !== 'kawad' && act?.id !== 'larian')) npcs.update(dt, world, dayInfo.night > 0.6 && (s?.time ?? 0) > 21 * 60 + 30, officersOn);
   if (s && mode === 'free' && !modalOpen) updateSalutes(dt, officersOn && !driving);
   town.update(dt, dayInfo.night, driving ? { x: driving.x, z: driving.z } : null);
+  rkat.update(dt, player.pos);
   for (const c of town.cars) c.g.visible = !(mode === 'act' && act?.id === 'kawalan');
   if (mode !== 'act') { const open = !!driving && Math.abs(driving.x) < 10 && driving.z > 100 && driving.z < 135 && missionNeedsOutside(); camp.barrier.rotation.z += ((open ? -Math.PI / 2 * 0.95 : 0) - camp.barrier.rotation.z) * Math.min(1, dt * 3); }
   if (!driving || mode !== 'free') sfx.drive(false, 0, false);

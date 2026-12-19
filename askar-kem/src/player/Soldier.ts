@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferGeometry, CapsuleGeometry, CircleGeometry, Float32BufferAttribute, CylinderGeometry, Group, LatheGeometry, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, Scene, SphereGeometry, Texture, TorusGeometry, Vector2, Vector3,
+  BoxGeometry, BufferGeometry, ConeGeometry, DoubleSide, CapsuleGeometry, CircleGeometry, Float32BufferAttribute, CylinderGeometry, Group, LatheGeometry, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, Scene, SphereGeometry, Texture, TorusGeometry, Vector2, Vector3,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -118,6 +118,7 @@ export class Soldier {
   private fore: Group[] = [];
   private torso = new Group();
   private pelvis = new Group();
+  private hairMesh: Mesh | null = null;
   private jv = new Map<Object3D, { x: number; y: number; z: number }>();
   private bobY = 0; private bobV = 0;
   private head = new Group();
@@ -196,7 +197,7 @@ export class Soldier {
     // lips: a slightly darker band, flat on the face
     const lip = new Mesh(new BoxGeometry(0.03, 0.006, 0.003), SHARED.lip); lip.position.set(0, HY - 0.06, HEAD.front(0, -0.06) + 0.0005); lip.rotation.x = 0.25; this.head.add(lip);
     // cropped hair: the top and back of the skull, slightly larger than the head
-    const hair = new Mesh(HEAD.hair, SHARED.hair); hair.position.y = HY; this.head.add(hair);
+    const hair = new Mesh(HEAD.hair, SHARED.hair); hair.position.y = HY; hair.name = 'hair'; this.head.add(hair); this.hairMesh = hair;
     // beret: soft crown pulled down to the right, leather band, badge over the left eye
     const berProf = [[0.106, 0], [0.118, 0.009], [0.137, 0.022], [0.147, 0.038], [0.143, 0.053], [0.122, 0.065], [0.07, 0.072], [0, 0.074]].map(([r, y]) => new Vector2(r, y));
     const ber = new Mesh(new LatheGeometry(berProf, 28), beretM);
@@ -373,6 +374,29 @@ export class Soldier {
     this.beretG.visible = police; this.hatG.visible = false; this.helmetG.visible = false; this.webbingG.visible = false; this.vestG.visible = false;
     this.tab.visible = false;
   }
+
+  /** civilian woman: baju kurung (long sleeves), long kain over the legs and a tudung */
+  setWoman(baju: number, kain: number, tudung: number): void {
+    this.setCivvies(baju, kain);
+    const bm = new MeshStandardMaterial({ color: baju, roughness: 0.85 });
+    for (const x of this.parts.fore) x.material = bm;
+    for (const x of [...this.parts.thigh, ...this.parts.shin]) x.visible = false;
+    for (const x of this.parts.boot) x.material = new MeshStandardMaterial({ color: 0x5a4636, roughness: 0.7 });
+    const km = new MeshStandardMaterial({ color: kain, roughness: 0.9, side: DoubleSide });
+    const skirt = new Mesh(new CylinderGeometry(0.17, 0.25, 0.86, 22, 1, true), km); skirt.position.y = -0.45; skirt.castShadow = true; this.pelvis.add(skirt);
+    // the baju kurung hangs below the waist over the kain
+    const hem = new Mesh(new CylinderGeometry(0.2, 0.235, 0.3, 22, 1, true), bm); hem.position.y = -0.1; this.pelvis.add(hem);
+    const tm = new MeshStandardMaterial({ color: tudung, roughness: 0.8, side: DoubleSide });
+    // open at the face: the sphere skips a slice facing +z
+    const cap = new Mesh(new SphereGeometry(0.128, 28, 18, Math.PI / 2 + 0.95, Math.PI * 2 - 1.9), tm);
+    cap.scale.set(1.02, 1.16, 1.06); cap.position.set(0, 0.185, -0.006); this.head.add(cap);
+    const drape = new Mesh(new ConeGeometry(0.29, 0.34, 24, 1, true), tm); drape.position.set(0, 0.5, -0.01); drape.castShadow = true; this.torso.add(drape);
+    if (this.hairMesh) this.hairMesh.visible = false;
+    this.beretG.visible = false;
+  }
+
+  /** a child: same rig, smaller */
+  setKid(scale = 0.62): void { this.root.scale.setScalar(scale); }
 
   place(x: number, z: number, h: number): void {
     this.pos.set(x, 0, z); this.heading = this.targetHeading = h; this.speed = 0; this.sync(0);

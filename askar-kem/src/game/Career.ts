@@ -5,7 +5,7 @@ export type Stat = 'kecergasan' | 'disiplin' | 'menembak' | 'navigasi' | 'kepimp
 export const STATS: [Stat, string][] = [
   ['kecergasan', 'Kecergasan'], ['disiplin', 'Disiplin'], ['menembak', 'Menembak'], ['navigasi', 'Navigasi'], ['kepimpinan', 'Kepimpinan'],
 ];
-export type ActId = 'larian' | 'kawad' | 'menembak' | 'navigasi' | 'kelas' | 'kawalan' | 'periksa' | 'panji' | 'para' | 'komando' | 'halangan' | 'rondaan' | 'agama';
+export type ActId = 'larian' | 'kawad' | 'menembak' | 'navigasi' | 'kelas' | 'kawalan' | 'periksa' | 'panji' | 'para' | 'komando' | 'halangan' | 'rondaan' | 'agama' | 'panglima';
 export type Kor = 'infantri' | 'armor' | 'artileri' | 'polis' | 'para' | 'khas';
 
 /** corps (kor) the player joins: beret colour and a small starting bonus. Unit names are fictional. */
@@ -94,7 +94,9 @@ export function scheduleFor(day: number): SchedItem[] {
     wd === 4
       ? { id: 'panji', act: 'panji', place: 'padang', at: 8 * 60, dur: 90, label: 'Istiadat Perarakan Panji-Panji', dress: 'Pakaian Istiadat No. 3, beret & senapang' }
       : { id: 'kawad', act: 'kawad', place: 'padang', at: 8 * 60, dur: 60, label: 'Kawad kaki', dress: 'Celoreng No. 5, beret' },
-    odd
+    wd === 2 && Math.floor(day / 7) % 2 === 0
+      ? { id: 'panglima', act: 'panglima', place: 'padang', at: 10 * 60, dur: 60, label: 'Lawatan Panglima Medan: kawalan kehormatan', dress: 'Pakaian Istiadat No. 3' }
+      : odd
       ? { id: 'menembak', act: 'menembak', place: 'sasar', at: 10 * 60, dur: 60, label: 'Latihan menembak', dress: 'Celoreng, topi keledar & vest' }
       : { id: 'navigasi', act: 'navigasi', place: 'hutan', at: 10 * 60, dur: 90, label: 'Navigasi hutan', dress: 'Celoreng, topi hutan & webbing' },
     isFriday(day)
@@ -143,6 +145,8 @@ export interface Save {
   best: Partial<Record<ActId, number>>;
   agama?: 'islam' | 'moral';
   solat?: string[];
+  /** last day each once-a-day RKAT / office action was done, by key */
+  daily?: Record<string, number>;
   dayStats: Partial<Record<Stat, number>>;
   dayPay: number;
   kor: Kor;

@@ -180,24 +180,36 @@ export function normalTex(h: Float32Array, w: number, hgt: number, strength: num
 const hex = (c: string) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
 
 // ---------------------------------------------------------------- uniforms
-/** Malaysian-style digital camouflage: khaki base, light green, olive, brown, black pixels */
+/** digital celoreng matched to the fabric photo the player sent: green ground, sand, brown and a few
+ *  navy pixels in ragged clusters, with the ripstop grid of the cloth */
 export function camoTex(): Texture {
   return cached('celoreng', () => {
     const S = 512, P = 4, N = S / P;
-    const fields = [noise2(N, 6, 3, 11), noise2(N, 6, 3, 23), noise2(N, 8, 3, 37), noise2(N, 9, 3, 51)];
-    const cols = ['#86935c', '#4b5631', '#5f4730', '#1e201a'].map(hex), th = [0.5, 0.54, 0.57, 0.6];
-    const base = hex('#b0a47c'), r = rng(7);
+    const r = rng(7);
+    // one field per colour; the fine octaves make the stepped, ragged digital edges
+    const f = [noise2(N, 12, 4, 11), noise2(N, 14, 4, 23), noise2(N, 20, 3, 37)];
+    const cut = (a: Float32Array | number[], share: number) => { const v = Array.from(a).sort((x, y) => x - y); return v[Math.floor(v.length * (1 - share))]; };
+    // shares measured from the photo: sand ~40 %, brown ~20 %, navy ~4 %, green the rest
+    const th = [cut(f[0], 0.4), cut(f[1], 0.24), cut(f[2], 0.05)];
+    const green = hex('#3d7448'), sand = hex('#cbbb98'), brown = hex('#654537'), navy = hex('#1e2342');
+    const cell: number[][] = [];
+    for (let i = 0; i < N * N; i++) {
+      const j = () => (r() - 0.5) * 0.1;
+      let col = green;
+      if (f[0][i] + j() > th[0]) col = sand;
+      if (f[1][i] + j() > th[1]) col = brown;
+      if (f[2][i] + j() > th[2] && col !== sand) col = navy;
+      cell.push(col);
+    }
     const t = tex(canvas(S, S, c => {
       const img = c.createImageData(S, S);
-      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-        let col = base;
-        for (let k = 0; k < 4; k++) if (fields[k][y * N + x] + (r() - 0.5) * 0.09 > th[k]) col = cols[k];
-        for (let yy = 0; yy < P; yy++) for (let xx = 0; xx < P; xx++) {
-          const i = ((y * P + yy) * S + x * P + xx) * 4;
-          // twill weave: diagonal ribs and a little fibre noise
-          const rib = ((x * P + xx + y * P + yy) % 3 === 0 ? -9 : 0) + (r() - 0.5) * 10;
-          img.data[i] = Math.max(0, col[0] + rib); img.data[i + 1] = Math.max(0, col[1] + rib); img.data[i + 2] = Math.max(0, col[2] + rib); img.data[i + 3] = 255;
-        }
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+        const col = cell[((y / P) | 0) * N + ((x / P) | 0)];
+        // ripstop: a slightly raised thread every 16 px both ways, plus fibre noise
+        const grid = (x % 16 === 0 || y % 16 === 0) ? 10 : 0;
+        const v = grid + ((x + y) % 3 === 0 ? -5 : 0) + (r() - 0.5) * 9;
+        const i = (y * S + x) * 4;
+        img.data[i] = Math.min(255, Math.max(0, col[0] + v)); img.data[i + 1] = Math.min(255, Math.max(0, col[1] + v)); img.data[i + 2] = Math.min(255, Math.max(0, col[2] + v)); img.data[i + 3] = 255;
       }
       c.putImageData(img, 0, 0);
     }), true);

@@ -126,6 +126,7 @@ export function buildCamp(scene: Scene): Camp {
   flat(8, 150, 0, 48, roadMat(8, 150));        // main road from the gate
   flat(200, 8, -5, -10, roadMat(200, 8));      // cross road
   flat(14, 40, -10, 50, roadMat(14, 40), 0.012); // berek apron
+  flat(106, 5, 57, 23, roadMat(106, 5), 0.0115); // road to the RKAT gate
   // parade ground: asphalt with white markings
   const padMat = roadMat(54, 44); padMat.color.set(0x9a9a98);
   flat(54, 44, PLACES.padang.x, PLACES.padang.z, padMat, 0.015);
@@ -296,7 +297,7 @@ export function buildCamp(scene: Scene): Camp {
     const runZ = (x: number, z0: number, z1: number) => { for (let z = z0 + 0.5; z < z1; z += 1) kerbs.push({ x, z, along: 'z' }); };
     const runX = (z: number, x0: number, x1: number) => { for (let x = x0 + 0.5; x < x1; x += 1) kerbs.push({ x, z, along: 'x' }); };
     runZ(-4.25, -27, -14.3); runZ(-4.25, -5.7, 30); runZ(-4.25, 70, 123);
-    runZ(4.25, -27, -14.3); runZ(4.25, -5.7, 84.4); runZ(4.25, 87.6, 123);
+    runZ(4.25, -27, -14.3); runZ(4.25, -5.7, 20.4); runZ(4.25, 25.6, 84.4); runZ(4.25, 87.6, 123);
     for (const z of [-14.25, -5.75]) { runX(z, -104, -4.3); runX(z, 4.3, 94); }
     const kg = new BoxGeometry(1, 0.22, 0.24);
     const km = new InstancedMesh(kg, std({ color: 0xffffff, roughness: 0.7 }), kerbs.length);
@@ -494,8 +495,10 @@ export function buildCamp(scene: Scene): Camp {
       colliders.push({ minX: Math.min(x0, x1) - t, maxX: Math.max(x0, x1) + t, minZ: Math.min(z0, z1) - t, maxZ: Math.max(z0, z1) + t });
     };
     run(-110, -150, 110, -150);  // north
-    run(110, -150, 110, 124);    // east
-    run(110, 124, 7, 124); run(-7, 124, -110, 124); // south with the main gate
+    run(110, -150, 110, -20);    // east, north of the RKAT annex
+    run(110, -20, 230, -20); run(230, -20, 230, 124); // RKAT annex (married quarters)
+    run(110, -20, 110, 20); run(110, 26, 110, 124); // inner fence between the camp and RKAT, gate at z 23
+    run(230, 124, 7, 124); run(-7, 124, -110, 124); // south with the main gate
     run(-110, 124, -110, 26); run(-110, 14, -110, -150); // west with the jungle gate
     const pm = new InstancedMesh(postGeo, std({ color: 0x5a5a5a, metalness: 0.6, roughness: 0.5 }), posts.length);
     const o = new Object3D();
@@ -518,7 +521,7 @@ export function buildCamp(scene: Scene): Camp {
   // ---------------- trees: camp rain trees + jungle ----------------
   const R = rng(21);
   const trunkPos: { x: number; z: number; s: number; kind: number }[] = [];
-  const inCamp = (x: number, z: number) => x > -112 && x < 112 && z > -152 && z < 126;
+  const inCamp = (x: number, z: number) => (x > -112 && x < 112 && z > -152 && z < 126) || (x >= 112 && x < 232 && z > -22 && z < 126);
   const clear = (x: number, z: number) => {
     for (const b of colliders) if (x > b.minX - 3 && x < b.maxX + 3 && z > b.minZ - 3 && z < b.maxZ + 3) return false;
     if (Math.abs(x) < 7 && z > -15 && z < 130) return false; // main road
@@ -814,6 +817,8 @@ export function surfaceAt(x: number, z: number): Surface {
   if (x < -104) return 'jungle';
   if (Math.abs(x) < 4.2 && z > -27 && z < 124) return 'hard';
   if (z > 84.5 && z < 87.5 && x > 4 && x < 104) return 'hard';
+  if (z > 20.5 && z < 25.5 && x > 4 && x < 110) return 'hard';
+  if (x > 110 && x < 230 && ((Math.abs(z - 23) < 3.5) || (Math.abs(x - 170) < 3 && z > -16 && z < 120))) return 'hard';
   if (x > 98 && x < 108 && z > 84.5 && z < 111) return 'hard';
   if (Math.abs(z + 10) < 4.2 && x > -105 && x < 95) return 'hard';
   if (x > -17.5 && x < -2.5 && z > 30 && z < 70) return 'hard';

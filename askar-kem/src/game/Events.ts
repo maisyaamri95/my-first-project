@@ -11,7 +11,7 @@ export const EV_INFO: Record<EvKind, { title: string; icon: string }> = {
   ular: { title: 'Ular dalam berek', icon: '🐍' },
   surat: { title: 'Surat dari kampung', icon: '✉️' },
   sukan: { title: 'Sukan petang: Tarik tali antara kompeni', icon: '🪢' },
-  lawatan: { title: 'Lawatan sekolah ke kem', icon: '🏫' },
+  lawatan: { title: 'Lawatan sambil belajar: murid sekolah ke kem', icon: '🏫' },
 };
 
 /** where the injured soldier lies (index in arg) */
@@ -42,7 +42,7 @@ export function rollEvents(day: number): DayEvent[] {
   const slots = wd === 6 ? [13 * 60 + 20, 15 * 60 + 10, 17 * 60 + 15]
     : [wd === 4 ? 9 * 60 + 45 : 9 * 60 + 15, odd ? 11 * 60 + 15 : 11 * 60 + 45, 15 * 60 + 5, 18 * 60 + 20, 21 * 60 + 50];
   if (wd === 3) ev.push({ kind: 'sukan', at: 17 * 60 }); // Wednesday afternoon games
-  const pool: EvKind[] = ['kumpul', 'hantar', 'cedera', 'ular', 'surat', 'hantar', 'kumpul', 'cedera'];
+  const pool: EvKind[] = ['kumpul', 'hantar', 'cedera', 'ular', 'surat', 'hantar', 'kumpul', 'cedera', 'lawatan'];
   const n = wd === 3 ? 2 : 3;
   const used = new Set<EvKind>();
   for (let i = 0; i < n && slots.length; i++) {
