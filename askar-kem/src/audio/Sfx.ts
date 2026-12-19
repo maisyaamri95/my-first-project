@@ -258,6 +258,18 @@ export class Sfx {
     this.hum.g.gain.setTargetAtTime(engine * 0.09, t, 0.2);
     this.hum.ng.gain.setTargetAtTime(wind * 0.18, t, 0.2);
   }
+  /** camp air-raid style siren, one rise and fall (about 1.4 s) */
+  siren(): void {
+    const c = this.ctx; if (!c || !this.bus) return;
+    const t = c.currentTime, o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain();
+    o.type = 'sawtooth'; o2.type = 'square';
+    for (const [osc, m] of [[o, 1], [o2, 1.5]] as [OscillatorNode, number][]) {
+      osc.frequency.setValueAtTime(380 * m, t); osc.frequency.linearRampToValueAtTime(820 * m, t + 0.7); osc.frequency.linearRampToValueAtTime(420 * m, t + 1.4);
+    }
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1800;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.07, t + 0.15); g.gain.setValueAtTime(0.07, t + 1.2); g.gain.linearRampToValueAtTime(0, t + 1.45);
+    o.connect(f); o2.connect(f); f.connect(g); g.connect(this.bus); o.start(t); o2.start(t); o.stop(t + 1.5); o2.stop(t + 1.5);
+  }
   horn(): void { this.tone(415, 0.5, 'square', 0.12); this.tone(523, 0.5, 'square', 0.1); }
   engine(on: boolean): void { if (on) { this.burst(1.6, 120, 1, 0.25, 0, 'lowpass'); this.tone(55, 1.4, 'sawtooth', 0.05); } }
   /** short bugle call (original motif on the notes a bugle can play) */

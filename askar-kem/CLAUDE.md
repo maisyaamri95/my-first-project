@@ -129,3 +129,18 @@ The camp, units and names are fictional, with no official crests. The UI languag
   - `shot()`: crack + boom + berm echo.
 - Nearby NPCs make footsteps (within 16 m, quieter with distance).
 - Still procedural: the drum, the band and the engine.
+
+## Phase 6: variety (Events.ts)
+- **Random happenings** (`src/game/Events.ts`, runtime `fireEvent`/`updateEvents` in main). `rollEvents(day)` is stored in `save.events` and rerolled in `endDay`.
+  - Weekdays: 2 events in free slots. Wednesday: `sukan` at 1700. Saturday: afternoon slots. Sunday: `surat`, sometimes `lawatan`.
+  - Kinds:
+    - `kumpul`: siren stand-to, reach the padang in 60 s.
+    - `hantar`: deliver a file in 100 s.
+    - `cedera`: reach an injured soldier, then a first-aid quiz.
+    - `ular`: snake in the berek, a choice.
+    - `surat`: a letter with choices (money/energy).
+    - `sukan`: tug of war minigame (`tugOfWar`, alternate A/D or tap).
+    - `lawatan`: a school visit Q&A at the asset park.
+  - A live event (`evt`) uses a real-seconds timer and takes over the marker, `hNext` and the `#mission` card. It won't fire within 25 min of a timetable activity, during a mission, during a ceremony or while driving.
+- **Selesai pantas** (`chooseAct`/`quickAct`): an activity done before (`save.best`) can be auto-resolved. The score comes from its main stat (`QUICK_STAT`), max 72, with a small stat gain.
+- Debug: `askar.fireEvent(kind, arg)`, `askar.evt`, `askar.chooseAct(id)`.

@@ -30,6 +30,7 @@ import { PanjiAct } from './game/acts/Panji';
 import { ParaAct } from './game/acts/Para';
 import { KomandoAct } from './game/acts/Komando';
 import { ISSUES, rollIssue, hasSquad, squadMoral, squadTitle } from './game/Squad';
+import { EV_INFO, CEDERA_SPOTS, HANTAR_TO, FIRST_AID, ULAR_OPTS, rollEvents, type DayEvent } from './game/Events';
 import { drawInsignia } from './ui/Insignia';
 import { buildTown, TOWN, outsideCamp, speedLimit } from './world/Town';
 import { Vehicle, SPECS } from './game/Drive';
@@ -286,7 +287,7 @@ function startAct(it: SchedItem): void {
 
 function finishAct(r: Result): void {
   const s = save!, it = actItem!;
-  act!.end();
+  act?.end();
   act = null; toastEl.classList.remove('on'); hudAct.innerHTML = ''; pad.innerHTML = '';
   document.body.classList.remove('in-act', 'act-free');
   npcs.reset();
@@ -526,6 +527,7 @@ function endDay(forced: boolean): void {
   const day = s.day;
   s.day++; s.time = 5 * 60 + 30; s.energy = 100; s.done = []; s.dayStats = {}; s.hormat = 0;
   rollIssue(s);
+  s.events = rollEvents(s.day); evt = null;
   writeSave(s); renderHud();
   player.place(PLACES.spawn.x, PLACES.spawn.z, Math.PI / 2); camYaw = Math.PI / 2;
   openModal(`<small class="kicker">Laporan Hari ${day}</small><h2>${forced ? 'Lewat tidur!' : 'Lampu padam. Selamat malam.'}</h2>
@@ -664,7 +666,7 @@ function findAction(): Action {
     if (!it.act || s.done.includes(it.id)) continue;
     if (!near(it.place, it.place === 'padang' ? 14 : it.place === 'trek' ? 7 : 5)) continue;
     if (s.time < it.at - WINDOW_BEFORE) return { text: `${it.label} bermula ${fmtTime(it.at)}. Datang semula nanti (T = tunggu)`, fn: () => waitSkip() };
-    if (s.time <= it.at + WINDOW_AFTER) return { text: `mula ${it.label}${s.time > it.at + LATE_AFTER ? ' (LEWAT)' : ''}`, fn: () => startAct(it) };
+    if (s.time <= it.at + WINDOW_AFTER) return { text: `mula ${it.label}${s.time > it.at + LATE_AFTER ? ' (LEWAT)' : ''}`, fn: () => chooseAct(it) };
   }
   for (const it of today()) {
     if (!it.chore || s.done.includes(it.id) || !near(it.place, 14)) continue;
@@ -863,6 +865,176 @@ function updateMission(): void {
     const a = camp.assets.find(x => x.mesh === lastVehicle!.mesh)!;
     if (Math.hypot(lastVehicle.x - a.home[0], lastVehicle.z - a.home[1]) < 18) { parkHome(lastVehicle); next(); }
   } else if (st.k === 'gate' && !outsideCamp(p.x, p.z) && p.z < 118) next();
+}
+
+
+// ---------------------------------------------------------------- quick finish (skip an activity you've done before)
+const QUICK_STAT: Partial<Record<ActId, Stat>> = { larian: 'kecergasan', kawad: 'disiplin', menembak: 'menembak', navigasi: 'navigasi', kelas: 'kepimpinan', kawalan: 'disiplin', periksa: 'disiplin', panji: 'disiplin' };
+function chooseAct(it: SchedItem): void {
+  const s = save!, st = it.act ? QUICK_STAT[it.act] : undefined;
+  if (!it.act || !st || s.best[it.act] === undefined) { startAct(it); return; }
+  const est = Math.round(Math.min(72, 35 + s.stats[st] * 0.45));
+  openModal(`<small class="kicker">${it.label}</small><h2>Main atau selesai pantas?</h2>
+    <p>Anda pernah buat aktiviti ini (terbaik ${s.best[it.act]}%). <b>Selesai pantas</b> melangkau permainan: markah dikira dari statistik ${STATS.find(x => x[0] === st)![1]} anda (anggaran ~${est}%, maksimum 72%) dan kenaikan statistik kecil.</p>
+    <div class="opts"><button id="qPlay"><b>▶ Main</b> markah penuh, ganjaran penuh</button><button id="qSkip"><b>⏩ Selesai pantas</b> jimat masa, markah sederhana</button></div>`, root => {
+    (root.querySelector('#qPlay') as HTMLElement).onclick = () => { closeModal(); startAct(it); };
+    (root.querySelector('#qSkip') as HTMLElement).onclick = () => { closeModal(); quickAct(it, st); };
+  });
+}
+function quickAct(it: SchedItem, st: Stat): void {
+  const s = save!;
+  if (s.time > it.at + LATE_AFTER) { addStat(s, 'disiplin', -2); }
+  actItem = it; actStartTime = s.time; act = null;
+  const score = Math.max(25, Math.min(72, Math.round(35 + s.stats[st] * 0.45 + (Math.random() * 16 - 8))));
+  finishAct({ score, title: score >= 60 ? 'Selesai dengan baik' : 'Selesai, boleh diperbaiki', lines: ['Aktiviti diselesaikan secara pantas (dikira dari statistik anda).'], stats: { [st]: score >= 60 ? 1 : 0 }, energy: it.act === 'larian' ? 14 : 8 });
+}
+
+// ---------------------------------------------------------------- random daily happenings
+type LiveEvt = { e: DayEvent; x: number; z: number; r: number; left: number; text: string; arrive: () => void; miss: () => void };
+let evt: LiveEvt | null = null;
+function evReward(stats: Partial<Record<Stat, number>>, money = 0, imej = 0): string {
+  const s = save!; const chg: string[] = [];
+  for (const [k, v] of Object.entries(stats) as [Stat, number][]) { if (!v) continue; const r = addStat(s, k, v); if (r) chg.push(`<span class="${r > 0 ? 'up' : 'dn'}">${STATS.find(x => x[0] === k)![1]} ${r > 0 ? '+' : ''}${r}</span>`); }
+  if (money) { s.money += money; chg.push(`<span class="${money > 0 ? 'up' : 'dn'}">${money > 0 ? '+' : '-'}${rm(Math.abs(money))}</span>`); }
+  if (imej) { s.imej = Math.max(0, Math.min(100, s.imej + imej)); chg.push(`<span class="${imej > 0 ? 'up' : 'dn'}">Imej ${imej > 0 ? '+' : ''}${imej}</span>`); }
+  writeSave(s); renderHud(); return chg.join(' ') || 'Tiada perubahan statistik';
+}
+function evResult(e: DayEvent, h: string, body: string, chg: string, good = true): void {
+  const s = save!; e.done = true;
+  s.log.push({ day: s.day, text: `${EV_INFO[e.kind].title}: ${h}` }); writeSave(s);
+  if (good) sfx.ok(); else sfx.bad();
+  openModal(`<small class="kicker">${EV_INFO[e.kind].icon} ${EV_INFO[e.kind].title}</small><h2>${h}</h2><p>${body}</p><p class="chg">${chg}</p><button class="go2 wide" data-close>Teruskan</button>`);
+}
+/** a short multiple-choice chain in one modal */
+function quiz(kicker: string, qs: { q: string; opts: string[]; right: number; why: string }[], done: (right: number) => void): void {
+  let i = 0, right = 0;
+  const show = () => {
+    const q = qs[i];
+    openModal(`<small class="kicker">${kicker} · ${i + 1}/${qs.length}</small><h2>${q.q}</h2><div class="opts">${q.opts.map((o, k) => `<button data-o="${k}"><b>${'ABC'[k]}</b> ${o}</button>`).join('')}</div><p class="fine" id="qzW"></p>`, root => {
+      root.querySelectorAll<HTMLButtonElement>('[data-o]').forEach(b => b.onclick = () => {
+        const ok = Number(b.dataset.o) === q.right; if (ok) { right++; sfx.ok(); } else sfx.bad();
+        root.querySelectorAll<HTMLButtonElement>('[data-o]').forEach(x => x.disabled = true);
+        (root.querySelector('#qzW') as HTMLElement).innerHTML = `${ok ? '✔ Betul.' : '✘ Kurang tepat.'} ${q.why}`;
+        setTimeout(() => { i++; if (i < qs.length) show(); else { closeModal(); done(right); } }, 1400);
+      });
+    });
+  };
+  show();
+}
+function tugOfWar(done: (win: boolean) => void): void {
+  const s = save!, power = 1 + s.stats.kecergasan / 200 + (hasSquad(s) ? (squadMoral(s) - 50) / 300 : 0);
+  openModal(`<small class="kicker">🪢 Sukan petang</small><h2>Tarik tali: Kompeni A lawan Kompeni B</h2>
+    <p>Tekan <kbd>A</kbd> dan <kbd>D</kbd> <b>berselang-seli</b> secepat mungkin, atau ketik butang <b>TARIK</b> bertubi-tubi! Tarik reben merah ke garisan kiri.</p>
+    <div class="tug"><div class="rope"><b class="ln l"></b><b class="ln r"></b><i id="tgK"></i></div><div class="tugl"><span>◀ Kompeni A (anda)</span><span id="tgT">15.0</span><span>Kompeni B ▶</span></div></div>
+    <button class="go2 wide" id="tgB">TARIK!</button>`, root => {
+    let p = 0, t = 15, last = '', run = true, prev = performance.now(), go = -1.2;
+    const k = root.querySelector('#tgK') as HTMLElement, tt = root.querySelector('#tgT') as HTMLElement;
+    const pull = (amt: number) => { if (go < 0 || !run) return; p += amt * power; sfx.stamp(); };
+    const key = (e: KeyboardEvent) => { if (e.code !== 'KeyA' && e.code !== 'KeyD') return; e.preventDefault(); if (e.code !== last) { last = e.code; pull(0.034); } };
+    window.addEventListener('keydown', key);
+    (root.querySelector('#tgB') as HTMLElement).onpointerdown = e => { e.preventDefault(); pull(0.03); };
+    sfx.say('Sedia'); sfx.whistle();
+    const loop = (now: number) => {
+      if (!run) return;
+      const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
+      go += dt;
+      if (go >= 0) {
+        t -= dt;
+        const ai = 0.13 + 0.07 * Math.sin(t * 1.7) + 0.05 * Math.sin(t * 4.3) + Math.min(0.06, s.day * 0.004);
+        p -= ai * dt;
+      } else tt.textContent = go > -0.6 ? 'TARIK!' : 'SEDIA…';
+      p = Math.max(-1, Math.min(1, p));
+      k.style.left = `${50 - p * 45}%`;
+      if (go >= 0) tt.textContent = t.toFixed(1);
+      if (p >= 1 || p <= -1 || t <= 0) { run = false; window.removeEventListener('keydown', key); sfx.whistle(true); setTimeout(() => { closeModal(); done(p > 0); }, 700); return; }
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  });
+}
+function siren(): void { sfx.siren(); setTimeout(() => sfx.siren(), 1500); }
+function fireEvent(e: DayEvent): void {
+  const P = PLACES;
+  const live = (x: number, z: number, r: number, left: number, text: string, arrive: () => void, miss: () => void) => { evt = { e, x, z, r, left, text, arrive, miss }; };
+  const missPen = (h: string, st: Partial<Record<Stat, number>>) => () => evResult(e, h, 'Masa tamat sebelum anda sampai.', evReward(st), false);
+  const brief = (body: string, btn = 'Baik, tuan!') => openModal(`<small class="kicker">${EV_INFO[e.kind].icon} Kejadian</small><h2>${EV_INFO[e.kind].title}</h2><p>${body}</p><button class="go2 wide" data-close>${btn}</button>`);
+  switch (e.kind) {
+    case 'kumpul':
+      siren(); sfx.say('Stand to! Semua anggota berkumpul di padang!');
+      live(P.padang.x, P.padang.z, 16, 60, 'Lari ke padang kawad sekarang!', () => evResult(e, 'Hadir tepat pada masanya!', 'Anda antara yang terawal berkumpul. Bintara Bertugas membuat kiraan kepala: semua lengkap. Latihan stand-to tamat.', evReward({ disiplin: 2, kecergasan: 1 })), missPen('Lewat berkumpul!', { disiplin: -3 }));
+      brief('Siren berbunyi di seluruh kem. Ini latihan <b>stand-to</b> mengejut. Semua anggota mesti berkumpul di <b>padang kawad dalam 60 saat</b>. Lari!', 'LARI!');
+      break;
+    case 'hantar': {
+      const t = HANTAR_TO[(e.arg ?? 0) % HANTAR_TO.length], q = P[t.place];
+      live(q.x, q.z, 7, 100, `Hantar fail sulit ke ${t.name}`, () => evResult(e, 'Fail selamat diterima', `Fail diserahkan dan ditandatangani di ${t.name}. Pegawai Bertugas berpuas hati.`, evReward({ disiplin: 1, kepimpinan: 1 }, 10)), missPen('Fail lewat sampai', { disiplin: -2 }));
+      brief(`Pegawai Bertugas memanggil anda: "Bawa <b>fail sulit</b> ini ke <b>${t.name}</b> dalam masa 100 saat. Jangan buka, jangan singgah!"`);
+      break;
+    }
+    case 'cedera': {
+      const sp = CEDERA_SPOTS[(e.arg ?? 0) % CEDERA_SPOTS.length];
+      live(sp.x, sp.z, 6, 80, `Rakan cedera di ${sp.where}. Pergi bantu!`, () => {
+        const qs = [...FIRST_AID].sort(() => Math.random() - 0.5).slice(0, 3);
+        quiz('🩹 Bantuan kecemasan', qs, r => evResult(e, r >= 2 ? 'Nyawa rakan terselamat!' : 'Bantuan kurang tepat', r >= 2 ? `Tindakan pantas anda (${r}/3 betul) membantu. Medik tiba dan memuji anda.` : `Hanya ${r}/3 tindakan betul. Medik mengambil alih. Ulang kaji pertolongan cemas.`, evReward(r >= 2 ? { kepimpinan: 2, disiplin: 1 } : { kepimpinan: 0 }), r >= 2));
+      }, missPen('Terlambat membantu', { kepimpinan: -1 }));
+      brief(`Radio berbunyi: "Seorang anggota rebah di <b>${sp.where}</b>! Sesiapa yang berdekatan, beri bantuan!" Anda ada <b>80 saat</b>.`);
+      break;
+    }
+    case 'ular':
+      live(P.berek.x, P.berek.z, 5, 120, 'Ada ular dalam Berek A. Pergi uruskan!', () => {
+        openModal(`<small class="kicker">🐍 Berek A</small><h2>Seekor ular sawa kecil di bawah katil!</h2><p>Rakan-rakan sudah keluar bilik. Semua memandang anda. Apa tindakan anda?</p><div class="opts">${ULAR_OPTS.map((o, i) => `<button data-o="${i}"><b>${'ABC'[i]}</b> ${o.t}</button>`).join('')}</div>`, root => {
+          root.querySelectorAll<HTMLButtonElement>('[data-o]').forEach(b => b.onclick = () => { const o = ULAR_OPTS[Number(b.dataset.o)]; evResult(e, Number(b.dataset.o) === 0 ? 'Tindakan selamat' : 'Tindakan berisiko', o.msg, evReward(o.stats), Number(b.dataset.o) === 0); });
+        });
+      }, missPen('Ular hilang entah ke mana', { disiplin: -1 }));
+      brief('Rakan sebilik menjerit: "<b>Ular! Ada ular dalam berek!</b>" Pergi ke Berek A dalam 120 saat.');
+      break;
+    case 'surat': {
+      const v = (e.arg ?? Math.floor(Math.random() * 2)) % 2;
+      const L = v === 0
+        ? { h: 'Surat dari Mak', b: '"Assalamualaikum nak. Mak sihat. Adik kau perlukan <b>RM80</b> untuk yuran lawatan sekolah. Kalau ada lebih, tolonglah ya. Jaga diri baik-baik."', opts: [['Hantar RM80 kepada keluarga', { disiplin: 1 }, -80, 'Mak menelefon malam itu, gembira dan berdoa untuk anda. Semangat anda naik.'], ['Telefon Mak dan janji hantar hujung bulan', {}, 0, 'Mak faham. Suara Mak menenangkan hati anda.'], ['Simpan surat, fokus latihan dulu', {}, 0, 'Anda simpan surat itu dalam loker.']] }
+        : { h: 'Surat dari sahabat kampung', b: '"Bro! Kampung kita banjir minggu lepas, tapi semua selamat. Orang kampung bangga ada anak kampung jadi askar. Bila balik nanti, ajar budak-budak sini kawad!"', opts: [['Balas surat dan cerita pengalaman di kem', { kepimpinan: 1 }, 0, 'Surat anda dibacakan di surau kampung. Ramai budak mula bercita-cita jadi askar.'], ['Derma RM30 untuk tabung mangsa banjir', { disiplin: 1 }, -30, 'Derma anda sampai ke tabung kampung. Imej pasukan naik.'], ['Baca dan simpan', {}, 0, 'Anda tersenyum membacanya.']] };
+      e.done = true;
+      openModal(`<small class="kicker">✉️ Surat</small><h2>${L.h}</h2><p>${L.b}</p><div class="opts">${L.opts.map((o, i) => `<button data-o="${i}"><b>${'ABC'[i]}</b> ${o[0]}</button>`).join('')}</div>`, root => {
+        root.querySelectorAll<HTMLButtonElement>('[data-o]').forEach(b => b.onclick = () => {
+          const o = L.opts[Number(b.dataset.o)] as [string, Partial<Record<Stat, number>>, number, string];
+          if (o[2] < 0 && save!.money < -o[2]) { toast('Duit tak cukup.'); return; }
+          save!.energy = Math.min(100, save!.energy + 10);
+          evResult(e, L.h, o[3] + ' Tenaga +10.', evReward(o[1], o[2], v === 1 && Number(b.dataset.o) === 1 ? 3 : 0));
+        });
+      });
+      break;
+    }
+    case 'sukan':
+      live(P.padang.x, P.padang.z, 18, 150, 'Sukan petang: tarik tali di padang kawad', () => tugOfWar(win => evResult(e, win ? 'Kompeni A menang!' : 'Kompeni B menang', win ? 'Kompeni A bersorak! Anda dijulang rakan-rakan. Hadiah RM30 untuk setiap ahli pasukan.' : 'Nyaris! Kompeni B menang tipis. Pegawai Memerintah memuji semangat anda.', evReward(win ? { kecergasan: 1, kepimpinan: 1 } : { kecergasan: 1 }, win ? 30 : 0), win)), () => { e.done = true; toast('Anda terlepas sukan petang.'); });
+      brief('Hari Rabu: <b>sukan petang</b>. Pertandingan tarik tali Kompeni A lawan Kompeni B di <b>padang kawad</b>. Datang dalam 150 saat!', 'Ke padang!');
+      break;
+    case 'lawatan':
+      live(-82, 92, 14, 240, 'Sambut murid sekolah di Kawasan Aset', () => quiz('🏫 Soalan murid', [
+        { q: '"Abang askar, kenapa kenderaan perisai ini ada rantai, bukan tayar?"', opts: ['Rantai sebar berat supaya boleh jalan di tanah lembut dan berlumpur', 'Saja nampak garang', 'Rahsia tentera! Pergi main jauh-jauh.'], right: 0, why: 'Terangkan dengan mesra dan ringkas.' },
+        { q: '"Boleh saya pegang senapang abang?"', opts: ['Boleh, ambil lah', 'Tak boleh adik. Senjata hanya untuk anggota terlatih, tapi adik boleh tengok dari jauh', 'Jangan banyak tanya!'], right: 1, why: 'Keselamatan dahulu, tetap mesra.' },
+        { q: '"Macam mana nak jadi askar macam abang?"', opts: ['Tak payah sekolah, terus masuk', 'Belajar rajin, jaga kesihatan, bersukan, dan mohon bila cukup umur', 'Askar ni susah, jangan'], right: 1, why: 'Jadi contoh yang baik kepada generasi muda.' },
+      ], r => evResult(e, r >= 2 ? 'Murid-murid gembira!' : 'Lawatan biasa sahaja', `${r}/3 jawapan terbaik. Cikgu mengucapkan terima kasih kepada pasukan.`, evReward({ kepimpinan: r >= 2 ? 1 : 0 }, 0, r * 2), r >= 2)), () => { e.done = true; toast('Lawatan sekolah sudah tamat.'); });
+      brief('Rombongan <b>murid sekolah rendah</b> melawat kem. Anda diminta menyambut mereka di <b>Kawasan Aset</b> dan menjawab soalan.', 'Saya pergi!');
+      break;
+  }
+}
+function updateEvents(dt: number): void {
+  const s = save!;
+  if (modalOpen || mode !== 'free') return;
+  if (evt) {
+    if (driving) return;
+    evt.left -= dt;
+    const p = player.pos;
+    if (Math.hypot(p.x - evt.x, p.z - evt.z) < evt.r) { const a = evt.arrive; evt = null; a(); }
+    else if (evt.left <= 0) { const m = evt.miss; evt = null; m(); }
+    return;
+  }
+  if (mission || cer || driving || s.time >= 22 * 60) return;
+  const n = nextItem();
+  if (n && n.act && n.at - s.time < 25 && s.time < n.at + WINDOW_AFTER) return; // don't clash with the timetable
+  const e = s.events?.find(x => !x.done && s.time >= x.at);
+  if (!e) return;
+  if (s.time > e.at + 150) { e.done = true; writeSave(s); return; }
+  fireEvent(e);
 }
 
 // ---------------------------------------------------------------- HQ: vision & mission, operations room, careers
@@ -1157,6 +1329,7 @@ function frame(now: number): void {
       if (gateCool <= 0) { gateCool = 8; sfx.whistle(); toast('Pengawal: "Keluar kem perlu kebenaran. Hari Ahad boleh keluar 0900-1730."'); }
     }
     updateMission();
+    updateEvents(dt);
     if (cer && Math.abs(player.speed) < 0.3 && !(mv.x || mv.y)) { /* standing for the flag */ }
     updateCeremony(dt);
     if (!driving) player.sync(dt);
@@ -1255,18 +1428,19 @@ function frame(now: number): void {
   if (s && mode !== 'menu') {
     $('hClock').textContent = `${dayName(s.day)}, Hari ${s.day} · ${fmtClock(s.time)}${s.posting ? ' · ' + (POSTINGS.find(p => p.id === s.posting!.id)?.name.split(',')[0] ?? '') : ''}`;
     const n = nextItem();
-    const mt = mode === 'free' ? stepTarget() : null;
+    const mt = mode === 'free' ? (evt ? { x: evt.x, z: evt.z } : stepTarget()) : null;
     camp.marker.visible = (!!n || !!mt) && mode === 'free';
     const spd = $('speedo');
     spd.hidden = !driving || mode !== 'free';
     if (driving) { const lim = speedLimit(driving.x, driving.z); spd.innerHTML = `<b style="color:${driving.kmh > lim + 3 ? '#ff5a4a' : '#fff'}">${Math.round(driving.kmh)}</b><small>km/j · had ${lim}</small><em>${driving.name}${mission?.m.maxHits !== undefined ? ` · langgar ${driving.hits}/${mission.m.maxHits}` : ''}</em>`; }
     const mEl = $('mission');
-    mEl.hidden = !mission || mode !== 'free';
-    if (mission) mEl.innerHTML = `<small>TUGASAN</small><b>${mission.m.name}</b><span>${currentStepText()}</span>`;
+    mEl.hidden = !(mission || evt) || mode !== 'free';
+    if (evt) mEl.innerHTML = `<small style="color:#ff6a5a">KEJADIAN · ${Math.ceil(evt.left)} s</small><b>${EV_INFO[evt.e.kind].icon} ${EV_INFO[evt.e.kind].title}</b><span>${evt.text}</span>`;
+    else if (mission) mEl.innerHTML = `<small>TUGASAN</small><b>${mission.m.name}</b><span>${currentStepText()}</span>`;
     if (mt) {
       markerPos.set(mt.x, 0, mt.z); camp.marker.position.set(mt.x, 0, mt.z);
       const d = Math.round(Math.hypot(mt.x - player.pos.x, mt.z - player.pos.z));
-      $('hNext').innerHTML = `<b>TUGASAN</b> ${currentStepText()} · ${d} m`;
+      $('hNext').innerHTML = evt ? `<b style="color:#ff6a5a">${EV_INFO[evt.e.kind].icon} ${Math.ceil(evt.left)} s</b> ${evt.text} · ${d} m` : `<b>TUGASAN</b> ${currentStepText()} · ${d} m`;
       const a = Math.atan2(mt.x - player.pos.x, mt.z - player.pos.z) - camYaw;
       ($('hArrow') as HTMLElement).style.transform = `rotate(${-a}rad)`;
     } else if (n) {
@@ -1304,6 +1478,7 @@ function frame(now: number): void {
   get mode() { return mode; }, get act() { return act; },
   startAct: (id: string) => { const it = today().find(i => i.act === id) ?? { id, act: id as ActId, place: 'padang', at: save!.time, dur: 30, label: id } as SchedItem; startAct(it); },
   openSquad, takeCourse,
+  fireEvent: (k: string, arg = 0) => fireEvent({ kind: k as DayEvent['kind'], at: save!.time, arg }), get evt() { return evt; }, chooseAct: (id: string) => { const it = today().find(i => i.act === id); if (it) chooseAct(it); },
   setTime: (m: number) => { save!.time = m; }, closeModal, newGame: (n: string, p: Path, k: Kor = 'infantri') => { save = newSave(n, p, 1, k); startGame(false); },
   setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; },
   vehicles, town, enterVehicle, exitVehicle, get driving() { return driving; }, get mission() { return mission; }, startMission: (id: string) => startMission(MISSIONS.find(m => m.id === id)!), openHQ, openCareer, openOps,

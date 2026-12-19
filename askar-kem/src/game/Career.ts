@@ -1,3 +1,4 @@
+import { rollEvents, type DayEvent } from './Events';
 // Career state: path (officer / other ranks), rank, stats, money, day and time, schedule.
 export type Path = 'pegawai' | 'llp';
 export type Stat = 'kecergasan' | 'disiplin' | 'menembak' | 'navigasi' | 'kepimpinan';
@@ -150,6 +151,7 @@ export interface Save {
   squadDay: number;       // last day squad issues were rolled
   squadIssue: { who: number; id: string } | null;
   squadCare: number[];    // members checked on today
+  events: DayEvent[];     // today's random happenings
 }
 
 export interface SquadMember { name: string; rank: string; moral: number; cergas: number; note: string }
@@ -199,7 +201,7 @@ export function newSave(name: string, path: Path, skin: number, kor: Kor = 'infa
     log: [], best: {}, dayStats: {}, dayPay: 0,
     kor, noTentera: (path === 'pegawai' ? '30' : '11') + String(Math.floor(10000 + Math.random() * 89999)), hormat: 0,
     courses: [], posting: null, korDay: 1, imej: 50, missionDay: 0,
-    paraJumps: 0, courseDay: 0, squad: makeSquad(), squadDay: 0, squadIssue: null, squadCare: [],
+    paraJumps: 0, courseDay: 0, squad: makeSquad(), squadDay: 0, squadIssue: null, squadCare: [], events: rollEvents(1),
   };
   for (const [k, v] of Object.entries(KOR[kor].bonus)) s.stats[k as Stat] += v!;
   return s;
@@ -208,7 +210,7 @@ export function newSave(name: string, path: Path, skin: number, kor: Kor = 'infa
 export function loadSave(): Save | null {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (s && s.v === 1) { s.kor ??= 'infantri'; s.noTentera ??= '11' + String(Math.floor(10000 + Math.random() * 89999)); s.hormat ??= 0; s.courses ??= []; s.posting ??= null; s.korDay ??= 1; s.imej ??= 50; s.missionDay ??= 0; s.paraJumps ??= 0; s.courseDay ??= 0; s.squad ??= makeSquad(); s.squadDay ??= 0; s.squadIssue ??= null; s.squadCare ??= []; return s as Save; }
+    if (s && s.v === 1) { s.kor ??= 'infantri'; s.noTentera ??= '11' + String(Math.floor(10000 + Math.random() * 89999)); s.hormat ??= 0; s.courses ??= []; s.posting ??= null; s.korDay ??= 1; s.imej ??= 50; s.missionDay ??= 0; s.paraJumps ??= 0; s.courseDay ??= 0; s.squad ??= makeSquad(); s.squadDay ??= 0; s.squadIssue ??= null; s.squadCare ??= []; s.events ??= rollEvents(s.day as number); return s as Save; }
   } catch { /* ignore */ }
   return null;
 }
