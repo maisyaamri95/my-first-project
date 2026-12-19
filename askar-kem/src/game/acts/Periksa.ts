@@ -95,6 +95,7 @@ export class PeriksaAct implements Activity {
   }
 
   begin(): void {
+    this.c.sfx.talk('a_siap', 0.9);
     this.build();
     for (const t of TASKS) this.prog[t.id] = 0;
     this.apply();

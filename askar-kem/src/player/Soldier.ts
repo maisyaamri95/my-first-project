@@ -134,6 +134,8 @@ export class Soldier {
   private beretM: MeshStandardMaterial;
   private tab: Mesh;
   pack = new Group();
+  /** direct joint angles for exercise poses; null = normal animation */
+  ovr: { a?: number; za?: number; f?: number; hip?: number; knee?: number; torso?: number } | null = null;
 
   constructor(scene: Scene, skin = SKINS[1], beret = 0x2f4a24, public radius = 0.32) {
     // skin: pore/blotch map multiplied by the tone, fine normal detail, slightly sheened
@@ -272,6 +274,19 @@ export class Soldier {
     const lid = new Mesh(new RoundedBoxGeometry(0.34, 0.1, 0.24, 2, 0.04), packM); lid.position.set(0, 0.58, -0.27); this.pack.add(lid);
     for (const sx of [-1, 1]) { const sp = new Mesh(new RoundedBoxGeometry(0.1, 0.3, 0.12, 2, 0.03), packM); sp.position.set(sx * 0.23, 0.22, -0.27); this.pack.add(sp); }
     const roll = new Mesh(new CylinderGeometry(0.06, 0.06, 0.38, 10).rotateZ(Math.PI / 2), web); roll.position.set(0, 0.03, -0.27); this.pack.add(roll);
+    // straps over the shoulders and down the chest, compression straps, side bottles, parang and a sleeping mat
+    const strapM = new MeshStandardMaterial({ color: 0x2c3022, roughness: 0.9 });
+    for (const sx of [-0.1, 0.1]) {
+      const over = new Mesh(new BoxGeometry(0.05, 0.02, 0.36), strapM); over.position.set(sx, 0.56, -0.02); over.rotation.x = 0.15; this.pack.add(over);
+      const front = new Mesh(new BoxGeometry(0.05, 0.34, 0.02), strapM); front.position.set(sx, 0.38, 0.19); front.rotation.x = -0.12; this.pack.add(front);
+      const buckle = new Mesh(new BoxGeometry(0.06, 0.03, 0.025), new MeshStandardMaterial({ color: 0x111111, roughness: 0.4 })); buckle.position.set(sx, 0.24, 0.205); this.pack.add(buckle);
+    }
+    const sternum = new Mesh(new BoxGeometry(0.22, 0.025, 0.02), strapM); sternum.position.set(0, 0.42, 0.2); this.pack.add(sternum);
+    for (const y of [0.18, 0.42]) { const cs = new Mesh(new BoxGeometry(0.38, 0.025, 0.02), strapM); cs.position.set(0, y, -0.385); this.pack.add(cs); }
+    for (const sx of [-1, 1]) { const wbt = new Mesh(new CylinderGeometry(0.035, 0.035, 0.16, 10), new MeshStandardMaterial({ color: 0x3b4a2a, roughness: 0.7 })); wbt.position.set(sx * 0.29, 0.22, -0.27); this.pack.add(wbt); }
+    const sheath = new Mesh(new BoxGeometry(0.03, 0.42, 0.06), new MeshStandardMaterial({ color: 0x1f1f1a, roughness: 0.8 })); sheath.position.set(-0.2, 0.32, -0.36); sheath.rotation.z = 0.2; this.pack.add(sheath);
+    const handleP = new Mesh(new CylinderGeometry(0.018, 0.018, 0.12, 8), new MeshStandardMaterial({ color: 0x5a3a20, roughness: 0.7 })); handleP.position.set(-0.24, 0.57, -0.36); handleP.rotation.z = 0.2; this.pack.add(handleP);
+    const mat = new Mesh(new CylinderGeometry(0.055, 0.055, 0.42, 12).rotateZ(Math.PI / 2), new MeshStandardMaterial({ color: 0x4f5a3a, roughness: 0.9 })); mat.position.set(0, 0.68, -0.27); this.pack.add(mat);
     this.pack.visible = false; this.torso.add(this.pack);
 
     // bullpup 5.56 mm service rifle: magazine behind the grip, integrated optic, folding foregrip
@@ -357,6 +372,7 @@ export class Soldier {
     this.hatG.visible = d === 'hutan';
     this.helmetG.visible = d === 'tempur';
     this.webbingG.visible = d === 'hutan';
+    this.pack.visible = d === 'hutan';
     this.vestG.visible = d === 'tempur';
     if (pt) this.tab.visible = false;
   }
@@ -556,6 +572,16 @@ export class Soldier {
     this.root.position.set(this.pos.x - cx * sway, Math.max(-0.04, this.bobY), this.pos.z + sx * sway);
     this.root.rotation.y = this.heading;
     this.root.rotation.z = this.roll;
+    // exercise poses (tekan tubi, bangkit tubi, tarik tubi): set joints directly, after the springs
+    const o = this.ovr;
+    if (o) {
+      if (o.a !== undefined) { this.arms[0].rotation.x = this.arms[1].rotation.x = o.a; this.arms[0].rotation.z = -(o.za ?? 0.12); this.arms[1].rotation.z = o.za ?? 0.12; this.arms[0].rotation.y = this.arms[1].rotation.y = 0; }
+      if (o.f !== undefined) this.fore[0].rotation.x = this.fore[1].rotation.x = o.f;
+      if (o.hip !== undefined) this.legs[0].rotation.x = this.legs[1].rotation.x = o.hip;
+      if (o.knee !== undefined) { this.shins[0].rotation.x = this.shins[1].rotation.x = o.knee; this.feet[0].rotation.x = this.feet[1].rotation.x = -o.knee * 0.4; }
+      if (o.torso !== undefined) { this.torso.rotation.set(o.torso, 0, 0); this.pelvis.rotation.set(0, 0, 0); }
+      this.root.rotation.z = 0;
+    }
   }
 }
 
@@ -579,5 +605,12 @@ export function rifleModel(): Group {
   const handle = new Mesh(new BoxGeometry(0.03, 0.05, 0.18), body); handle.position.set(0, 0.095, 0.0); g.add(handle);
   const optic = new Mesh(new CylinderGeometry(0.025, 0.025, 0.2, 12), metal); optic.rotation.x = Math.PI / 2; optic.position.set(0, 0.13, 0.0); g.add(optic);
   const lens = new Mesh(new CylinderGeometry(0.022, 0.022, 0.005, 12), glass); lens.rotation.x = Math.PI / 2; lens.position.set(0, 0.13, 0.1); g.add(lens);
+  // top rail with ribs, sling swivels and a slack sling under the rifle, bayonet lug, cheek rest
+  const rail = new Mesh(new BoxGeometry(0.022, 0.012, 0.16), metal); rail.position.set(0, 0.07, 0.3); g.add(rail);
+  for (let i = 0; i < 6; i++) { const rib = new Mesh(new BoxGeometry(0.026, 0.006, 0.008), metal); rib.position.set(0, 0.079, 0.23 + i * 0.028); g.add(rib); }
+  const slingM = new MeshStandardMaterial({ color: 0x2a2e20, roughness: 0.95 });
+  const sling = new Mesh(new TorusGeometry(0.33, 0.006, 4, 24, Math.PI), slingM); sling.rotation.set(0, Math.PI / 2, Math.PI); sling.scale.set(1, 0.35, 1); sling.position.set(0.035, -0.06, 0.05); g.add(sling);
+  const lug = new Mesh(new BoxGeometry(0.014, 0.02, 0.04), metal); lug.position.set(0, 0.0, 0.5); g.add(lug);
+  const cheek = new Mesh(new BoxGeometry(0.065, 0.035, 0.16), body); cheek.position.set(0, 0.07, -0.2); g.add(cheek);
   return g;
 }

@@ -237,3 +237,26 @@ The camp, units and names are fictional, with no official crests. The UI languag
 - **Lawatan sambil belajar** event: a school bus and pupils appear at the asset park (`rkat.visit`).
 - **Celoreng**: `camoTex` follows the player's fabric photo: green ground, sand ~40 %, brown ~24 %, a few navy pixels, 4 px digital cells and a ripstop grid every 16 px.
 - **Kuliah agama nearer (Phase 14b):** Mon/Tue/Thu 1730 now at Surau Al-Ikhlas beside the barracks (`place: 'surau'`; ClassAct picks the surau camera when the player is at x < 40). Friday 1300 stays at the mosque; during its window a unit truck at the surau or berek (E) takes the player to the mosque door.
+
+## Phase 15: more assets, training activities, studies, regiments, camp detail
+- **Asset park** (`Assets.ts`): adds a tank (`kebal`), a rocket launcher truck (`roket`), an ambulance and a helicopter on its own pad (cz - 24). `detail(g, id)` adds whips, jerry cans, plates, cables, track links, tarp, light bar and ammo boxes.
+- **Latihan 1500** (`acts/Latihan.ts`, act id `latihan`): weekdays before halangan, kind by `latihanKind(day)` = `LATIHAN_KINDS[day % 5]`:
+  - `senjata` / `medik` / `medan`: put the steps in order (time + wrong steps);
+  - `bayonet`: 12 commands (A Tikam, S Pukul puntung, D Cabut & undur) at the padang dummy (20, 41.6);
+  - `radio`: 6 voice-procedure questions, 8 s each, at the kompeni table (62, 91.9).
+- **UKF** (`acts/Kecergasan.ts`, act id `larian` on Mondays, `day % 7 === 1`): push-ups (pass 18 / gold 34), sit-ups (20 / 36), chin-ups (5 / 11), each 20 s real shown as 60 s, at X0 = 20, Z0 = -27; then the 2.4 km run (`RunAct`). Score = 25 per passed station + run score / 4.
+  - One rep = DOWN then UP; a half movement is not counted. `flushRep()` counts the rep the moment the body is back at the start (also when the next key comes in the same frame).
+  - `Soldier.ovr` overrides joint angles after the springs.
+  - The card shrinks to the station name + count during a station so the body stays visible.
+- **Career** (`Career.ts`): `REJIMEN[kor]` fictional battalions + `unitOf(s)`; `STUDIES` (bahasa 2 d, diploma 3 d, ijazah 5 d, sarjana 5 d for officers rank ≥ 3). Pejabat Kerjaya has "Pertukaran rejimen / batalion" (3-day wait) and "Sambung belajar" (`study(id)` pays salary for the days away and advances the day). Fail Peribadi shows "Kelayakan akademik".
+- **Camp detail** (`Camp.ts`): jungle floor (litter plane, fern fans, shrubs, bertam), guard post (door, windows, counter, CCTV, signs, speed hump, mirror, sangar, floodlight), `props()` (street lamps, water tower, clothes lines behind the berek, benches, bins, bicycle rack, bunker, generator shed). Soldier pack and rifle details.
+
+## Phase 16: faster promotion, more Malay voices
+- **Promotion:** `need` lowered again (pegawai 26/34/42/50/58, llp 24/31/38/45/52/60); course gates lowered (KKB kepimpinan 40 / disiplin 44, KAPM 44, Staf 58 / 44). The first board passes anyone with fewer than 3 warnings from day 2.
+- **Voices** (35 new clips in `public/audio`, ElevenLabs eleven_v4, cut by silence detection):
+  - Zain (energetic): bayonet commands, UKF calls (`u_mula`, `u_turun`, `u_tamat`, `u_bagus`, `u_lagi`), RSM `r_beret`, `r_lambat`, `r_gerak`.
+  - Ijam: soldier lines `a_pagi`, `a_petang`, `a_baik`, `a_siap`, `a_salam`, `a_makan`, `a_penat`.
+  - Shahrul (resonant): Panglima `v_salam`, `v_bangga`, `v_teruskan`, `v_nama`, `v_surai`.
+  - Zain (deep): radio `rd_1`–`rd_4`. Endun: ustazah `uz_*`. Gierose: Kak Ton / wife `kt_*`. Hafiz: child `k_ayah`, `k_askar`.
+- `Sfx.talk(clip, vol, echo)` plays a character line (stops the previous one).
+- Wired: salute reply (pagi/petang), late arrival, mission accepted ("Baik, tuan!"), inspection start, Panglima amanat, radio class, UKF, bayonet, Kak Ton, ustazah, home, school. `updateChatter` in main: passing soldiers greet you (35–60 s cooldown) and the RSM (NPC 15) tells you to fix your beret once a day.

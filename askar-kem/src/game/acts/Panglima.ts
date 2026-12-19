@@ -39,6 +39,7 @@ export class PanglimaAct implements Activity {
   private waitT = 0;
   private walkX = 20;
   private asked = false;
+  private said = false;
   private pend: string[] = [];
   private camPos = new Vector3();
   private camLook = new Vector3();
@@ -128,7 +129,7 @@ export class PanglimaAct implements Activity {
         const fz = this.LZ + 1.5;
         if (this.vip.pos.z > fz + 0.4 && this.walkX === 27) { this.walk(this.vip, 27, fz, dt, 1.1); this.walk(this.aide, 27, fz + 1.4, dt, 1.1); break; }
         if (!this.asked && Math.abs(this.vip.pos.x - this.PX) < 0.3) {
-          this.asked = true; this.stage = 'soal'; this.vip.targetHeading = Math.PI; this.showQ(); break;
+          this.asked = true; this.stage = 'soal'; this.vip.targetHeading = Math.PI; this.showQ(); c.sfx.talk('v_nama'); break;
         }
         const tx = this.asked ? 42 : this.PX;
         const done = this.walk(this.vip, tx, fz, dt, 0.8); this.walk(this.aide, tx - 1.2, fz + 1.2, dt, 0.8);
@@ -146,8 +147,9 @@ export class PanglimaAct implements Activity {
       case 'amanat': {
         const at = this.walk(this.vip, 35, 67.5, dt); this.walk(this.aide, 37.5, 68.5, dt);
         if (at) { this.vip.targetHeading = Math.PI; this.vip.turnToward(dt, 6); }
+        if (this.t > 0.5 && !this.said) { this.said = true; c.sfx.talk('v_salam', 1.1, true); setTimeout(() => c.sfx.talk('v_bangga', 1.1, true), 3300); setTimeout(() => c.sfx.talk('v_teruskan', 1.1, true), 6800); setTimeout(() => c.sfx.talk('v_surai', 1.1, true), 10000); }
         if (this.t > 2 && this.t < 3) this.hint('<b>Panglima:</b> "Saya bangga melihat semangat kamu. Jaga disiplin, jaga keluarga, dan jaga nama baik pasukan. Negara bergantung kepada kamu."');
-        if (this.t > 9) { this.stage = 'tamat'; c.sfx.cheer(); }
+        if (this.t > 11) { this.stage = 'tamat'; c.sfx.cheer(); }
         break;
       }
       case 'tamat': {

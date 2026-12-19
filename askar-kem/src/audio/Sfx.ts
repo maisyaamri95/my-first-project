@@ -6,7 +6,11 @@ const CLIPS = ['c_platun', 'e_sedia', 'c_senang', 'e_diri', 'c_kanan', 'c_kiri',
   'kawad_intro', 'bilik_sedia', 'cepat_jalan', 'perlahan_jalan', 'gerak', 'laju',
   'p_kanan', 'p_kiri', 'p_pusing', 'p_hormat', 'p_bahu', 'p_hormatpanji', 'p_senjata', 'p_pandang', 'p_ekanan', 'p_ehadapan',
   'muat', 'tembak', 'henti_tembak', 'para_berdiri', 'para_pergi', 'hafal', 'loceng',
-  'henti_pas', 'silakan', 'polis_lesen', 'polis_laju', 'cheer', 'door', 'bugle'] as const;
+  'henti_pas', 'silakan', 'polis_lesen', 'polis_laju', 'cheer', 'door', 'bugle',
+  'b_tikam', 'b_puntung', 'b_cabut', 'u_mula', 'u_turun', 'u_tamat', 'u_bagus', 'u_lagi', 'r_beret', 'r_lambat', 'r_gerak',
+  'a_pagi', 'a_petang', 'a_baik', 'a_siap', 'a_salam', 'a_makan', 'a_penat',
+  'v_salam', 'v_bangga', 'v_teruskan', 'v_nama', 'v_surai', 'rd_1', 'rd_2', 'rd_3', 'rd_4',
+  'uz_salam', 'uz_hadir', 'uz_solat', 'kt_masuk', 'kt_terima', 'kt_abang', 'k_ayah', 'k_askar'] as const;
 export type Clip = typeof CLIPS[number];
 /** spoken text (normalised) -> clip; 'p:' marks the parade commander's voice */
 const LINES: Record<string, Clip> = {
@@ -15,7 +19,9 @@ const LINES: Record<string, Clip> = {
   'platun bersedia untuk kawad': 'kawad_intro', 'bilik sedia': 'bilik_sedia', 'muat lima butir sedia': 'muat', 'tembak': 'tembak',
   'berhenti tembak': 'henti_tembak', 'berdiri kaitkan tali statik': 'para_berdiri', 'pergi': 'para_pergi', 'hafal nombor ini': 'hafal',
   'tekan loceng kalau mahu berhenti': 'loceng', 'cepat jalan': 'cepat_jalan', 'perlahan jalan': 'perlahan_jalan',
-  'gerak gerak jangan berhenti': 'gerak', 'lagi laju ayuh': 'laju', 'berhenti tunjukkan pas': 'henti_pas', 'baik silakan masuk': 'silakan',
+  'gerak gerak jangan berhenti': 'gerak', 'tikam': 'b_tikam', 'pukul puntung': 'b_puntung', 'cabut & undur': 'b_cabut', 'cabut dan undur': 'b_cabut',
+  'satu minit mula': 'u_mula', 'tak kira turun penuh': 'u_turun', 'masa tamat': 'u_tamat', 'bagus teruskan': 'u_bagus', 'lagi lagi': 'u_lagi',
+  'betulkan beret kamu': 'r_beret', 'kenapa lambat': 'r_lambat', 'cepat cepat gerak': 'r_gerak', 'lagi laju ayuh': 'laju', 'berhenti tunjukkan pas': 'henti_pas', 'baik silakan masuk': 'silakan',
   'p:perbarisan ke kanan': 'p_kanan', 'p:perbarisan ke kiri': 'p_kiri', 'p:pusing': 'p_pusing', 'p:perbarisan hormat': 'p_hormat',
   'p:perbarisan bahu': 'p_bahu', 'p:perbarisan hormat panji-panji': 'p_hormatpanji', 'p:senjata': 'p_senjata',
   'p:perbarisan pandang ke': 'p_pandang', 'p:kanan': 'p_ekanan', 'p:hadapan': 'p_ehadapan',
@@ -76,6 +82,15 @@ export class Sfx {
     const panji = text.startsWith('p:'); const t = panji ? text.slice(2) : text;
     const clip = LINES[(panji ? 'p:' : '') + norm(t)];
     return clip ? this.clips.get(clip)?.duration ?? 0 : 0;
+  }
+  /** a character speaking close by: stops the previous line, no parade echo unless asked */
+  talk(n: Clip, vol = 1, echo = false): boolean {
+    if (this.muted || !this.voice) return false;
+    const c = this.ctx, buf = this.clips.get(n); if (!c || !buf || !this.master) return false;
+    try { this.voiceSrc?.stop(); } catch { /* already ended */ }
+    const src = c.createBufferSource(), g = c.createGain(); src.buffer = buf; g.gain.value = vol;
+    src.connect(g); g.connect(echo && this.bus ? this.bus : this.master); src.start();
+    this.voiceSrc = src; return true;
   }
   /** play a recorded clip; false when it is not loaded (use a fallback) */
   play(n: Clip, vol = 1, rate = 1, at = 0, echo = true, max = 0): boolean {

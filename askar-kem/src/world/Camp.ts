@@ -1,12 +1,12 @@
 import {
   AdditiveBlending, BackSide, LatheGeometry, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide,
   DynamicDrawUsage, ExtrudeGeometry, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, PlaneGeometry, PointLight, RingGeometry, Scene, Shape, ShaderMaterial, SphereGeometry, Vector2, Vector3,
+  MeshStandardMaterial, Object3D, PlaneGeometry, Texture, PointLight, RingGeometry, TorusGeometry, Scene, Shape, ShaderMaterial, SphereGeometry, Vector2, Vector3,
   Fog, BufferAttribute,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
-  asphaltTex, camoTex, dirtTex, flagTex, glowTex, grassNormal, grassTex, plasterNormal, rng, roofNormal, roofTex, signTex, targetTex, trackTex, tuftTex, wallTex,
+  asphaltTex, camoTex, dirtTex, flagTex, glowTex, grassNormal, grassTex, plasterNormal, rng, roofNormal, roofTex, signTex, targetTex, trackTex, tuftTex, wallTex, fernTex, bushTex, litterTex,
 } from './Textures';
 import { buildAssets, type AssetInfo } from './Assets';
 
@@ -201,6 +201,7 @@ export function buildCamp(scene: Scene): Camp {
   building(62, 100, 14, 10, 3.8, '#f3efe4', '#1d4d2a', '#2f4f6a', 'PEJABAT KOMPENI A', 'Ketua Kompeni · SMK · Kerani', 'nz');
   buildMasjid();
   beautify();
+  props();
 
   {
     const shed = new Group(); shed.position.set(-40, 0, 95); scene.add(shed);
@@ -289,6 +290,88 @@ export function buildCamp(scene: Scene): Camp {
     flat(10, 22, 103, 100, tile, 0.012);
     flat(100, 3, 54, 86, tile, 0.011);
     flat(3, 9, 103.5, 88.5, tile, 0.0115);
+  }
+
+  /** everyday camp details: street lamps, water tower, clothes lines, benches, bins, bunker, generator */
+  function props(): void {
+    const used = (x: number, z: number, r: number) => colliders.some(c => x > c.minX - r && x < c.maxX + r && z > c.minZ - r && z < c.maxZ + r);
+    const metal = std({ color: 0x5d6266, roughness: 0.45, metalness: 0.6 });
+    const green = std({ color: 0x2f5b3a, roughness: 0.7 });
+    // street lamps (sodium) along the main road and the cross road
+    const lampPts: [number, number, number][] = [];
+    for (let z = 4; z < 112; z += 18) { lampPts.push([-5.4, z, 1]); lampPts.push([5.4, z + 9, -1]); }
+    for (let x = -96; x < 100; x += 24) if (Math.abs(x) > 10) lampPts.push([x, -15.6, 0]);
+    const pole = new InstancedMesh(new CylinderGeometry(0.06, 0.09, 6, 8).translate(0, 3, 0), metal, lampPts.length);
+    const arm = new InstancedMesh(new BoxGeometry(1.2, 0.07, 0.07).translate(0.55, 6, 0), metal, lampPts.length);
+    const head = new InstancedMesh(new BoxGeometry(0.5, 0.12, 0.24).translate(1.1, 5.95, 0), std({ color: 0xffe6b0, emissive: 0xffc870, emissiveIntensity: 0.5 }), lampPts.length);
+    const o = new Object3D();
+    lampPts.forEach(([x, z, side], i) => { o.position.set(x, 0, z); o.rotation.set(0, side === 1 ? 0 : side === -1 ? Math.PI : -Math.PI / 2, 0); o.updateMatrix(); pole.setMatrixAt(i, o.matrix); arm.setMatrixAt(i, o.matrix); head.setMatrixAt(i, o.matrix); });
+    pole.castShadow = true; scene.add(pole, arm, head);
+    // water tower on four legs, beside the barracks
+    {
+      const wx0 = -48, wz0 = 64;
+      if (!used(wx0, wz0, 3)) {
+        const g = new Group(); g.position.set(wx0, 0, wz0); scene.add(g);
+        for (const sx of [-1.4, 1.4]) for (const sz of [-1.4, 1.4]) { const leg = new Mesh(new CylinderGeometry(0.12, 0.14, 9, 6), metal); leg.position.set(sx, 4.5, sz); leg.castShadow = true; g.add(leg); }
+        for (const y of [3, 6]) for (const r of [0, Math.PI / 2]) { const br = new Mesh(new BoxGeometry(2.9, 0.06, 0.06), metal); br.position.y = y; br.rotation.y = r; g.add(br); }
+        const tank = new Mesh(new CylinderGeometry(2.1, 2.1, 2.6, 20), std({ color: 0x9fb2b8, roughness: 0.4, metalness: 0.5 })); tank.position.y = 10.3; tank.castShadow = true; g.add(tank);
+        const cap = new Mesh(new ConeGeometry(2.2, 0.7, 20), metal); cap.position.y = 11.95; g.add(cap);
+        const lad = new Mesh(new BoxGeometry(0.4, 9, 0.05), metal); lad.position.set(1.6, 4.5, 1.7); g.add(lad);
+        colliders.push({ minX: wx0 - 1.7, maxX: wx0 + 1.7, minZ: wz0 - 1.7, maxZ: wz0 + 1.7 });
+      }
+    }
+    // clothes lines with drying PT kit and celoreng behind the barracks
+    {
+      const lineM = std({ color: 0xdddddd });
+      const cloth = [std({ color: 0x1d3f7a, roughness: 0.9, side: DoubleSide }), std({ map: camoTex(), roughness: 0.95, side: DoubleSide }), std({ color: 0xeeeeee, roughness: 0.9, side: DoubleSide }), std({ color: 0x2a3a24, roughness: 0.9, side: DoubleSide })];
+      for (let row = 0; row < 3; row++) {
+        const x = -52 + row * 2.4, z0 = 38, z1 = 50;
+        if (used(x, z0, 0.8) || used(x, z1, 0.8) || used(x, (z0 + z1) / 2, 0.8)) continue;
+        for (const z of [z0, z1]) { const p2 = new Mesh(new CylinderGeometry(0.04, 0.04, 2, 6), metal); p2.position.set(x, 1, z); scene.add(p2); }
+        const ln = new Mesh(new CylinderGeometry(0.008, 0.008, z1 - z0, 4).rotateX(Math.PI / 2), lineM); ln.position.set(x, 1.95, (z0 + z1) / 2); scene.add(ln);
+        for (let z = z0 + 0.8; z < z1 - 0.6; z += 0.9 + ((z * 7) % 1) * 0.6) {
+          const m = cloth[Math.floor(z * 3 + row) % cloth.length];
+          const c = new Mesh(new PlaneGeometry(0.55, 0.62), m); c.position.set(x, 1.62, z); c.rotation.y = Math.PI / 2; c.rotation.z = (Math.sin(z * 3) * 0.05); scene.add(c);
+        }
+      }
+    }
+    // benches and bins along the main road; a bicycle rack at the barracks
+    for (let z = 14; z < 110; z += 26) for (const sx of [-1, 1]) {
+      const x = sx * 6.4; if (used(x, z, 0.6)) continue;
+      const g = new Group(); g.position.set(x, 0, z); g.rotation.y = sx > 0 ? -Math.PI / 2 : Math.PI / 2; scene.add(g);
+      const seat = new Mesh(new BoxGeometry(1.6, 0.06, 0.42), std({ color: 0x7a5432, roughness: 0.8 })); seat.position.y = 0.45; seat.castShadow = true; g.add(seat);
+      const back = new Mesh(new BoxGeometry(1.6, 0.3, 0.05), seat.material); back.position.set(0, 0.75, -0.2); g.add(back);
+      for (const lx of [-0.7, 0.7]) { const l = new Mesh(new BoxGeometry(0.06, 0.45, 0.4), metal); l.position.set(lx, 0.22, 0); g.add(l); }
+      const bin = new Mesh(new CylinderGeometry(0.25, 0.22, 0.8, 12), green); bin.position.set(1.3, 0.4, 0); g.add(bin);
+    }
+    {
+      const rx = -6, rz = 40; // bicycle rack on the berek apron
+      if (!used(rx, rz, 0.5)) for (let i = 0; i < 5; i++) {
+        const hoop = new Mesh(new TorusGeometry(0.35, 0.025, 6, 16, Math.PI), metal); hoop.position.set(rx, 0, rz + i * 0.7); hoop.rotation.y = Math.PI / 2; scene.add(hoop);
+      }
+    }
+    // sandbag bunker at the edge of the parade ground (stand-to position) and a generator shed with fuel drums
+    {
+      const bag = new SphereGeometry(0.5, 10, 6).scale(0.66, 0.24, 0.34);
+      const pts: [number, number, number][] = [];
+      const bx = 70, bz = 30;
+      for (let L = 0; L < 4; L++) for (let i = 0; i < 12; i++) { const side = Math.floor(i / 3), t = (i % 3) / 2 - 0.5; const px = side === 0 ? t * 2.4 : side === 1 ? 1.2 : side === 2 ? -t * 2.4 : -1.2, pz = side === 0 ? -1.2 : side === 1 ? t * 2.4 : side === 2 ? 1.2 : -t * 2.4; pts.push([bx + px, bz + pz, side % 2 ? Math.PI / 2 : 0]); void L; }
+      if (!used(bx, bz, 1.5)) {
+        const im = new InstancedMesh(bag, std({ color: 0x9c8a60, roughness: 1 }), pts.length);
+        pts.forEach(([x, z, r], i) => { o.position.set(x, 0.12 + Math.floor(i / 12) * 0.22, z); o.rotation.set(0, r, 0); o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
+        im.castShadow = true; scene.add(im);
+        const roof = new Mesh(new BoxGeometry(3.2, 0.12, 3.2), std({ color: 0x4a4a3a, roughness: 0.9 })); roof.position.set(bx, 1.05, bz); scene.add(roof);
+        colliders.push({ minX: bx - 1.5, maxX: bx + 1.5, minZ: bz - 1.5, maxZ: bz + 1.5 });
+      }
+      const gx2 = 86, gz2 = 70;
+      if (!used(gx2, gz2, 2)) {
+        const shed = new Mesh(new BoxGeometry(3.4, 2.4, 2.6), std({ color: 0x6b7a58, roughness: 0.8 })); shed.position.set(gx2, 1.2, gz2); shed.castShadow = true; scene.add(shed);
+        const lv = new Mesh(new PlaneGeometry(1.8, 1.2), std({ color: 0x2a2a2a })); lv.position.set(gx2, 1.3, gz2 + 1.31); scene.add(lv);
+        const sign = textPlane(signTex('BAHAYA', 'Janakuasa elektrik', '#9a1a1a'), 1.6, 0.45); sign.position.set(gx2, 2.1, gz2 + 1.32); scene.add(sign);
+        for (let i = 0; i < 4; i++) { const d = new Mesh(new CylinderGeometry(0.3, 0.3, 0.88, 14), std({ color: i % 2 ? 0x2a4a7a : 0x3a5a2a, roughness: 0.6, metalness: 0.3 })); d.position.set(gx2 + 2.3 + (i % 2) * 0.65, 0.44, gz2 - 0.6 + Math.floor(i / 2) * 0.65); scene.add(d); }
+        colliders.push({ minX: gx2 - 1.7, maxX: gx2 + 3.4, minZ: gz2 - 1.3, maxZ: gz2 + 1.3 });
+      }
+    }
   }
 
   function beautify(): void {
@@ -480,6 +563,40 @@ export function buildCamp(scene: Scene): Camp {
     const stripes = signTex(' ', '', '#d11f1f');
     const arm = new Mesh(new BoxGeometry(8.6, 0.14, 0.14), [std({ color: 0xffffff }), std({ color: 0xffffff }), std({ map: stripes }), std({ map: stripes }), std({ color: 0xd11f1f }), std({ color: 0xffffff })]);
     arm.position.x = -4.3; barrier.add(arm);
+    // ----- guard post details: door, side windows, overhang, light, AC unit, notices, sandbag sangar, drums, hump
+    const dm = std({ color: 0x3a2a1a, roughness: 0.7 });
+    const door = new Mesh(new BoxGeometry(0.06, 2.1, 0.95), dm); door.position.set(2.02, 1.05, 1.0); gh.add(door);
+    for (const sz of [-1, 1]) { const w2 = new Mesh(new PlaneGeometry(1.4, 0.9), std({ color: 0x1a2a30, roughness: 0.1, metalness: 0.5 })); w2.position.set(0, 1.65, sz * 2.01); w2.rotation.y = sz > 0 ? 0 : Math.PI; gh.add(w2);
+      const sill = new Mesh(new BoxGeometry(1.6, 0.08, 0.16), std({ color: 0x2f5b3a })); sill.position.set(0, 1.15, sz * 2.06); gh.add(sill); }
+    const counter = new Mesh(new BoxGeometry(0.4, 0.08, 2.8), std({ color: 0x2f5b3a })); counter.position.set(-2.2, 1.1, 0); gh.add(counter);
+    const lamp = new Mesh(new SphereGeometry(0.16, 10, 8), std({ color: 0xfff3c8, emissive: 0xffe2a0, emissiveIntensity: 0.8 })); lamp.position.set(-2.3, 2.75, 1.6); gh.add(lamp);
+    const ac = new Mesh(new BoxGeometry(0.3, 0.55, 0.8), std({ color: 0xd8d8d2, roughness: 0.6 })); ac.position.set(2.17, 2.1, -1.0); gh.add(ac);
+    const cctv = new Mesh(new BoxGeometry(0.14, 0.14, 0.32), std({ color: 0xeeeeee })); cctv.position.set(-2.3, 2.7, -1.7); cctv.rotation.y = 0.6; gh.add(cctv);
+    // notice boards facing incoming traffic
+    const n1 = textPlane(signTex('BERHENTI', 'Semua kenderaan & pelawat diperiksa', '#9a1a1a'), 2.6, 0.9); n1.position.set(gx + 5.2, 1.6, gz + 7); n1.rotation.y = 0; scene.add(n1);
+    const n2 = textPlane(signTex('KAWASAN LARANGAN', 'Akta Kawasan Larangan · Dilarang mengambil gambar', '#7a1414'), 3.2, 0.9); n2.position.set(gx - 6.2, 1.7, gz + 7.5); scene.add(n2);
+    const n3 = textPlane(signTex('PERLAHAN 10 km/j', 'Matikan lampu besar · Buka tingkap', '#2c3a20'), 2.6, 0.8); n3.position.set(gx + 5.2, 1.6, gz + 16); scene.add(n3);
+    for (const [x, z] of [[gx + 5.2, gz + 7], [gx - 6.2, gz + 7.5], [gx + 5.2, gz + 16]]) for (const sx of [-1, 1]) { const po = new Mesh(new CylinderGeometry(0.04, 0.04, 2.2, 6), std({ color: 0x777777, metalness: 0.6, roughness: 0.4 })); po.position.set(x + sx * 1.1, 1.1, z - 0.03); scene.add(po); }
+    // speed hump and drums at the road edges (chicane), mirror for under-vehicle checks on a stand
+    const hump = new Mesh(new CylinderGeometry(0.35, 0.35, 7.6, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), std({ map: stripes, roughness: 0.7 })); hump.scale.set(1, 0.3, 1); hump.position.set(gx, 0.0, gz + 9); scene.add(hump);
+    const drumM = std({ map: signTex(' ', '', '#d11f1f'), roughness: 0.6 });
+    for (const [x, z] of [[-3.4, gz + 12], [3.4, gz + 15], [-3.4, gz + 18], [3.4, gz + 21]]) { const d = new Mesh(new CylinderGeometry(0.3, 0.3, 0.9, 14), drumM); d.position.set(x, 0.45, z); d.castShadow = true; scene.add(d); }
+    const mir = new Group(); mir.position.set(gx + 4.9, 0, gz - 1.6); scene.add(mir);
+    const mp = new Mesh(new CylinderGeometry(0.03, 0.03, 1.2, 6), std({ color: 0x555555 })); mp.position.y = 0.6; mir.add(mp);
+    const mr = new Mesh(new CylinderGeometry(0.32, 0.32, 0.03, 18), std({ color: 0xcfd6dc, metalness: 1, roughness: 0.05 })); mr.position.y = 0.15; mr.rotation.z = 1.2; mir.add(mr);
+    // sandbag sangar on the far side of the road, open to the rear
+    const bag = new SphereGeometry(0.5, 10, 6).scale(0.66, 0.24, 0.34);
+    const bags = new InstancedMesh(bag, std({ color: 0x9c8a60, roughness: 1 }), 3 * 15), o = new Object3D();
+    let bi = 0;
+    for (let L = 0; L < 3; L++) for (let i = 0; i < 15; i++) {
+      const a = -Math.PI * 0.85 + i / 14 * Math.PI * 1.7 + (L % 2) * 0.06;
+      o.position.set(gx - 7.6 + Math.sin(a) * 1.6, 0.12 + L * 0.22, gz - 1 + Math.cos(a) * 1.6); o.rotation.set(0, a, 0); o.updateMatrix(); bags.setMatrixAt(bi++, o.matrix);
+    }
+    bags.castShadow = true; bags.receiveShadow = true; scene.add(bags);
+    colliders.push({ minX: gx - 9.3, maxX: gx - 5.9, minZ: gz - 2.7, maxZ: gz + 0.7 });
+    // floodlight pole lighting the check point
+    const fp = new Mesh(new CylinderGeometry(0.08, 0.1, 6, 8), std({ color: 0x666666, metalness: 0.5, roughness: 0.5 })); fp.position.set(gx - 5, 3, gz - 3); scene.add(fp);
+    const fl = new Mesh(new BoxGeometry(0.6, 0.35, 0.25), std({ color: 0xfaf3d8, emissive: 0xfff0c0, emissiveIntensity: 0.6 })); fl.position.set(gx - 4.7, 5.9, gz - 2.8); fl.rotation.x = 0.5; scene.add(fl);
   }
 
   // ---------------- fence ----------------
@@ -580,12 +697,41 @@ export function buildCamp(scene: Scene): Camp {
   place(crownGeo, leafM, camps, true);
   place(tall, barkM, jung, false);
   place(jungleCrown, leafM2, jung, false);
-  // undergrowth ferns in the jungle
+  // ---------------- jungle floor and undergrowth: leaf litter, ferns, broad-leaf shrubs, bertam palms ----------------
   {
-    const fern = new ConeGeometry(0.9, 1.1, 6).translate(0, 0.5, 0);
-    const n = 1800, im = new InstancedMesh(fern, std({ color: 0x35541f, roughness: 1 }), n), o = new Object3D();
-    for (let i = 0; i < n; i++) { o.position.set(-114 - R() * 300, 0, -220 + R() * 470); o.scale.set(0.6 + R(), 0.5 + R() * 0.8, 0.6 + R()); o.rotation.y = R() * 6; o.updateMatrix(); im.setMatrixAt(i, o.matrix); }
-    scene.add(im);
+    const lite0 = localStorage.getItem('askar_q') === 'lite';
+    const floor = new Mesh(new PlaneGeometry(310, 470), std({ map: litterTex(), roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 }));
+    floor.rotation.x = -Math.PI / 2; floor.position.set(-267, 0.014, 15); floor.receiveShadow = true; scene.add(floor);
+    const free = (x: number, z: number) => Math.hypot(x + 104, z - 20) > 9 && NAV_CPS.every(c => Math.hypot(x - c.x, z - c.z) > 3.5);
+    /** a fan of drooping fronds (cards bent along their length) */
+    const fan = (n: number, len: number, wid: number, tilt: number, droop: number) => mergeGeometries(Array.from({ length: n }, (_, k) => {
+      const g = new PlaneGeometry(wid, len, 1, 6).translate(0, len / 2, 0);
+      const pos = g.attributes.position;
+      for (let i = 0; i < pos.count; i++) { const y = pos.getY(i), f = y / len; pos.setZ(i, Math.sin(tilt) * y + droop * f * f * len); pos.setY(i, Math.cos(tilt) * y - droop * 0.6 * f * f * len); }
+      g.computeVertexNormals();
+      return g.rotateY(k / n * Math.PI * 2 + (k % 2) * 0.3);
+    }))!;
+    const scatter = (geo: BufferGeometry, mat: MeshStandardMaterial, n: number, sMin: number, sMax: number, hue: number) => {
+      const im = new InstancedMesh(geo, mat, n), o = new Object3D(), col = new Color();
+      let i = 0;
+      while (i < n) {
+        const x = -114 - R() * 300, z = -220 + R() * 470;
+        if (!free(x, z)) continue;
+        const sc = sMin + R() * (sMax - sMin);
+        o.position.set(x, 0, z); o.rotation.set(0, R() * 6.28, 0); o.scale.set(sc, sc * (0.85 + R() * 0.3), sc); o.updateMatrix(); im.setMatrixAt(i, o.matrix);
+        col.setHSL(hue + (R() - 0.5) * 0.04, 0.35 + R() * 0.2, 0.6 + R() * 0.35); im.setColorAt(i, col);
+        i++;
+      }
+      im.receiveShadow = true; scene.add(im);
+    };
+    const leaf = (map: Texture) => std({ map, alphaTest: 0.45, side: DoubleSide, roughness: 0.85 });
+    const k = lite0 ? 0.45 : 1;
+    scatter(fan(7, 1.25, 0.34, 0.85, 0.35), leaf(fernTex()), Math.floor(5200 * k), 0.6, 1.3, 0.25);
+    // shrubs: crossed leaf cards in a rough ball
+    const shrub = mergeGeometries([0, 1, 2, 3].map(j => new PlaneGeometry(1.5, 1.4).rotateY(j * Math.PI / 4).rotateX((j % 2 ? 1 : -1) * 0.25).translate(0, 0.75, 0)).concat([new PlaneGeometry(1.4, 1.4).rotateX(-Math.PI / 2).translate(0, 1.2, 0)]))!;
+    scatter(shrub, leaf(bushTex()), Math.floor(2800 * k), 0.7, 1.6, 0.27);
+    // bertam: tall stemless palm, long arching fronds
+    scatter(fan(9, 2.6, 0.5, 0.45, 0.55), leaf(fernTex()), Math.floor(1000 * k), 0.9, 1.5, 0.23);
   }
   // ---------------- real grass: dense blade clumps around the camera, swaying in the wind ----------------
   // Clumps sit on a fixed world grid (hashed jitter), so they don't shift when the window is rebuilt as you move.

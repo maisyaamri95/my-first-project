@@ -405,3 +405,61 @@ export function tuftTex(): Texture {
     return t;
   });
 }
+
+/** one fern frond on a tall card: a curved rachis with paired leaflets that shorten toward the tip */
+export function fernTex(): Texture {
+  return cached('fern', () => {
+    const r = rng(31), W = 128, H = 512;
+    return tex(canvas(W, H, c => {
+      const cx = W / 2;
+      c.strokeStyle = '#3a4f1c'; c.lineWidth = 3; c.beginPath(); c.moveTo(cx, H); c.quadraticCurveTo(cx + 6, H * 0.5, cx, 6); c.stroke();
+      for (let y = H - 20; y > 10; y -= 9) {
+        const f = y / H, len = 8 + 50 * Math.sin(Math.min(1, f * 1.15) * Math.PI * 0.95), x0 = cx + 6 * Math.sin((1 - f) * Math.PI) * 0.5;
+        for (const sd of [-1, 1]) {
+          const g = 90 + Math.floor(r() * 40);
+          c.fillStyle = `rgb(${40 + Math.floor(r() * 25)},${g},${30 + Math.floor(r() * 20)})`;
+          c.beginPath(); c.moveTo(x0, y);
+          c.quadraticCurveTo(x0 + sd * len * 0.5, y - 9, x0 + sd * len, y - 4 - len * 0.12);
+          c.quadraticCurveTo(x0 + sd * len * 0.5, y + 3, x0, y + 3); c.fill();
+        }
+      }
+    }));
+  });
+}
+/** a card of broad tropical leaves for understorey shrubs */
+export function bushTex(): Texture {
+  return cached('bush', () => {
+    const r = rng(41), S = 256;
+    return tex(canvas(S, S, c => {
+      for (let i = 0; i < 46; i++) {
+        const x = 30 + r() * 196, y = 40 + r() * 200, a = r() * Math.PI * 2, L = 26 + r() * 34, w = L * 0.36;
+        c.save(); c.translate(x, y); c.rotate(a);
+        const g = c.createLinearGradient(0, 0, L, 0); const d = r();
+        g.addColorStop(0, d < 0.15 ? '#5d6b2a' : '#264a1a'); g.addColorStop(1, d < 0.15 ? '#8f8a3c' : r() < 0.5 ? '#4d8a2e' : '#3c7425');
+        c.fillStyle = g; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(L * 0.5, -w, L, 0); c.quadraticCurveTo(L * 0.5, w, 0, 0); c.fill();
+        c.strokeStyle = 'rgba(200,230,150,.35)'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, 0); c.lineTo(L * 0.95, 0); c.stroke();
+        c.restore();
+      }
+    }));
+  });
+}
+/** jungle floor: dead leaves, twigs and bare soil */
+export function litterTex(): Texture {
+  return cached('litter', () => {
+    const r = rng(51), S = 512;
+    const t = tex(canvas(S, S, c => {
+      c.fillStyle = '#4a3a26'; c.fillRect(0, 0, S, S);
+      for (let i = 0; i < 2600; i++) {
+        const x = r() * S, y = r() * S, L = 4 + r() * 12, a = r() * Math.PI;
+        const tone = r(); c.fillStyle = tone < 0.4 ? '#6b5233' : tone < 0.7 ? '#8a6a3c' : tone < 0.85 ? '#3b2d1c' : '#5b6a2c';
+        c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); c.ellipse(0, 0, L, L * 0.4, 0, 0, Math.PI * 2); c.fill(); c.restore();
+        // draw across the seams so it tiles
+        if (x < 16 || y < 16) { c.save(); c.translate(x + S, y + S); c.rotate(a); c.beginPath(); c.ellipse(0, 0, L, L * 0.4, 0, 0, Math.PI * 2); c.fill(); c.restore(); }
+      }
+      c.strokeStyle = '#2e2216'; c.lineWidth = 1.5;
+      for (let i = 0; i < 90; i++) { const x = r() * S, y = r() * S, a = r() * Math.PI, L = 10 + r() * 30; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * L, y + Math.sin(a) * L); c.stroke(); }
+    }), true);
+    t.repeat.set(60, 90);
+    return t;
+  });
+}
