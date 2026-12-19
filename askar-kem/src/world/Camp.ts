@@ -1,0 +1,555 @@
+import {
+  AdditiveBlending, BackSide, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide,
+  DynamicDrawUsage, ExtrudeGeometry, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial,
+  MeshStandardMaterial, Object3D, PlaneGeometry, PointLight, RingGeometry, Scene, Shape, ShaderMaterial, SphereGeometry, Vector3,
+  Fog, BufferAttribute,
+} from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import {
+  asphaltTex, camoTex, dirtTex, flagTex, glowTex, grassTex, rng, roofTex, signTex, targetTex, trackTex, wallTex,
+} from './Textures';
+
+export interface Box { minX: number; maxX: number; minZ: number; maxZ: number }
+export interface Circle { x: number; z: number; r: number }
+
+/** named places in the camp (world metres; north = -z, east = +x) */
+export const PLACES = {
+  spawn: new Vector3(-11, 0, 47),
+  berek: new Vector3(-16.2, 0, 50),        // door of Berek A (sleep)
+  padang: new Vector3(35, 0, 50),          // parade ground centre
+  dewan: new Vector3(76.2, 0, 50),         // mess hall door
+  pejabat: new Vector3(30, 0, 93.6),       // HQ / classroom door
+  kantin: new Vector3(78.6, 0, 15),        // camp shop door
+  trek: new Vector3(35, 0, -35),           // running track start line (north straight)
+  sasar: new Vector3(-75, 0, -30),         // firing point
+  pintu: new Vector3(4.5, 0, 116),         // guard post at the main gate
+  hutan: new Vector3(-104, 0, 20),         // jungle training gate
+};
+
+export const TRACK = { cx: 35, cz: -60, half: 40, r: 25 }; // straights along x, radius at the ends
+export const RANGE = { x: -75, line: -30, dists: [25, 50, 100] };
+export const NAV_CPS = [
+  { id: 'A', x: -165, z: 70 },
+  { id: 'B', x: -240, z: -15 },
+  { id: 'C', x: -175, z: -105 },
+];
+
+export interface Camp {
+  colliders: Box[];
+  trees: Circle[];
+  sun: DirectionalLight;
+  hemi: HemisphereLight;
+  flag: Mesh;
+  marker: Group;           // glowing beam over the next scheduled place
+  targets: { mesh: Mesh; dist: number; x: number }[];
+  navFlags: Mesh[];
+  barrier: Object3D;
+  setTime(hour: number): { night: number; day: number };
+  update(dt: number, t: number, cam: Vector3): void;
+  treeHit(x: number, z: number, r: number): Circle | null;
+}
+
+const std = (o: ConstructorParameters<typeof MeshStandardMaterial>[0]) => new MeshStandardMaterial(o);
+
+function textPlane(texture: ReturnType<typeof signTex>, w: number, h: number): Mesh {
+  const m = new Mesh(new PlaneGeometry(w, h), std({ map: texture, emissive: 0xffffff, emissiveMap: texture, emissiveIntensity: 0.15, roughness: 0.6 }));
+  return m;
+}
+
+export function buildCamp(scene: Scene): Camp {
+  const colliders: Box[] = [];
+  const trees: Circle[] = [];
+  scene.fog = new Fog(0xb9c7cf, 120, 700);
+
+  // ---------------- sky ----------------
+  const skyMat = new ShaderMaterial({
+    side: BackSide, depthWrite: false,
+    uniforms: { uTop: { value: new Color() }, uHor: { value: new Color() }, uSun: { value: new Vector3(0, 1, 0) }, uSunCol: { value: new Color() }, uStars: { value: 0 } },
+    vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: `uniform vec3 uTop; uniform vec3 uHor; uniform vec3 uSun; uniform vec3 uSunCol; uniform float uStars; varying vec3 vP;
+      float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164))) * 43758.5453); }
+      void main(){
+        float y = max(vP.y, 0.0);
+        vec3 col = mix(uHor, uTop, pow(y, 0.55));
+        float s = max(dot(vP, normalize(uSun)), 0.0);
+        col += uSunCol * (pow(s, 600.0) * 3.0 + pow(s, 12.0) * 0.35);
+        vec3 q = floor(vP * 300.0);
+        col += vec3(step(0.9975, h(q)) * uStars * smoothstep(0.05, 0.3, y));
+        if (vP.y < 0.0) col = mix(uHor, uHor * 0.6, min(1.0, -vP.y * 4.0));
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+  });
+  const sky = new Mesh(new SphereGeometry(2400, 32, 16), skyMat);
+  scene.add(sky);
+
+  const hemi = new HemisphereLight(0xcfe4ff, 0x4a5a2a, 0.9);
+  scene.add(hemi);
+  const sun = new DirectionalLight(0xfff1dc, 2.6);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  const sc = sun.shadow.camera; sc.left = -60; sc.right = 60; sc.top = 60; sc.bottom = -60; sc.near = 10; sc.far = 400;
+  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+  scene.add(sun, sun.target);
+
+  // ---------------- ground ----------------
+  const gt = grassTex(); gt.repeat.set(400, 400);
+  const ground = new Mesh(new PlaneGeometry(3000, 3000), std({ map: gt, roughness: 1, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 8 }));
+  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; ground.receiveShadow = true;
+  scene.add(ground);
+
+  const flat = (w: number, d: number, x: number, z: number, mat: MeshStandardMaterial, y = 0.01) => {
+    const m = new Mesh(new PlaneGeometry(w, d), mat);
+    m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; scene.add(m); return m;
+  };
+  const asp = asphaltTex();
+  const roadMat = (w: number, d: number) => { const t = asp.clone(); t.needsUpdate = true; t.repeat.set(w / 6, d / 6); return std({ map: t, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -1 }); };
+  flat(8, 150, 0, 48, roadMat(8, 150));        // main road from the gate
+  flat(200, 8, -5, -10, roadMat(200, 8));      // cross road
+  flat(14, 40, -10, 50, roadMat(14, 40), 0.012); // berek apron
+  // parade ground: asphalt with white markings
+  const padMat = roadMat(54, 44); padMat.color.set(0x9a9a98);
+  flat(54, 44, PLACES.padang.x, PLACES.padang.z, padMat, 0.015);
+  const lineMat = std({ color: 0xf2f0e8, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -3 });
+  for (let i = 0; i < 4; i++) { flat(0.15, 40, 15 + i * 13.3, 50, lineMat, 0.02); }
+  for (const z of [30, 70]) flat(54, 0.15, 35, z, lineMat, 0.02);
+  // formation spots on the parade ground (where the platoon stands)
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
+    const dot = new Mesh(new RingGeometry(0.25, 0.32, 20).rotateX(-Math.PI / 2), lineMat);
+    dot.position.set(29 + c * 2, 0.022, 52 + r * 2); scene.add(dot);
+  }
+
+  // ---------------- buildings ----------------
+  const roofGeo = (w: number, d: number, h: number) => {
+    const s = new Shape(); s.moveTo(-w / 2 - 0.6, 0); s.lineTo(0, h); s.lineTo(w / 2 + 0.6, 0); s.lineTo(-w / 2 - 0.6, 0);
+    const g = new ExtrudeGeometry(s, { depth: d + 1.2, bevelEnabled: false });
+    g.translate(0, 0, -(d + 1.2) / 2);
+    const uv = g.attributes.uv as BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.25, uv.getY(i) * 0.25);
+    return g;
+  };
+  /** long axis along z when alongZ; door on the given side (+x/-x/+z/-z) */
+  const building = (x: number, z: number, w: number, d: number, h: number, wall: string, trim: string, roof: string, sign: string, sub: string, door: 'px' | 'nx' | 'pz' | 'nz') => {
+    const g = new Group(); g.position.set(x, 0, z); scene.add(g);
+    const wt = wallTex(wall, trim).clone(); wt.needsUpdate = true;
+    const wtD = wt.clone(); wtD.needsUpdate = true;
+    wt.repeat.set(w / 12, 1); wtD.repeat.set(d / 12, 1);
+    const mw = std({ map: wt, roughness: 0.9 }), md = std({ map: wtD, roughness: 0.9 });
+    // box faces: +x, -x, +y, -y, +z, -z
+    const body = new Mesh(new BoxGeometry(w, h, d), [md, md, std({ color: 0x777777 }), std({ color: 0x777777 }), mw, mw]);
+    body.position.y = h / 2; body.castShadow = true; body.receiveShadow = true; g.add(body);
+    const rt = roofTex(roof).clone(); rt.needsUpdate = true; rt.repeat.set(1, 1);
+    const along = d >= w;
+    const rg = along ? roofGeo(w, d, 2.2) : roofGeo(d, w, 2.2);
+    const rf = new Mesh(rg, std({ map: rt, roughness: 0.6, metalness: 0.3, side: DoubleSide }));
+    rf.position.y = h; if (!along) rf.rotation.y = Math.PI / 2;
+    rf.castShadow = true; g.add(rf);
+    // door, canopy and sign
+    const dm = std({ color: 0x5a3b22, roughness: 0.7 });
+    const doorG = new Group();
+    const dr = new Mesh(new BoxGeometry(2.0, 2.4, 0.12), dm); dr.position.y = 1.2; doorG.add(dr);
+    const canopy = new Mesh(new BoxGeometry(3.4, 0.15, 1.6), std({ color: 0x2f5b3a, roughness: 0.6 })); canopy.position.set(0, 2.85, 0.75); doorG.add(canopy);
+    const sg = textPlane(signTex(sign, sub), 5.2, 0.98); sg.position.set(0, 3.55, 0.08); doorG.add(sg);
+    const step = new Mesh(new BoxGeometry(3, 0.18, 1.2), std({ color: 0xa8a49a, roughness: 0.9 })); step.position.set(0, 0.09, 0.6); doorG.add(step);
+    if (door === 'px') { doorG.position.set(w / 2, 0, 0); doorG.rotation.y = Math.PI / 2; }
+    if (door === 'nx') { doorG.position.set(-w / 2, 0, 0); doorG.rotation.y = -Math.PI / 2; }
+    if (door === 'pz') { doorG.position.set(0, 0, d / 2); }
+    if (door === 'nz') { doorG.position.set(0, 0, -d / 2); doorG.rotation.y = Math.PI; }
+    g.add(doorG);
+    colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
+    return g;
+  };
+  building(-22, 50, 10, 30, 3.6, '#e9e1c8', '#7a2b22', '#3f6a46', 'BEREK A', 'Platun 1 · tidur di sini', 'px');
+  building(-44, 50, 10, 30, 3.6, '#e9e1c8', '#7a2b22', '#3f6a46', 'BEREK B', 'Platun 2', 'px');
+  building(85, 50, 16, 26, 4.4, '#f0ead6', '#2f5b3a', '#8a3b26', 'DEWAN MAKAN', 'Sarapan 0700 · Tengah hari 1230 · Malam 1900', 'nx');
+  building(30, 100, 28, 12, 4.4, '#f3efe4', '#1d4d2a', '#2f4f6a', 'IBU PEJABAT', 'Bilik Kuliah · Lembaga Kenaikan Pangkat', 'nz');
+  building(85, 15, 12, 10, 3.4, '#f0ead6', '#c79a2a', '#8a3b26', 'KEDAI KANTIN', 'Barang keperluan askar', 'nx');
+  // quartermaster store & vehicle shed for scenery
+  building(85, -15, 14, 10, 4, '#d9d2bd', '#555', '#4c4c4c', 'STOR', 'Kuartermaster', 'nx');
+  {
+    const shed = new Group(); shed.position.set(-40, 0, 95); scene.add(shed);
+    const roofM = std({ map: roofTex('#6e6e6e'), roughness: 0.5, metalness: 0.4, side: DoubleSide });
+    const top = new Mesh(new BoxGeometry(24, 0.2, 10), roofM); top.position.y = 4.6; top.castShadow = true; shed.add(top);
+    for (const px of [-11.5, 0, 11.5]) for (const pz of [-4.6, 4.6]) {
+      const p = new Mesh(new BoxGeometry(0.3, 4.6, 0.3), std({ color: 0x3a3a3a })); p.position.set(px, 2.3, pz); shed.add(p);
+    }
+    // two army trucks under the shed
+    for (const tx of [-5, 5]) {
+      const tr = truck(); tr.position.set(tx, 0, 0); tr.rotation.y = Math.PI; shed.add(tr);
+    }
+    colliders.push({ minX: -50, maxX: -30, minZ: 92, maxZ: 98 });
+  }
+
+  // ---------------- flag pole & rostrum ----------------
+  const pole = new Mesh(new CylinderGeometry(0.07, 0.1, 14, 10), std({ color: 0xdedede, metalness: 0.8, roughness: 0.3 }));
+  pole.position.set(35, 7, 76.5); pole.castShadow = true; scene.add(pole);
+  const flagGeo = new PlaneGeometry(3.2, 1.6, 16, 4);
+  const flag = new Mesh(flagGeo, std({ map: flagTex(), side: DoubleSide, roughness: 0.8 }));
+  flag.position.set(36.65, 12.8, 76.5); scene.add(flag);
+  const flagBase = Float32Array.from(flagGeo.attributes.position.array as Float32Array);
+  const ros = new Mesh(new BoxGeometry(8, 0.8, 4), std({ color: 0xbfb8a6, roughness: 0.9 }));
+  ros.position.set(35, 0.4, 73.5); ros.castShadow = true; ros.receiveShadow = true; scene.add(ros);
+  colliders.push({ minX: 31, maxX: 39, minZ: 71.5, maxZ: 77 });
+  const motto = textPlane(signTex('PADANG KAWAD', 'Taat · Setia · Berkhidmat'), 6, 1.13);
+  motto.position.set(35, 1.4, 71.45); motto.rotation.y = Math.PI; scene.add(motto);
+
+  // ---------------- running track ----------------
+  {
+    const { cx, cz, half, r } = TRACK;
+    const inner = r - 3, outer = r + 3;
+    const pts: number[] = [], uvs: number[] = [], idx: number[] = [];
+    const N = 160;
+    const perim = 4 * half + 2 * Math.PI * r;
+    for (let i = 0; i <= N; i++) {
+      const s = i / N * perim;
+      const { x, z, nx, nz } = trackPoint(s);
+      for (const [k, rr] of [[0, -3], [1, 3]] as [number, number][]) {
+        pts.push(x + nx * rr, 0.02, z + nz * rr);
+        uvs.push(s / 10, k);
+      }
+      if (i < N) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+    }
+    void inner; void outer; void cx; void cz;
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array(pts), 3));
+    g.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2));
+    g.setIndex(idx); g.computeVertexNormals();
+    const tt = trackTex();
+    const tm = new Mesh(g, std({ map: tt, roughness: 0.85, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
+    tm.receiveShadow = true; scene.add(tm);
+    // start line
+    const sl = new Mesh(new PlaneGeometry(0.4, 6).rotateX(-Math.PI / 2), lineMat); sl.position.set(PLACES.trek.x, 0.03, PLACES.trek.z); scene.add(sl);
+    const bannerT = textPlane(signTex('UJIAN KECERGASAN', 'Larian 2.4 km · mula di sini'), 7, 1.3);
+    const ban = new Group(); ban.position.set(PLACES.trek.x, 0, PLACES.trek.z - 4.5);
+    bannerT.position.y = 3.2; ban.add(bannerT);
+    for (const sx of [-3.4, 3.4]) { const p = new Mesh(new CylinderGeometry(0.08, 0.08, 3.9, 8), std({ color: 0xcccccc })); p.position.set(sx, 1.95, 0); ban.add(p); }
+    scene.add(ban);
+  }
+
+  // ---------------- shooting range ----------------
+  const targets: Camp['targets'] = [];
+  {
+    const x0 = RANGE.x, line = RANGE.line;
+    const dm = dirtTex().clone(); dm.needsUpdate = true; dm.repeat.set(8, 24);
+    flat(44, 120, x0, line - 58, std({ map: dm, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 }), 0.008);
+    // firing point shelter
+    const fp = new Group(); fp.position.set(x0, 0, line + 2); scene.add(fp);
+    const top = new Mesh(new BoxGeometry(30, 0.2, 6), std({ map: roofTex('#5f5f5f'), metalness: 0.4, roughness: 0.5 })); top.position.y = 3.2; top.castShadow = true; fp.add(top);
+    for (const px of [-14.5, -5, 5, 14.5]) for (const pz of [-2.8, 2.8]) { const p = new Mesh(new BoxGeometry(0.25, 3.2, 0.25), std({ color: 0x3a3a3a })); p.position.set(px, 1.6, pz); fp.add(p); }
+    const bench = new Mesh(new BoxGeometry(28, 0.9, 0.8), std({ color: 0x8a7a5a, roughness: 0.9 })); bench.position.set(0, 0.45, -2.2); fp.add(bench);
+    // sandbag lanes + numbered boards
+    for (let k = 0; k < 6; k++) {
+      const lx = -12.5 + k * 5;
+      const sb = new Mesh(new BoxGeometry(1.4, 0.5, 0.6), std({ color: 0x9c8a62, roughness: 1 })); sb.position.set(lx, 0.25, -3.2); fp.add(sb);
+    }
+    const rs = textPlane(signTex('LAPANG SASAR', 'Bahaya · Kawasan menembak'), 6, 1.13); rs.position.set(0, 4.2, 3.05); fp.add(rs);
+    // red flag (range in use)
+    const rf = new Mesh(new PlaneGeometry(1.2, 0.8), std({ color: 0xd11f1f, side: DoubleSide })); rf.position.set(16, 5.2, 0); fp.add(rf);
+    const rp = new Mesh(new CylinderGeometry(0.04, 0.04, 5.6, 6), std({ color: 0xcccccc })); rp.position.set(15.4, 2.8, 0); fp.add(rp);
+    // target frames at 25/50/100 m (lane 3, the player's lane, sits at x0)
+    const tmat = std({ map: targetTex(), roughness: 0.9 });
+    const frame = std({ color: 0x6b5233, roughness: 0.9 });
+    for (const dist of RANGE.dists) for (let k = 0; k < 6; k++) {
+      const lx = x0 - 12.5 + k * 5;
+      const scale = dist === 25 ? 0.6 : dist === 50 ? 0.9 : 1.4;
+      const t = new Mesh(new PlaneGeometry(scale, scale), tmat);
+      t.position.set(lx, 1.35, line - dist); t.rotation.y = 0;
+      // targets face north (toward the firing point at higher z): plane faces +z by default
+      scene.add(t);
+      targets.push({ mesh: t, dist, x: lx });
+      const post = new Mesh(new BoxGeometry(0.08, 1.4, 0.08), frame);
+      for (const sx of [-scale / 2, scale / 2]) { const p2 = post.clone(); p2.position.set(lx + sx, 0.7, line - dist - 0.03); scene.add(p2); }
+    }
+    // earth berm behind the targets and on the sides
+    const bermMat = std({ map: dm, color: 0xb59570, roughness: 1 });
+    const berm = new Mesh(new BoxGeometry(48, 8, 10), bermMat); berm.position.set(x0, 2, line - 112); berm.castShadow = true; scene.add(berm);
+    for (const sx of [-1, 1]) {
+      const sideB = new Mesh(new BoxGeometry(4, 3, 104), bermMat); sideB.position.set(x0 + sx * 23, 1.5, line - 58); scene.add(sideB);
+      colliders.push({ minX: x0 + sx * 23 - 2, maxX: x0 + sx * 23 + 2, minZ: line - 110, maxZ: line - 6 });
+    }
+    colliders.push({ minX: x0 - 24, maxX: x0 + 24, minZ: line - 117, maxZ: line - 107 });
+    // keep people off the range floor
+    colliders.push({ minX: x0 - 21, maxX: x0 + 21, minZ: line - 106, maxZ: line - 5.5 });
+  }
+
+  // ---------------- main gate ----------------
+  let barrier: Object3D;
+  {
+    const gx = 0, gz = 120;
+    const arch = new Group(); arch.position.set(gx, 0, gz + 4); scene.add(arch);
+    const am = std({ color: 0xe8e2cf, roughness: 0.9 });
+    for (const sx of [-6, 6]) { const p = new Mesh(new BoxGeometry(1.2, 6, 1.2), am); p.position.set(sx, 3, 0); p.castShadow = true; arch.add(p); colliders.push({ minX: gx + sx - 0.6, maxX: gx + sx + 0.6, minZ: gz + 3.4, maxZ: gz + 4.6 }); }
+    const beam = new Mesh(new BoxGeometry(13.6, 1.4, 1.2), am); beam.position.y = 6.4; arch.add(beam);
+    const s1 = textPlane(signTex('KEM LATIHAN BUKIT GAJAH', 'Selamat datang · Sedia Berkhidmat'), 12, 1.3);
+    s1.position.set(0, 6.4, 0.62); arch.add(s1);
+    const s2 = s1.clone(); s2.position.z = -0.62; s2.rotation.y = Math.PI; arch.add(s2);
+    // guard house
+    const gh = new Group(); gh.position.set(gx + 7.5, 0, gz - 2); scene.add(gh);
+    const ghw = std({ map: wallTex('#f0ead6', '#2f5b3a'), roughness: 0.9 });
+    const box = new Mesh(new BoxGeometry(4, 2.8, 4), ghw); box.position.y = 1.4; box.castShadow = true; gh.add(box);
+    const win = new Mesh(new PlaneGeometry(2.6, 1.0), std({ color: 0x1a2a30, roughness: 0.1, metalness: 0.5 })); win.position.set(-2.01, 1.6, 0); win.rotation.y = -Math.PI / 2; gh.add(win);
+    const ghr = new Mesh(new BoxGeometry(5, 0.25, 5), std({ color: 0x2f5b3a })); ghr.position.y = 2.95; gh.add(ghr);
+    const gs = textPlane(signTex('POS KAWALAN', 'Tunjuk pas di sini'), 3.6, 0.68); gs.position.set(-2.03, 2.45, 0); gs.rotation.y = -Math.PI / 2; gh.add(gs);
+    colliders.push({ minX: gx + 5.5, maxX: gx + 9.5, minZ: gz - 4, maxZ: gz });
+    // boom barrier
+    const bp = new Mesh(new BoxGeometry(0.6, 1.1, 0.6), std({ color: 0xdddddd })); bp.position.set(gx + 4.6, 0.55, gz + 1); scene.add(bp);
+    barrier = new Group(); barrier.position.set(gx + 4.6, 1.0, gz + 1); scene.add(barrier);
+    const stripes = signTex(' ', '', '#d11f1f');
+    const arm = new Mesh(new BoxGeometry(8.6, 0.14, 0.14), [std({ color: 0xffffff }), std({ color: 0xffffff }), std({ map: stripes }), std({ map: stripes }), std({ color: 0xd11f1f }), std({ color: 0xffffff })]);
+    arm.position.x = -4.3; barrier.add(arm);
+  }
+
+  // ---------------- fence ----------------
+  {
+    const postGeo = new CylinderGeometry(0.06, 0.06, 2.2, 6);
+    const posts: [number, number][] = [];
+    const wires: { a: [number, number]; b: [number, number] }[] = [];
+    const run = (x0: number, z0: number, x1: number, z1: number) => {
+      const len = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(len / 4);
+      for (let i = 0; i <= n; i++) posts.push([x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n]);
+      wires.push({ a: [x0, z0], b: [x1, z1] });
+      const t = 0.3;
+      colliders.push({ minX: Math.min(x0, x1) - t, maxX: Math.max(x0, x1) + t, minZ: Math.min(z0, z1) - t, maxZ: Math.max(z0, z1) + t });
+    };
+    run(-110, -150, 110, -150);  // north
+    run(110, -150, 110, 124);    // east
+    run(110, 124, 7, 124); run(-7, 124, -110, 124); // south with the main gate
+    run(-110, 124, -110, 26); run(-110, 14, -110, -150); // west with the jungle gate
+    const pm = new InstancedMesh(postGeo, std({ color: 0x5a5a5a, metalness: 0.6, roughness: 0.5 }), posts.length);
+    const o = new Object3D();
+    posts.forEach(([x, z], i) => { o.position.set(x, 1.1, z); o.updateMatrix(); pm.setMatrixAt(i, o.matrix); });
+    scene.add(pm);
+    const wm = std({ color: 0x777777, metalness: 0.7, roughness: 0.4 });
+    for (const w of wires) for (const y of [0.6, 1.2, 1.8]) {
+      const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+      const m = new Mesh(new BoxGeometry(len, 0.03, 0.03), wm);
+      m.position.set((w.a[0] + w.b[0]) / 2, y, (w.a[1] + w.b[1]) / 2);
+      m.rotation.y = -Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]);
+      scene.add(m);
+    }
+    // jungle training gate sign
+    const js = textPlane(signTex('KAWASAN LATIHAN HUTAN', 'Navigasi kompas · jangan sesat'), 6, 1.13);
+    js.position.set(-110.2, 3.2, 20); js.rotation.y = -Math.PI / 2; scene.add(js);
+    for (const sz of [14, 26]) { const p = new Mesh(new CylinderGeometry(0.1, 0.1, 3.8, 8), std({ color: 0x555555 })); p.position.set(-110, 1.9, sz); scene.add(p); }
+  }
+
+  // ---------------- trees: camp rain trees + jungle ----------------
+  const R = rng(21);
+  const trunkPos: { x: number; z: number; s: number; kind: number }[] = [];
+  const inCamp = (x: number, z: number) => x > -112 && x < 112 && z > -152 && z < 126;
+  const clear = (x: number, z: number) => {
+    for (const b of colliders) if (x > b.minX - 3 && x < b.maxX + 3 && z > b.minZ - 3 && z < b.maxZ + 3) return false;
+    if (Math.abs(x) < 7 && z > -15 && z < 130) return false; // main road
+    if (Math.abs(z + 10) < 6 && x > -110 && x < 100) return false; // cross road
+    if (x > 6 && x < 64 && z > 26 && z < 74) return false; // parade ground
+    if (x > -38 && x < 108 && z > -90 && z < -30) return false; // track
+    if (x > -100 && x < -50 && z > -150 && z < -24) return false; // range
+    return true;
+  };
+  // rows of rain trees along the roads in camp
+  for (let z = -2; z < 118; z += 14) for (const x of [-9, 9]) if (clear(x, z) || Math.abs(x) === 9) trunkPos.push({ x, z, s: 0.9 + R() * 0.3, kind: 0 });
+  for (let x = -100; x < 100; x += 16) for (const z of [-19, -1]) if (clear(x, z)) trunkPos.push({ x, z, s: 0.8 + R() * 0.3, kind: 0 });
+  // jungle west of the fence
+  for (let i = 0; i < 1500; i++) {
+    const x = -116 - R() * 300, z = -220 + R() * 470;
+    if (Math.hypot(x + 104, z - 20) < 10) continue; // training gate
+    let ok = true; for (const c of NAV_CPS) if (Math.hypot(x - c.x, z - c.z) < 4) ok = false;
+    if (ok) trunkPos.push({ x, z, s: 0.7 + R() * 0.8, kind: 1 });
+  }
+  // scattered trees outside the other sides
+  for (let i = 0; i < 260; i++) {
+    const a = R() * Math.PI * 2, d = 170 + R() * 260;
+    const x = 20 + Math.cos(a) * d, z = Math.sin(a) * d;
+    if (!inCamp(x, z) && x > -110) trunkPos.push({ x, z, s: 0.8 + R() * 0.6, kind: 1 });
+  }
+  const trunkGeo = new CylinderGeometry(0.22, 0.35, 6, 7).translate(0, 3, 0);
+  const crownGeo = mergeGeometries([
+    new IcosahedronGeometry(3.2, 1).scale(1.4, 0.75, 1.4).translate(0, 6.8, 0),
+    new IcosahedronGeometry(2.4, 1).scale(1.2, 0.7, 1.2).translate(1.8, 6.2, 0.8),
+    new IcosahedronGeometry(2.2, 1).scale(1.2, 0.7, 1.2).translate(-1.6, 6.4, -1),
+  ])!;
+  const jungleCrown = mergeGeometries([
+    new IcosahedronGeometry(2.6, 1).scale(1, 1.3, 1).translate(0, 9.5, 0),
+    new IcosahedronGeometry(2.0, 1).translate(1.2, 7.6, 0.4),
+  ])!;
+  const tall = new CylinderGeometry(0.2, 0.32, 9, 6).translate(0, 4.5, 0);
+  const camps = trunkPos.filter(t => t.kind === 0), jung = trunkPos.filter(t => t.kind === 1);
+  const barkM = std({ color: 0x4d3b2a, roughness: 1 });
+  const leafM = std({ color: 0x3d5e26, roughness: 0.9 });
+  const leafM2 = std({ color: 0x2c4a1e, roughness: 0.9 });
+  const place = (geo: BufferGeometry, mat: MeshStandardMaterial, list: typeof trunkPos, shadow: boolean) => {
+    const im = new InstancedMesh(geo, mat, list.length);
+    const o = new Object3D(), col = new Color();
+    list.forEach((t, i) => {
+      o.position.set(t.x, 0, t.z); o.rotation.y = (t.x * 13.1 + t.z * 7.7) % 6.28; o.scale.setScalar(t.s); o.updateMatrix(); im.setMatrixAt(i, o.matrix);
+      col.setHSL(0.24 + ((t.x * 3.3 + t.z) % 1 + 1) % 1 * 0.06, 0.45, 0.85 + ((t.z * 1.7) % 1 + 1) % 1 * 0.3); im.setColorAt(i, col);
+    });
+    im.castShadow = shadow; im.receiveShadow = true;
+    scene.add(im);
+  };
+  place(trunkGeo, barkM, camps, true);
+  place(crownGeo, leafM, camps, true);
+  place(tall, barkM, jung, false);
+  place(jungleCrown, leafM2, jung, false);
+  // undergrowth ferns in the jungle
+  {
+    const fern = new ConeGeometry(0.9, 1.1, 6).translate(0, 0.5, 0);
+    const n = 1800, im = new InstancedMesh(fern, std({ color: 0x35541f, roughness: 1 }), n), o = new Object3D();
+    for (let i = 0; i < n; i++) { o.position.set(-114 - R() * 300, 0, -220 + R() * 470); o.scale.set(0.6 + R(), 0.5 + R() * 0.8, 0.6 + R()); o.rotation.y = R() * 6; o.updateMatrix(); im.setMatrixAt(i, o.matrix); }
+    scene.add(im);
+  }
+  for (const t of trunkPos) trees.push({ x: t.x, z: t.z, r: 0.45 * t.s });
+  // spatial grid for tree lookups
+  const GRID = 10, grid = new Map<string, Circle[]>();
+  for (const c of trees) { const k = Math.floor(c.x / GRID) + ',' + Math.floor(c.z / GRID); (grid.get(k) ?? grid.set(k, []).get(k)!).push(c); }
+
+  // jungle checkpoint flags
+  const navFlags: Mesh[] = [];
+  for (const cp of NAV_CPS) {
+    const g = new Group(); g.position.set(cp.x, 0, cp.z); scene.add(g);
+    const p = new Mesh(new CylinderGeometry(0.05, 0.05, 2.6, 6), std({ color: 0xdddddd })); p.position.y = 1.3; g.add(p);
+    const f = new Mesh(new PlaneGeometry(0.9, 0.6), std({ map: signTex(cp.id, '', '#e06a12'), side: DoubleSide, emissive: 0xffffff, emissiveMap: signTex(cp.id, '', '#e06a12'), emissiveIntensity: 0.3 }));
+    f.position.set(0.48, 2.25, 0); g.add(f);
+    navFlags.push(f);
+  }
+
+  // distant hills
+  {
+    const hm = std({ color: 0x41603a, roughness: 1, flatShading: true });
+    for (let i = 0; i < 18; i++) {
+      const a = i / 18 * Math.PI * 2, d = 900 + (i % 3) * 120;
+      const h = new Mesh(new SphereGeometry(1, 12, 8), hm);
+      h.scale.set(220 + (i % 4) * 60, 90 + (i % 5) * 30, 180);
+      h.position.set(Math.cos(a) * d, -30, Math.sin(a) * d);
+      scene.add(h);
+    }
+  }
+
+  // ---------------- lamps ----------------
+  const lampGlowMat = new MeshBasicMaterial({ map: glowTex(), color: 0xffc27a, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false });
+  const lampHeadMat = std({ color: 0x333333, emissive: 0xffc27a, emissiveIntensity: 0 });
+  const lampSpots: [number, number][] = [[6, 20], [6, 60], [6, 100], [-6, 40], [-6, 80], [62, 30], [62, 70], [8, 70], [60, -10], [-40, -10], [-70, -24]];
+  for (const [x, z] of lampSpots) {
+    const p = new Mesh(new CylinderGeometry(0.08, 0.12, 7, 8), std({ color: 0x555555, metalness: 0.6 })); p.position.set(x, 3.5, z); scene.add(p);
+    const head = new Mesh(new BoxGeometry(0.5, 0.18, 0.9), lampHeadMat); head.position.set(x, 7, z); scene.add(head);
+    const gl = new Mesh(new PlaneGeometry(4, 4), lampGlowMat); gl.position.set(x, 6.9, z); gl.rotation.x = -Math.PI / 2; scene.add(gl);
+    colliders.push({ minX: x - 0.2, maxX: x + 0.2, minZ: z - 0.2, maxZ: z + 0.2 });
+  }
+  const pls: PointLight[] = [];
+  for (const [x, z] of [[20, 50], [-10, 50], [62, 50], [30, 92], [4, 114]]) {
+    const l = new PointLight(0xffc27a, 0, 32, 1.5); l.position.set(x, 6.5, z); scene.add(l); pls.push(l);
+  }
+
+  // ---------------- marker beam ----------------
+  const marker = new Group();
+  const beamM = new MeshBasicMaterial({ color: 0xffd21f, transparent: true, opacity: 0.32, blending: AdditiveBlending, depthWrite: false, side: DoubleSide });
+  const beam = new Mesh(new CylinderGeometry(0.9, 0.9, 60, 20, 1, true), beamM); beam.position.y = 30; marker.add(beam);
+  const ringM = new MeshBasicMaterial({ color: 0xffd21f, transparent: true, opacity: 0.8, blending: AdditiveBlending, depthWrite: false });
+  const ring = new Mesh(new RingGeometry(1.4, 1.8, 40).rotateX(-Math.PI / 2), ringM); ring.position.y = 0.06; marker.add(ring);
+  scene.add(marker);
+
+  // ---------------- time of day ----------------
+  const C = (h: number) => new Color(h);
+  const keys: [number, Color, Color, Color, number, number][] = [
+    // hour, top, horizon, sun colour, sun intensity, hemi intensity
+    [0, C(0x060b16), C(0x141e32), C(0x000000), 0, 0.16],
+    [5.5, C(0x1a2a50), C(0x56607a), C(0x000000), 0, 0.32],
+    [6.5, C(0x3a5a8f), C(0xf0a470), C(0xff9a5a), 1.0, 0.45],
+    [8, C(0x4f86c6), C(0xc9dbe6), C(0xfff0d8), 2.4, 0.85],
+    [12, C(0x3d78c4), C(0xcfe0ea), C(0xffffff), 2.8, 0.95],
+    [17, C(0x4a7dbd), C(0xd6d8cf), C(0xfff0d0), 2.4, 0.85],
+    [18.8, C(0x2f4a7d), C(0xf08a50), C(0xff8040), 1.1, 0.5],
+    [19.6, C(0x0f1a38), C(0x3a3050), C(0x000000), 0, 0.2],
+    [24, C(0x060b16), C(0x141e32), C(0x000000), 0, 0.16],
+  ];
+  const tmpC = new Color();
+  const setTime = (hour: number) => {
+    let i = 0; while (i < keys.length - 2 && keys[i + 1][0] <= hour) i++;
+    const a = keys[i], b = keys[i + 1], f = Math.min(1, Math.max(0, (hour - a[0]) / (b[0] - a[0])));
+    const u = skyMat.uniforms;
+    (u.uTop.value as Color).copy(a[1]).lerp(b[1], f);
+    (u.uHor.value as Color).copy(a[2]).lerp(b[2], f);
+    (u.uSunCol.value as Color).copy(a[3]).lerp(b[3], f);
+    sun.color.copy(tmpC.copy(a[3]).lerp(b[3], f)).lerp(new Color(0xffffff), 0.3);
+    sun.intensity = a[4] + (b[4] - a[4]) * f;
+    hemi.intensity = a[5] + (b[5] - a[5]) * f;
+    // sun path: rises in the east (+x), noon high, sets in the west
+    const ang = (hour - 6) / 12.6 * Math.PI;
+    const dir = new Vector3(Math.cos(ang), Math.max(0.05, Math.sin(ang)), -0.35).normalize();
+    (u.uSun.value as Vector3).copy(dir);
+    sun.position.copy(dir).multiplyScalar(150);
+    const day = Math.min(1, sun.intensity / 2.4);
+    const night = Math.max(0, Math.min(1, 1 - (hemi.intensity - 0.16) / 0.3));
+    u.uStars.value = night;
+    (scene.fog as Fog).color.copy(u.uHor.value as Color).lerp(u.uTop.value as Color, 0.25);
+    hemi.color.copy(u.uTop.value as Color).lerp(new Color(0xffffff), 0.6);
+    lampGlowMat.opacity = night * 0.85;
+    lampHeadMat.emissiveIntensity = night * 3;
+    for (const l of pls) l.intensity = night * 40;
+    return { night, day };
+  };
+
+  const treeHit = (x: number, z: number, r: number): Circle | null => {
+    const gx = Math.floor(x / GRID), gz = Math.floor(z / GRID);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const list = grid.get((gx + i) + ',' + (gz + j));
+      if (list) for (const c of list) if (Math.hypot(x - c.x, z - c.z) < c.r + r) return c;
+    }
+    return null;
+  };
+
+  return {
+    colliders, trees, sun, hemi, flag, marker, targets, navFlags, barrier, setTime, treeHit,
+    update(_dt, t, cam) {
+      sky.position.copy(cam);
+      const a = flagGeo.attributes.position as BufferAttribute;
+      a.setUsage(DynamicDrawUsage);
+      for (let v = 0; v < a.count; v++) {
+        const x = flagBase[v * 3] + 1.6;
+        a.setZ(v, Math.sin(x * 2.2 - t * 5) * 0.12 * x / 3.2);
+      }
+      a.needsUpdate = true;
+      ring.scale.setScalar(1 + Math.sin(t * 3) * 0.08);
+    },
+  };
+}
+
+/** point on the running track at distance s from the start line (south straight, running east first) */
+function trackPoint(s: number): { x: number; z: number; nx: number; nz: number; h: number } {
+  const { cx, cz, half, r } = TRACK;
+  const L = 2 * half, C = Math.PI * r, per = 2 * L + 2 * C;
+  s = ((s % per) + per) % per;
+  const curve = (ox: number, a: number) => ({ x: ox + Math.cos(a) * r, z: cz + Math.sin(a) * r, nx: Math.cos(a), nz: Math.sin(a), h: Math.atan2(Math.sin(a), -Math.cos(a)) });
+  if (s < half) return { x: cx + s, z: cz + r, nx: 0, nz: 1, h: Math.PI / 2 };
+  s -= half;
+  if (s < C) return curve(cx + half, Math.PI / 2 - s / r);
+  s -= C;
+  if (s < L) return { x: cx + half - s, z: cz - r, nx: 0, nz: -1, h: -Math.PI / 2 };
+  s -= L;
+  if (s < C) return curve(cx - half, -Math.PI / 2 - s / r);
+  s -= C;
+  return { x: cx - half + s, z: cz + r, nx: 0, nz: 1, h: Math.PI / 2 };
+}
+export const TRACK_LEN = 4 * TRACK.half + 2 * Math.PI * TRACK.r;
+export { trackPoint };
+
+/** generic 3-tonne army truck, olive drab, canvas back */
+export function truck(): Group {
+  const g = new Group();
+  const od = std({ color: 0x4b5232, roughness: 0.8 });
+  const canvasM = std({ map: camoTex(), color: 0x9aa070, roughness: 1 });
+  const black = std({ color: 0x1a1a1a, roughness: 0.8 });
+  const glass = std({ color: 0x223038, roughness: 0.1, metalness: 0.5 });
+  const cab = new Mesh(new BoxGeometry(2.3, 1.6, 1.8), od); cab.position.set(0, 1.9, 2.4); cab.castShadow = true; g.add(cab);
+  const hood = new Mesh(new BoxGeometry(2.2, 1.0, 1.3), od); hood.position.set(0, 1.5, 3.8); g.add(hood);
+  const ws = new Mesh(new PlaneGeometry(2.0, 0.7), glass); ws.position.set(0, 2.25, 3.31); g.add(ws);
+  const bed = new Mesh(new BoxGeometry(2.4, 0.3, 4.4), od); bed.position.set(0, 1.15, -0.8); g.add(bed);
+  const cover = new Mesh(new CylinderGeometry(1.2, 1.2, 4.4, 14, 1, false, 0, Math.PI), canvasM);
+  cover.rotation.set(Math.PI / 2, 0, Math.PI / 2); cover.scale.set(1, 1, 0.85); cover.position.set(0, 1.9, -0.8); cover.castShadow = true;
+  g.add(cover);
+  const side = new Mesh(new BoxGeometry(2.4, 0.6, 4.4), canvasM); side.position.set(0, 1.6, -0.8); g.add(side);
+  const wheelG = new CylinderGeometry(0.55, 0.55, 0.4, 16).rotateZ(Math.PI / 2);
+  for (const [x, z] of [[-1.1, 3.6], [1.1, 3.6], [-1.1, -0.2], [1.1, -0.2], [-1.1, -1.6], [1.1, -1.6]]) {
+    const w = new Mesh(wheelG, black); w.position.set(x, 0.55, z); w.castShadow = true; g.add(w);
+  }
+  return g;
+}
