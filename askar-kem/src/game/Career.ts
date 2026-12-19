@@ -154,6 +154,8 @@ export interface Save {
   squadIssue: { who: number; id: string } | null;
   squadCare: number[];    // members checked on today
   events: DayEvent[];     // today's random happenings
+  savedAt?: number;       // ms timestamp of the last write (newest copy wins)
+  pos?: { x: number; z: number; h: number }; // where the player stood in free roam
 }
 
 export interface SquadMember { name: string; rank: string; moral: number; cergas: number; note: string }
@@ -216,8 +218,14 @@ export function loadSave(): Save | null {
   } catch { /* ignore */ }
   return null;
 }
-export function writeSave(s: Save): void {
+let onWrite: ((s: Save, now: boolean) => void) | null = null;
+/** hook for the cloud mirror */
+export function onSaveWrite(fn: (s: Save, now: boolean) => void): void { onWrite = fn; }
+export function writeSave(s: Save, now = false): void {
+  s.savedAt = Date.now();
+  if (s.log.length > 80) s.log = s.log.slice(-80);
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode */ }
+  onWrite?.(s, now);
 }
 export function clearSave(): void { try { localStorage.removeItem(KEY); } catch { /* ignore */ } }
 

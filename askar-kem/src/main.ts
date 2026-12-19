@@ -16,7 +16,7 @@ import { Input } from './game/Input';
 import { Sfx } from './audio/Sfx';
 import {
   ActId, Path, Place, RANKS, SHOP, STATS, Save, SchedItem, Stat, WINDOW_AFTER, WINDOW_BEFORE, LATE_AFTER, KOR, Kor, CHAIN,
-  KOR_NEED, dayName, isFriday, addStat, VISI, MISI, NILAI, COURSES, RANK_COURSE, POSTINGS, clearSave, fmtClock, fmtTime, loadSave, newSave, nextRank, promoScore, rankOf, scheduleFor, writeSave,
+  KOR_NEED, dayName, isFriday, addStat, onSaveWrite, VISI, MISI, NILAI, COURSES, RANK_COURSE, POSTINGS, clearSave, fmtClock, fmtTime, loadSave, newSave, nextRank, promoScore, rankOf, scheduleFor, writeSave,
 } from './game/Career';
 import type { Activity, Ctx, Result } from './game/Activity';
 import { RunAct } from './game/acts/Run';
@@ -32,6 +32,7 @@ import { KomandoAct } from './game/acts/Komando';
 import { HalanganAct, buildCourse } from './game/acts/Halangan';
 import { RondaanAct } from './game/acts/Rondaan';
 import { buildBoards } from './world/Boards';
+import { cloudInit, cloudPush } from './game/Cloud';
 import { BADGES, badgeCanvas, campCanvas, emblemTex, formationCanvas, imgOf, loadOwn, ownSlots, setOwn } from './ui/Emblems';
 import { ISSUES, rollIssue, hasSquad, squadMoral, squadTitle } from './game/Squad';
 import { EV_INFO, CEDERA_SPOTS, HANTAR_TO, FIRST_AID, ULAR_OPTS, rollEvents, type DayEvent } from './game/Events';
@@ -261,11 +262,12 @@ function startGame(fresh: boolean): void {
   closeModal();
   scene.remove(player.root);
   player = new Soldier(scene, SKINS[save!.skin], KOR[save!.kor].beret);
-  player.place(PLACES.spawn.x, PLACES.spawn.z, Math.PI / 2);
+  const sp = !fresh && save!.pos && Number.isFinite(save!.pos.x) && Number.isFinite(save!.pos.z) ? save!.pos : null;
+  if (sp) player.place(sp.x, sp.z, sp.h); else player.place(PLACES.spawn.x, PLACES.spawn.z, Math.PI / 2);
   npcs.setBeret(KOR[save!.kor].beret);
   applyFormation();
   updateTab();
-  camYaw = Math.PI / 2;
+  camYaw = sp ? sp.h : Math.PI / 2;
   mode = 'free';
   $('hud').hidden = false;
   renderHud();
@@ -1544,5 +1546,23 @@ function frame(now: number): void {
 $('loading').hidden = true;
 showMenu();
 requestAnimationFrame(frame);
-addEventListener('beforeunload', () => { if (save) writeSave(save); });
-setInterval(() => { if (save && mode !== 'menu') writeSave(save); }, 10000);
+// ---------------------------------------------------------------- autosave
+// Saved locally on every change and every few seconds, mirrored to the player's private cloud store,
+// and written at once whenever the page is hidden, closed or reloaded (mobile browsers skip beforeunload).
+onSaveWrite((s, now) => cloudPush(s, now));
+const autosave = (now = false) => {
+  if (!save || mode === 'menu') return;
+  if (mode === 'free' && !act && player.root.visible && player.pos.x < 300) save.pos = { x: +player.pos.x.toFixed(2), z: +player.pos.z.toFixed(2), h: +player.heading.toFixed(3) };
+  writeSave(save, now);
+};
+addEventListener('beforeunload', () => autosave(true));
+addEventListener('pagehide', () => autosave(true));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') autosave(true); });
+setInterval(() => autosave(), 5000);
+void cloudInit(save).then(c => {
+  if (!c) { if (save) cloudPush(save, true); return; }
+  // a newer copy from the cloud (another device, or before an update): use it
+  try { localStorage.setItem('askar_kem_v1', JSON.stringify(c)); } catch { /* ignore */ }
+  if (mode === 'menu') { save = c; showMenu(); }
+  else if (save && save.name === c.name && (c.savedAt ?? 0) > (save.savedAt ?? 0)) { /* keep playing; the local one is written next */ }
+});
