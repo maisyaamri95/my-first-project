@@ -37,7 +37,7 @@ export class RunAct implements Activity {
     c.npcs.forEach((n, i) => {
       if (i >= 5) { n.root.visible = false; return; }
       n.root.visible = true;
-      const r = { s: -1.5 - (i % 2) * 1.2, lane: -2 + i, pace: 3.3 + ((i * 37) % 10) / 10 * 0.9, done: 0 };
+      const r = { s: -1.5 - (i % 2) * 1.2, lane: -2 + i, pace: 3.3 + ((i * 37) % 10) / 10 * 0.85, done: 0 };
       this.rivals.push(r);
     });
     this.hudEl = el(`<div class="act-run">
@@ -45,11 +45,13 @@ export class RunAct implements Activity {
       <div class="pill big"><small>Jarak</small><b id="rnD">0.00 km</b></div>
       <div class="pill big"><small>Kedudukan</small><b id="rnP">-</b></div>
       <div class="bar-l"><small>Nafas</small><div class="bar"><i id="rnS"></i></div></div>
-      <p class="hint">${c.input.touch ? 'Tahan <b>LARI</b> untuk jog, <b>PECUT</b> untuk laju. Jaga nafas!' : 'Tahan <b>W</b> untuk jog, <b>Shift</b> untuk pecut, <b>A D</b> tukar lorong. Jaga nafas!'}</p>
+      <p class="hint">${c.input.touch ? 'Tahan <b>LARI</b> untuk jog, <b>PECUT</b> untuk laju, <b>◀ ▶</b> tukar lorong. Pelari di depan dipotong sendiri. Jaga nafas!' : 'Tahan <b>W</b> untuk jog, <b>Shift</b> untuk pecut, <b>A D</b> tukar lorong. Pelari di depan dipotong sendiri. Jaga nafas!'}</p>
     </div>`);
     c.hud.appendChild(this.hudEl);
     if (c.input.touch) {
       const pad = c.pad;
+      const l = document.createElement('button'); l.textContent = '◀'; l.className = 'sm'; c.input.hold(l, 'laneL'); pad.appendChild(l);
+      const r = document.createElement('button'); r.textContent = '▶'; r.className = 'sm'; c.input.hold(r, 'laneR'); pad.appendChild(r);
       const a = document.createElement('button'); a.textContent = 'LARI'; c.input.hold(a, 'jog'); pad.appendChild(a);
       const b = document.createElement('button'); b.textContent = 'PECUT'; c.input.hold(b, 'run'); b.className = 'hot'; pad.appendChild(b);
     }
@@ -87,22 +89,28 @@ export class RunAct implements Activity {
     const jog = inp.down('KeyW', 'ArrowUp') || !!inp.btn.jog || (inp.joyY > 0.3);
     const sprint = inp.run() && !this.gassed;
     let want = 1.6;
-    if (jog || sprint) want = sprint ? 5.6 : 3.9;
+    if (jog || sprint) want = sprint ? 6.0 : 4.0;
     if (this.gassed) want = Math.min(want, 1.8);
     if (this.finished) want = 1.2;
     this.speed += clamp(want - this.speed, -3 * dt, 2.5 * dt);
-    if (this.speed > 4.6) this.stamina -= 11 * dt;
-    else if (this.speed > 2.5) this.stamina -= 1.6 * dt * (c.save.energy < 25 ? 1.5 : 1);
+    if (this.speed > 4.6) this.stamina -= 7 * dt;
+    else if (this.speed > 2.5) this.stamina -= 0.8 * dt * (c.save.energy < 25 ? 1.5 : 1);
     else this.stamina += 9 * dt;
     this.stamina = clamp(this.stamina, 0, this.maxSt);
     if (this.stamina <= 0 && !this.gassed) { this.gassed = true; c.toast('Pancit! Jalan dulu, ambil nafas.'); }
     if (this.gassed && this.stamina > this.maxSt * 0.3) this.gassed = false;
-    const steer = (inp.down('KeyA', 'ArrowLeft') ? 1 : 0) - (inp.down('KeyD', 'ArrowRight') ? 1 : 0) + (inp.joyX ? -inp.joyX : 0);
-    this.lane = clamp(this.lane - steer * 2.2 * dt, -2.6, 2.6);
-    // rivals block: slow down when right behind someone in the same lane
+    const steer = (inp.down('KeyA', 'ArrowLeft') || inp.btn.laneL ? 1 : 0) - (inp.down('KeyD', 'ArrowRight') || inp.btn.laneR ? 1 : 0) + (inp.joyX ? -inp.joyX : 0);
+    this.lane = clamp(this.lane - steer * 2.6 * dt, -2.6, 2.6);
+    // a runner just ahead in the same lane: step round them when pushing on (auto overtake), else sit behind
+    const blocker = this.rivals.find(r => { const gap = r.s - this.s; return gap > 0 && gap < 2 && Math.abs(r.lane - this.lane) < 0.8; });
+    if (blocker && (jog || sprint) && !steer) {
+      const free = (L: number) => L >= -2.6 && L <= 2.6 && !this.rivals.some(o => o !== blocker && Math.abs(o.s - this.s) < 2.5 && Math.abs(o.lane - L) < 0.8);
+      const opts = [blocker.lane + 1.3, blocker.lane - 1.3, blocker.lane + 2.2, blocker.lane - 2.2].filter(free).sort((x, y) => Math.abs(x - this.lane) - Math.abs(y - this.lane));
+      if (opts.length) this.lane += clamp(opts[0] - this.lane, -3.2 * dt, 3.2 * dt);
+    }
     for (const r of this.rivals) {
       const gap = r.s - this.s;
-      if (gap > 0 && gap < 1.2 && Math.abs(r.lane - this.lane) < 0.7) this.speed = Math.min(this.speed, r.pace);
+      if (gap > 0 && gap < 0.9 && Math.abs(r.lane - this.lane) < 0.5) this.speed = Math.min(this.speed, r.pace);
     }
     this.s += this.speed * dt;
     for (const r of this.rivals) {
