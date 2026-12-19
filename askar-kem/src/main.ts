@@ -10,13 +10,13 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildCamp, PLACES, RANGE } from './world/Camp';
-import { Soldier, SKINS } from './player/Soldier';
-import { Npcs } from './game/Npcs';
+import { Soldier, SKINS, type Dress } from './player/Soldier';
+import { Npcs, OFFICERS } from './game/Npcs';
 import { Input } from './game/Input';
 import { Sfx } from './audio/Sfx';
 import {
-  ActId, Path, Place, RANKS, SHOP, STATS, Save, SchedItem, Stat, WINDOW_AFTER, WINDOW_BEFORE, LATE_AFTER,
-  addStat, clearSave, fmtClock, fmtTime, loadSave, newSave, nextRank, promoScore, rankOf, scheduleFor, writeSave,
+  ActId, Path, Place, RANKS, SHOP, STATS, Save, SchedItem, Stat, WINDOW_AFTER, WINDOW_BEFORE, LATE_AFTER, KOR, Kor, CHAIN,
+  dayName, isFriday, addStat, clearSave, fmtClock, fmtTime, loadSave, newSave, nextRank, promoScore, rankOf, scheduleFor, writeSave,
 } from './game/Career';
 import type { Activity, Ctx, Result } from './game/Activity';
 import { RunAct } from './game/acts/Run';
@@ -25,6 +25,7 @@ import { RangeAct } from './game/acts/Range';
 import { NavAct } from './game/acts/Nav';
 import { ClassAct } from './game/acts/Class';
 import { GuardAct } from './game/acts/Guard';
+import { PeriksaAct } from './game/acts/Periksa';
 import { drawInsignia } from './ui/Insignia';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -183,7 +184,7 @@ function showMenu(): void {
   const cont = loadSave();
   openModal(`
     <h1>ASKAR <em>HIDUP DI KEM</em></h1>
-    <p>Kem Latihan Bukit Gajah. Pilih laluan kerjaya, ikut jadual harian dari subuh sampai lampu padam, dan naik pangkat ikut prestasi.</p>
+    <p>Kem Latihan Bukit Gajah. Pilih laluan kerjaya dan kor, ikut jadual harian dari subuh sampai lampu padam, dan naik pangkat ikut prestasi.</p>
     ${cont ? `<button class="go2 wide" id="mCont">Sambung: ${esc(cont.name)} · ${RANKS[cont.path][cont.rank].name} · Hari ${cont.day}</button>` : ''}
     <h3>Rekrut baru</h3>
     <label class="fld">Nama<input id="mName" maxlength="24" placeholder="contoh: Hafiz" value=""></label>
@@ -191,18 +192,21 @@ function showMenu(): void {
       <button data-p="llp" aria-pressed="true"><b>Lain-lain Pangkat</b><small>Mula sebagai Rekrut. Kecergasan, disiplin dan menembak paling penting. Naik sampai Pegawai Waran II.</small></button>
       <button data-p="pegawai"><b>Pegawai</b><small>Mula sebagai Kadet Pegawai. Kepimpinan dan navigasi paling penting. Naik sampai Leftenan Kolonel.</small></button>
     </div>
+    <h3>Kor</h3>
+    <div class="kors">${(Object.keys(KOR) as Kor[]).map((k, i) => `<button data-k="${k}" aria-pressed="${i === 0}"><b><i style="background:#${KOR[k].beret.toString(16).padStart(6, '0')}"></i>${KOR[k].name}</b><small>${KOR[k].desc} Beret ${KOR[k].beretName}.</small></button>`).join('')}</div>
     <div class="skins">Warna kulit ${SKINS.map((c, i) => `<button data-s="${i}" style="background:#${c.toString(16).padStart(6, '0')}" aria-pressed="${i === 1}" aria-label="Warna kulit ${i + 1}"></button>`).join('')}</div>
     <button class="go2 wide" id="mNew">Daftar masuk kem</button>
     <p class="fine">Kem, unit dan nama dalam game ini rekaan. Bukan simulasi rasmi mana-mana pasukan tentera.</p>
   `, root => {
-    let path: Path = 'llp', skin = 1;
+    let path: Path = 'llp', skin = 1, kor: Kor = 'infantri';
+    root.querySelectorAll<HTMLButtonElement>('[data-k]').forEach(b => b.onclick = () => { kor = b.dataset.k as Kor; root.querySelectorAll('[data-k]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
     root.querySelectorAll<HTMLButtonElement>('[data-p]').forEach(b => b.onclick = () => { path = b.dataset.p as Path; root.querySelectorAll('[data-p]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
     root.querySelectorAll<HTMLButtonElement>('[data-s]').forEach(b => b.onclick = () => { skin = Number(b.dataset.s); root.querySelectorAll('[data-s]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
     $('mNew').onclick = () => {
       const name = ($<HTMLInputElement>('mName').value.trim() || 'Ali').slice(0, 24);
       if (cont && !confirm('Mula baru akan padam simpanan lama. Teruskan?')) return;
       clearSave();
-      save = newSave(name, path, skin);
+      save = newSave(name, path, skin, kor);
       startGame(true);
     };
     if (cont) $('mCont').onclick = () => { save = cont; startGame(false); };
@@ -213,8 +217,10 @@ function startGame(fresh: boolean): void {
   sfx.start();
   closeModal();
   scene.remove(player.root);
-  player = new Soldier(scene, SKINS[save!.skin]);
+  player = new Soldier(scene, SKINS[save!.skin], KOR[save!.kor].beret);
   player.place(PLACES.spawn.x, PLACES.spawn.z, Math.PI / 2);
+  npcs.setBeret(KOR[save!.kor].beret);
+  updateTab();
   camYaw = Math.PI / 2;
   mode = 'free';
   $('hud').hidden = false;
@@ -223,8 +229,8 @@ function startGame(fresh: boolean): void {
   if (fresh) {
     sfx.bugle();
     openModal(`<h2>Selamat datang, ${esc(rankOf(save!).name)} ${esc(save!.name)}!</h2>
-      <p>Hari pertama di kem. Ikut <b>jadual</b>: pergi ke tempat yang ditanda <b style="color:var(--yel)">tiang cahaya kuning</b> dan tekan <b>E</b> untuk mula aktiviti. Datang lewat atau ponteng = disiplin jatuh.</p>
-      <ul class="tips"><li>Makan di Dewan Makan untuk tenaga. Tidur di Berek A selepas 2100.</li><li>Gaji harian masuk bila tidur. Beli kelengkapan di Kedai Kantin.</li><li>Hadap Lembaga Kenaikan Pangkat di Ibu Pejabat bila markah cukup.</li></ul>
+      <p>No. tentera <b>${save!.noTentera}</b> · ${KOR[save!.kor].unit}. Hari pertama di kem. Ikut <b>jadual</b>: pergi ke tempat yang ditanda <b style="color:var(--yel)">tiang cahaya kuning</b> dan tekan <b>E</b> untuk mula aktiviti. Datang lewat atau ponteng = disiplin jatuh.</p>
+      <ul class="tips"><li>Makan di Dewan Makan untuk tenaga. Tidur di Berek A selepas 2100.</li><li>Gaji harian masuk bila tidur. Beli kelengkapan di Kedai Kantin.</li><li>Hadap Lembaga Kenaikan Pangkat di Ibu Pejabat bila markah cukup.</li><li><b>Beri hormat (H)</b> kepada pegawai bila berselisih. Pegawai Waran tidak diberi tabik hormat.</li><li>Masa upacara bendera (0750 & 1830), <b>berhenti dan berdiri tegak</b>.</li><li>Baca <b>Perintah Harian</b> untuk jadual dan pakaian hari ini.</li></ul>
       <button class="go2 wide" data-close>Mula</button>`);
   } else toast(`Selamat kembali. Hari ${save!.day}, ${fmtClock(save!.time)}.`);
 }
@@ -239,6 +245,7 @@ function makeAct(id: ActId): Activity {
     case 'navigasi': return new NavAct(c);
     case 'kelas': return new ClassAct(c);
     case 'kawalan': return new GuardAct(c);
+    case 'periksa': return new PeriksaAct(c);
   }
 }
 
@@ -251,6 +258,9 @@ function startAct(it: SchedItem): void {
   hudAct.innerHTML = ''; pad.innerHTML = '';
   document.body.classList.add('in-act');
   act = makeAct(it.act);
+  const dress: Partial<Record<ActId, Dress>> = { larian: 'pt', navigasi: 'hutan', menembak: 'tempur' };
+  player.setDress(dress[it.act] ?? 'celoreng');
+  if (it.act === 'larian') npcs.list.slice(0, 5).forEach(n => n.setDress('pt'));
   mode = 'act';
   act.begin();
   document.body.classList.toggle('act-free', !act.ownsCamera);
@@ -281,9 +291,10 @@ function finishAct(r: Result): void {
   const back: Record<ActId, [number, number, number]> = {
     larian: [PLACES.trek.x, PLACES.trek.z + 3, Math.PI], kawad: [31, 60, 0], menembak: [RANGE.x - 2.5, RANGE.line + 4, 0],
     navigasi: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2], kelas: [PLACES.pejabat.x, PLACES.pejabat.z - 2.5, Math.PI], kawalan: [3, 112, Math.PI],
+    periksa: [PLACES.berek.x + 2.5, PLACES.berek.z, Math.PI / 2],
   };
   const [bx, bz, bh] = back[it.act!];
-  player.place(bx, bz, bh); player.pose = 'bebas'; player.marching = false; player.rifle.visible = false; player.root.visible = true;
+  player.place(bx, bz, bh); player.pose = 'bebas'; player.marching = false; player.rifle.visible = false; player.root.visible = true; player.setDress('celoreng'); updateTab();
   camYaw = bh; camera.fov = 58; camera.updateProjectionMatrix();
   mode = 'free';
   openModal(`<small class="kicker">${it.label}</small><h2>${r.title}</h2>
@@ -298,12 +309,107 @@ function finishAct(r: Result): void {
 const MEALS: Record<string, string> = { sarapan: 'Nasi lemak, telur rebus dan teh tarik', tghari: 'Nasi putih, ayam masak merah dan sayur campur', malam: 'Nasi goreng kampung dan air sirap' };
 function eat(it: SchedItem): void {
   const s = save!;
+  if (it.id === 'malam' && isFriday(s.day)) { messNight(it); return; }
   s.energy = Math.min(100, s.energy + 35);
   s.done.push(it.id);
   s.time = Math.max(s.time, it.at) + 20;
   writeSave(s); renderHud();
   sfx.ok();
   toast(`${it.label}: ${MEALS[it.id] ?? 'Makan'}. Tenaga +35`);
+}
+
+// Regimental mess night (Fridays): etiquette questions at a formal dinner
+const MESS_Q: { q: string; a: string[]; ok: number; why: string }[] = [
+  { q: 'Pakaian untuk Malam Mess Rejimen?', a: ['Celoreng dan but hutan', 'Pakaian Mess atau pakaian yang ditetapkan dalam Perintah Harian', 'Baju-T dan seluar jeans'], ok: 1, why: 'Ikut pakaian yang ditetapkan. Malam mess ialah majlis rasmi.' },
+  { q: 'Tetamu kehormat dan Presiden Mess masuk ke dewan. Apa anda buat?', a: ['Terus duduk makan', 'Berdiri tegak sehingga dijemput duduk', 'Ambil gambar dengan telefon'], ok: 1, why: 'Semua berdiri menghormati tetamu dan Presiden Mess.' },
+  { q: 'Bila boleh mula makan?', a: ['Bila makanan sampai', 'Selepas Presiden Mess atau tetamu kehormat mula', 'Bila lapar'], ok: 1, why: 'Tunggu Presiden Mess atau tetamu kehormat memulakan dulu.' },
+  { q: 'Ucap selamat (toast) untuk Seri Paduka Baginda Yang di-Pertuan Agong diumumkan. Apa dibuat?', a: ['Kekal duduk dan terus berbual', 'Berdiri, angkat gelas dan ikut ucapan', 'Keluar dewan sekejap'], ok: 1, why: 'Ucap selamat kepada Ketua Turus Angkatan Tentera dibuat dengan berdiri. Gelas berisi air atau minuman ringan.' },
+  { q: 'Anda perlu keluar dewan sebelum majlis tamat. Apa yang betul?', a: ['Bangun dan keluar senyap-senyap', 'Minta izin daripada Presiden Mess terlebih dahulu', 'Tunggu orang tak nampak'], ok: 1, why: 'Minta izin Presiden Mess. Keluar tanpa izin dianggap tidak sopan.' },
+  { q: 'Telefon bimbit anda berbunyi semasa ucapan. Apa akibatnya mengikut adat mess?', a: ['Tiada apa-apa', 'Boleh didenda mengikut adat mess (contoh: belanja minuman)', 'Dinaikkan pangkat'], ok: 1, why: 'Telefon mesti disenyapkan. Kesalahan kecil di mess biasanya didenda secara adat.' },
+  { q: 'Topik perbualan yang dielakkan di meja mess?', a: ['Politik, agama dan hal wanita/peribadi orang', 'Sukan dan cuaca', 'Pengalaman latihan'], ok: 0, why: 'Elak topik sensitif supaya suasana mess harmoni.' },
+];
+function messNight(it: SchedItem): void {
+  const s = save!;
+  const qs = [...MESS_Q].sort(() => Math.random() - 0.5).slice(0, 4);
+  let i = 0, right = 0;
+  const title = s.path === 'pegawai' ? 'Malam Mess Pegawai' : rankOf(s).name.includes('Sarjan') || s.rank >= 4 ? 'Malam Mess Bintara Kanan' : 'Majlis Makan Malam Rejimen';
+  const show = () => {
+    const q = qs[i];
+    openModal(`<small class="kicker">${title} · ${i + 1}/4</small><h2>${q.q}</h2>
+      <div class="opts">${q.a.map((t, k) => `<button data-k="${k}"><b>${'ABC'[k]}</b> ${t}</button>`).join('')}</div><p class="why" hidden></p><button class="go2 wide" id="mxNext" hidden>Seterusnya</button><span data-lock></span>`, root => {
+      root.querySelectorAll<HTMLButtonElement>('[data-k]').forEach(b => b.onclick = () => {
+        const k = Number(b.dataset.k);
+        root.querySelectorAll<HTMLButtonElement>('[data-k]').forEach((x, j) => { x.disabled = true; if (j === q.ok) x.classList.add('ok'); else if (j === k) x.classList.add('no'); });
+        if (k === q.ok) { right++; sfx.ok(); } else sfx.bad();
+        const why = root.querySelector('.why') as HTMLElement; why.hidden = false; why.textContent = (k === q.ok ? 'Betul. ' : 'Kurang tepat. ') + q.why;
+        const nx = root.querySelector('#mxNext') as HTMLElement; nx.hidden = false;
+        nx.onclick = () => { i++; if (i < qs.length) show(); else done(); };
+      });
+    });
+  };
+  const done = () => {
+    s.energy = Math.min(100, s.energy + 45);
+    s.done.push(it.id); s.time = Math.max(s.time, it.at) + 90;
+    const d = right >= 3 ? 2 : right >= 2 ? 0 : -2;
+    addStat(s, 'disiplin', d); addStat(s, 'kepimpinan', right >= 3 ? 2 : 0);
+    if (right === 4 && !s.medals.includes('Adab Mess')) s.medals.push('Adab Mess');
+    writeSave(s); renderHud();
+    openModal(`<small class="kicker">${title}</small><h2>${right >= 3 ? 'Majlis berjalan lancar' : 'Beberapa adab terlepas'}</h2>
+      <p>Hidangan: sup ekor, nasi minyak, kambing panggang dan puding roti. Jawapan betul: ${right}/4.</p>
+      <p class="chg"><span class="${d >= 0 ? 'up' : 'dn'}">Disiplin ${d >= 0 ? '+' : ''}${d}</span>${right >= 3 ? ' <span class="up">Kepimpinan +2</span>' : ''} · Tenaga +45</p>
+      ${right === 4 ? '<p class="medal">🎖 Pingat: <b>Adab Mess</b></p>' : ''}
+      <button class="go2 wide" data-close>Bersurai</button>`);
+  };
+  show();
+}
+
+function chore(it: SchedItem): void {
+  const s = save!;
+  s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
+  s.energy = Math.max(0, s.energy - 15);
+  addStat(s, 'disiplin', 2); addStat(s, 'kecergasan', 1);
+  writeSave(s); renderHud(); sfx.ok();
+  openModal(`<small class="kicker">${it.label}</small><h2>Kawasan kem bersih</h2><p>Platun memotong rumput, mencuci longkang dan mengecat batu tepi jalan putih. Kerja berpasukan!</p><p class="chg"><span class="up">Disiplin +2</span> <span class="up">Kecergasan +1</span> · Tenaga -15</p><button class="go2 wide" data-close>Siap</button>`);
+}
+
+function outing(): void {
+  const s = save!;
+  if (s.money < 25) { toast('Duit tak cukup untuk keluar (RM25).'); sfx.bad(); return; }
+  openModal(`<h2>Keluar kem (cuti Ahad)</h2><p>Lapor diri di pos kawalan dan tandatangan buku keluar masuk. Mesti balik sebelum <b>1800</b>.</p>
+    <div class="btnrow"><button class="go2" id="oGo">Keluar ke pekan (RM25)</button><button data-close>Batal</button></div>`, root => {
+    (root.querySelector('#oGo') as HTMLElement).onclick = () => {
+      s.money -= 25; s.time = Math.max(s.time, 17 * 60 + 30); s.energy = Math.min(100, s.energy + 40);
+      s.log.push({ day: s.day, text: 'Keluar kem hari Ahad' });
+      writeSave(s); renderHud(); sfx.cash();
+      player.place(PLACES.pintu.x - 1, PLACES.pintu.z - 4, Math.PI);
+      openModal(`<h2>Pulang ke kem, 1730</h2><p>Makan roti canai di kedai mamak, potong rambut di kedai gunting dan telefon keluarga. Tenaga +40.</p><button class="go2 wide" data-close>Lapor masuk</button>`);
+    };
+  });
+}
+
+function showAsset(a: (typeof camp.assets)[number]): void {
+  openModal(`<div class="asset"><small class="kicker">Kawasan Aset</small><h2>${a.name}</h2><p><b>${a.type}</b></p><p>${a.role}</p>
+    <ul class="tips">${a.facts.map(f => `<li>${f}</li>`).join('')}</ul>
+    <p class="fine">Model ringkas untuk game. Bukan spesifikasi rasmi.</p></div><button class="wide" data-close>Tutup</button>`);
+}
+
+function updateTab(): void {
+  const s = save; if (!s) return;
+  player.setTab(s.path === 'pegawai' ? (s.rank > 0 ? true : false) : s.rank >= 2 ? false : null);
+}
+
+function openFile(): void {
+  const s = save!;
+  const best = (Object.entries(s.best) as [ActId, number][]).map(([k, v]) => `<span>${k}</span><b>${v}%</b>`).join('');
+  openModal(`<h2>FAIL PERIBADI</h2>
+    <div class="kv"><span>Nama</span><b>${esc(s.name)}</b><span>No. tentera</span><b>${s.noTentera}</b><span>Pangkat</span><b>${rankOf(s).name}</b>
+    <span>Laluan</span><b>${s.path === 'pegawai' ? 'Pegawai' : 'Lain-lain Pangkat'}</b><span>Kor</span><b>${KOR[s.kor].name}</b><span>Unit</span><b>${KOR[s.kor].unit}</b>
+    <span>Hari berkhidmat</span><b>${s.day}</b><span>Gaji harian</span><b>${rm(rankOf(s).pay)}</b><span>Amaran</span><b>${s.late}</b>${best}</div>
+    <p class="fine">Pingat: ${s.medals.length ? s.medals.join(', ') : 'belum ada'}</p>
+    <h3>Rantaian pemerintahan</h3>
+    <div class="kv">${CHAIN.map(c => `<span>${c.role}</span><b>${c.rank} ${c.name}</b>`).join('')}</div>
+    <p class="fine">Nama dan unit rekaan.</p>
+    <button class="wide" data-close>Tutup</button>`);
 }
 
 function openShop(): void {
@@ -343,7 +449,7 @@ function openBoard(): void {
       if (score >= nr!.need && s.late < 3) {
         s.rank++; s.late = 0;
         s.log.push({ day: s.day, text: `Dinaikkan pangkat ke ${rankOf(s).name}` });
-        writeSave(s); renderHud(); sfx.bugle();
+        writeSave(s); renderHud(); updateTab(); sfx.bugle();
         openModal(`<h2>Tahniah!</h2><canvas id="promoIns" width="120" height="120" class="bigins"></canvas><p>Anda dinaikkan pangkat ke <b>${rankOf(s).name}</b>. Gaji harian kini ${rm(rankOf(s).pay)}.</p><button class="go2 wide" data-close>Terima kasih, tuan!</button>`, r2 => drawInsignia(r2.querySelector('#promoIns') as HTMLCanvasElement, s.path, s.rank));
       } else {
         writeSave(s); sfx.bad();
@@ -374,7 +480,7 @@ function endDay(forced: boolean): void {
   s.money += pay;
   const chg = Object.entries(s.dayStats).filter(([, v]) => v).map(([k, v]) => `<span class="${v! > 0 ? 'up' : 'dn'}">${STATS.find(x => x[0] === k)![1]} ${v! > 0 ? '+' : ''}${v}</span>`).join(' ');
   const day = s.day;
-  s.day++; s.time = 5 * 60 + 30; s.energy = 100; s.done = []; s.dayStats = {};
+  s.day++; s.time = 5 * 60 + 30; s.energy = 100; s.done = []; s.dayStats = {}; s.hormat = 0;
   writeSave(s); renderHud();
   player.place(PLACES.spawn.x, PLACES.spawn.z, Math.PI / 2); camYaw = Math.PI / 2;
   openModal(`<small class="kicker">Laporan Hari ${day}</small><h2>${forced ? 'Lewat tidur!' : 'Lampu padam. Selamat malam.'}</h2>
@@ -384,13 +490,37 @@ function endDay(forced: boolean): void {
     <button class="go2 wide" data-close>Bangun: Hari ${s.day}, 0530</button>`, () => { sfx.bugle(); });
 }
 
+const NOTICES = [
+  'Pemeriksaan senjata oleh Kuartermaster pada hari Khamis, 1600.',
+  'Derma darah di Dewan Makan. Anggota yang sihat digalakkan menderma.',
+  'Larangan merokok di kawasan berek dan stor peluru.',
+  'Ujian Kecergasan Fizikal Individu (UKAP) bulan depan. Berlatih sendiri pada waktu petang.',
+  'Kenderaan persendirian mesti dipasang pas kem dan diletak di tempat letak kenderaan.',
+  'Anggota yang hendak bercuti hantar borang cuti kepada Kerani Kompeni sekurang-kurangnya 3 hari awal.',
+  'Gunting rambut ikut standard: pendek, rapi, tidak mencecah kolar.',
+  'Solat Jumaat di Masjid Kem. Anggota bukan Islam ke kelas sivik di Bilik Kuliah.',
+];
 function openSchedule(): void {
-  const s = save!;
-  openModal(`<h2>JADUAL HARI ${s.day}</h2><table class="sched">${today().map(i => {
-    const done = s.done.includes(i.id);
-    const now = !done && s.time >= i.at - WINDOW_BEFORE && s.time <= i.at + WINDOW_AFTER;
-    return `<tr class="${done ? 'done' : now ? 'now' : ''}"><td>${fmtTime(i.at)}</td><td>${i.label}</td><td>${PLACE_NAME[i.place]}</td><td>${done ? '✓' : now ? 'SEKARANG' : ''}</td></tr>`;
-  }).join('')}</table>
+  const s = save!, d = s.day;
+  const names = ['Lt Daniel Raj', 'Kapt Nurul Ain', 'Lt M Farid', 'Lt Siti Hajar'];
+  const ncos = ['Sjn Wong Kah Meng', 'S/Sjn Ramli', 'Sjn Kumaran', 'Kpl Azman'];
+  const dress = today().filter(i => i.dress).map(i => `${fmtTime(i.at)}: ${i.dress}`).join('<br>') || 'Pakaian bebas kemas (hari cuti)';
+  const note = [NOTICES[d % NOTICES.length], NOTICES[(d * 3 + 1) % NOTICES.length]];
+  openModal(`<div class="ph">
+    <h4>PERINTAH HARIAN BAHAGIAN I</h4>
+    <div class="c">${KOR[s.kor].unit} · Kem Latihan Bukit Gajah<br>No. Siri: PH/${String(d).padStart(3, '0')} · ${dayName(d)}, Hari ${d}</div>
+    <p><b>1. TUGAS</b><br>Pegawai Bertugas: ${names[d % 4]}<br>Bintara Bertugas: ${ncos[d % 4]}<br>Kompeni Bertugas: Kompeni ${'ABC'[d % 3]}</p>
+    <p><b>2. PAKAIAN</b><br>${dress}</p>
+    <p><b>3. JADUAL</b></p>
+    <table>${today().map(i => {
+      const done = s.done.includes(i.id);
+      const now = !done && s.time >= i.at - WINDOW_BEFORE && s.time <= i.at + WINDOW_AFTER;
+      return `<tr class="${done ? 'done' : now ? 'now' : ''}"><td>${fmtTime(i.at)}</td><td>${i.label}</td><td>${PLACE_NAME[i.place]}</td><td>${done ? '✓' : now ? 'SEKARANG' : ''}</td></tr>`;
+    }).join('')}
+    <tr><td>0750</td><td>Upacara menaikkan bendera</td><td>Di mana berada</td><td></td></tr>
+    <tr><td>1830</td><td>Upacara menurunkan bendera</td><td>Di mana berada</td><td></td></tr></table>
+    <p><b>4. PERHATIAN</b></p><ol>${note.map(n => `<li>${n}</li>`).join('')}</ol>
+    <p class="c">t.t. Adjutan<br>Kapt Nurul Ain binti Zakaria</p></div>
   <p class="fine">Hadir dalam 30 minit sebelum hingga 30 minit selepas masa aktiviti. Lewat lebih 5 minit = disiplin -2. Tidak hadir = disiplin -6 dan amaran.</p>
   <button class="wide" data-close>Tutup</button>`);
 }
@@ -398,8 +528,9 @@ function openSchedule(): void {
 function openHelp(): void {
   openModal(`<h2>CARA MAIN</h2><div class="keys">
     <span><b>W A S D</b> jalan</span><span><b>Shift</b> lari (stamina)</span><span><b>Seret / ← →</b> pusing kamera</span><span><b>Roda</b> zum</span>
-    <span><b>E</b> aksi / mula aktiviti</span><span><b>J</b> jadual</span><span><b>T</b> tunggu ke aktiviti seterusnya</span><span><b>Esc</b> tutup</span></div>
+    <span><b>E</b> aksi / mula aktiviti</span><span><b>H</b> beri hormat</span><span><b>J</b> Perintah Harian</span><span><b>P</b> Fail Peribadi</span><span><b>T</b> tunggu ke aktiviti seterusnya</span><span><b>Esc</b> tutup</span></div>
     <p><b>Larian:</b> tahan W untuk jog, Shift pecut. Jaga nafas. <b>Kawad:</b> tekan kekunci bila perkataan kuning keluar. <b>Menembak:</b> gerak tetikus untuk bidik, Shift untuk bidik dan tahan nafas, klik untuk tembak. <b>Navigasi:</b> ikut bearing di kompas, M untuk peta. <b>Kawalan:</b> semak pas, E benarkan, Q tahan.</p>
+    <p><b>Adat:</b> beri hormat kepada pegawai (Leftenan ke atas) bila berselisih dalam jarak 7 m. Pegawai Waran dan bintara tidak diberi tabik hormat. Masa upacara bendera 0750 dan 1830, berhenti dan berdiri tegak. Malam Jumaat ada Malam Mess. Sabtu ada pemeriksaan berek. Ahad cuti: boleh keluar kem di pos kawalan.</p>
     <div class="btnrow"><button data-close class="go2">Faham</button><button id="hMenu">Menu utama</button></div>`, root => {
     (root.querySelector('#hMenu') as HTMLElement).onclick = () => { if (act) { act.end(); act = null; hudAct.innerHTML = ''; pad.innerHTML = ''; document.body.classList.remove('in-act', 'act-free'); npcs.reset(); } showMenu(); };
   });
@@ -427,6 +558,13 @@ function findAction(): Action {
     if (s.time < it.at - WINDOW_BEFORE) return { text: `${it.label} bermula ${fmtTime(it.at)}. Datang semula nanti (T = tunggu)`, fn: () => waitSkip() };
     if (s.time <= it.at + WINDOW_AFTER) return { text: `mula ${it.label}${s.time > it.at + LATE_AFTER ? ' (LEWAT)' : ''}`, fn: () => startAct(it) };
   }
+  for (const it of today()) {
+    if (!it.chore || s.done.includes(it.id) || !near(it.place, 14)) continue;
+    if (s.time < it.at - WINDOW_BEFORE) return { text: `${it.label} bermula ${fmtTime(it.at)}`, fn: () => waitSkip() };
+    if (s.time <= it.at + WINDOW_AFTER) return { text: `mula ${it.label}`, fn: () => chore(it) };
+  }
+  if (s.day % 7 === 0 && near('pintu', 6) && s.time >= 9 * 60 && s.time < 16 * 60) return { text: 'keluar kem (cuti Ahad)', fn: outing };
+  for (const a of camp.assets) if (Math.hypot(p.x - a.x, p.z - a.z) < 3) return { text: `lihat ${a.name}`, fn: () => showAsset(a) };
   if (near('dewan')) {
     const meal = today().find(i => i.meal && !s.done.includes(i.id) && s.time >= i.at - 30 && s.time <= i.at + 60);
     return meal ? { text: `makan: ${meal.label}`, fn: () => eat(meal) } : { text: 'Dewan makan tutup sekarang', fn: () => toast('Waktu makan: 0700, 1230, 1900') };
@@ -435,6 +573,96 @@ function findAction(): Action {
   if (near('pejabat')) return { text: 'Lembaga Kenaikan Pangkat', fn: openBoard };
   if (near('berek')) return { text: s.time >= 21 * 60 ? 'tidur (tamat hari)' : 'rehat sejam', fn: sleep };
   return null;
+}
+
+// ---------------------------------------------------------------- customs: salutes and flag ceremonies
+type Enc = { greeted: boolean; close: boolean; cool: number };
+const enc: Enc[] = OFFICERS.map(() => ({ greeted: false, close: false, cool: 0 }));
+let saluteT = 0;
+let salutePrompt: { i: number; text: string } | null = null;
+function mustSalute(prank: number | null): boolean {
+  const s = save!;
+  if (prank === null) return false;
+  if (s.path === 'pegawai') return prank > s.rank;
+  return true;
+}
+function doSalute(): void {
+  const s = save!;
+  if (mode !== 'free' || saluteT > 0) return;
+  player.pose = 'hormat'; player.speed = 0; saluteT = 1.1;
+  const t = salutePrompt ? OFFICERS[salutePrompt.i] : null;
+  if (!t) { toast('Tiada pegawai berdekatan.'); return; }
+  const e = enc[salutePrompt!.i];
+  if (t.prank === null) { toast(`${t.title} bukan pegawai bertauliah. Pegawai Waran tidak diberi tabik hormat, cukup berdiri tegak dan panggil "Tuan".`); e.greeted = true; return; }
+  if (!mustSalute(t.prank)) { toast(`${t.title} sama pangkat atau lebih rendah. Pegawai rendah yang memberi hormat dulu.`); e.greeted = true; return; }
+  if (e.greeted) return;
+  e.greeted = true;
+  const n = npcs.list[t.idx]; n.pose = 'hormat'; npcs.hold[t.idx] = 1.4;
+  n.targetHeading = Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z);
+  if (s.hormat < 3) { s.hormat++; addStat(s, 'disiplin', 1); renderHud(); }
+  sfx.stamp(); toast(`Hormat dibalas oleh ${t.title}.`);
+}
+function updateSalutes(dt: number, on: boolean): void {
+  const s = save!;
+  salutePrompt = null;
+  if (saluteT > 0) { saluteT -= dt; if (saluteT <= 0 && player.pose === 'hormat') player.pose = 'bebas'; }
+  OFFICERS.forEach((o, i) => {
+    const e = enc[i], n = npcs.list[o.idx];
+    e.cool = Math.max(0, e.cool - dt);
+    if (!on) { e.greeted = false; e.close = false; return; }
+    const d = Math.hypot(n.pos.x - player.pos.x, n.pos.z - player.pos.z);
+    if (d < 7 && !e.greeted && (!salutePrompt || d < 4)) salutePrompt = { i, text: o.title };
+    if (d < 3.5) e.close = true;
+    if (d > 10) {
+      if (e.close && !e.greeted && mustSalute(o.prank) && e.cool <= 0) {
+        addStat(s, 'disiplin', -2); s.late += 0; renderHud(); sfx.bad();
+        toast(`${o.title}: "Awak tak nampak saya ke?" Tidak beri hormat. Disiplin -2`);
+        e.cool = 60;
+      }
+      e.greeted = false; e.close = false;
+    }
+  });
+  // juniors salute a commissioned player
+  if (s.path === 'pegawai' && s.rank > 0) {
+    for (let i = 0; i < 6; i++) {
+      const n = npcs.list[i];
+      if (npcs.hold[i] > 0 || !n.root.visible) continue;
+      if (Math.hypot(n.pos.x - player.pos.x, n.pos.z - player.pos.z) < 3 && Math.random() < dt * 2) {
+        n.pose = 'hormat'; npcs.hold[i] = 1.3; n.targetHeading = Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z);
+      }
+    }
+  }
+}
+
+// flag ceremonies: 0750 raise, 1830 lower. Stop and stand still until it ends.
+const CEREMONY = [{ id: 'benderaPagi', at: 7 * 60 + 50, up: true, name: 'Upacara Menaikkan Bendera' }, { id: 'benderaPetang', at: 18 * 60 + 30, up: false, name: 'Upacara Menurunkan Bendera' }];
+let cer: { c: (typeof CEREMONY)[number]; t: number; moved: boolean } | null = null;
+const CER_LEN = 14;
+function flagLevel(min: number): number {
+  if (cer) { const k = Math.min(1, cer.t / CER_LEN); return cer.c.up ? k : 1 - k; }
+  return min >= CEREMONY[0].at && min < CEREMONY[1].at ? 1 : 0;
+}
+function updateCeremony(dt: number): void {
+  const s = save!, box = $('ceremony');
+  if (!cer) {
+    const c = CEREMONY.find(c => !s.done.includes(c.id) && s.time >= c.at && s.time < c.at + 20);
+    if (c && mode === 'free') {
+      cer = { c, t: 0, moved: false };
+      s.done.push(c.id);
+      sfx.bugle(); box.hidden = false;
+    } else { box.hidden = true; return; }
+  }
+  cer.t += dt;
+  if (Math.abs(player.speed) > 0.6 && cer.t > 2) {
+    if (!cer.moved) { cer.moved = true; sfx.bad(); }
+  }
+  if (Math.abs(player.speed) < 0.3) { player.pose = 'sedia'; player.targetHeading = Math.atan2(35 - player.pos.x, 76.5 - player.pos.z); player.turnToward(dt, 3); }
+  box.innerHTML = `<b>🎺 ${cer.c.name}</b>Berhenti, berdiri tegak menghadap bendera. Jangan bergerak sehingga tamat.${cer.moved ? '<br><span style="color:#ff6b5e">Anda bergerak semasa upacara!</span>' : ''}<i><em style="width:${Math.min(100, cer.t / CER_LEN * 100)}%"></em></i>`;
+  if (cer.t >= CER_LEN) {
+    if (cer.moved) { addStat(s, 'disiplin', -3); toast('Bergerak semasa upacara bendera. Disiplin -3'); }
+    else { addStat(s, 'disiplin', 1); toast('Upacara selesai. Disiplin +1'); sfx.ok(); }
+    player.pose = 'bebas'; renderHud(); cer = null; box.hidden = true;
+  }
 }
 
 // ---------------------------------------------------------------- input wiring
@@ -447,6 +675,8 @@ if (touch) {
 }
 $('prompt').addEventListener('click', () => action?.fn());
 $('bJadual').onclick = () => save && openSchedule();
+$('bFail').onclick = () => save && openFile();
+$('tSalute').addEventListener('pointerdown', e => { e.preventDefault(); if (save) doSalute(); });
 $('bWait').onclick = () => save && mode === 'free' && waitSkip();
 $('bHelp').onclick = () => openHelp();
 $('bMute').onclick = () => { sfx.start(); sfx.setMuted(!sfx.muted); $('bMute').textContent = sfx.muted ? 'SENYAP' : 'BUNYI'; };
@@ -482,6 +712,8 @@ function frame(now: number): void {
       if (input.pressed('KeyJ')) openSchedule();
       if (mode === 'free' && input.pressed('KeyT')) waitSkip();
       if (mode === 'free' && input.pressed('KeyE')) action?.fn();
+      if (mode === 'free' && input.pressed('KeyH')) doSalute();
+      if (input.pressed('KeyP')) openFile();
     } else if (input.pressed('Escape') && mode !== 'menu') closeModal();
     if (input.pressed('Escape') && !modalOpen && mode !== 'menu') openHelp();
   }
@@ -502,7 +734,9 @@ function frame(now: number): void {
     const maxSt = s.owned.includes('kasut') ? 125 : 100;
     const wantRun = input.run() && (mv.x || mv.y) && stamina > 2;
     stamina = Math.max(0, Math.min(maxSt, stamina + (wantRun ? -9 : 14) * dt));
-    player.move(dt, wx, wz, !!wantRun, world, s.energy < 20 ? 3.8 : 5.2);
+    if (saluteT > 0) player.move(dt, 0, 0, false, world); else player.move(dt, wx, wz, !!wantRun, world, s.energy < 20 ? 3.8 : 5.2);
+    if (cer && Math.abs(player.speed) < 0.3 && !(mv.x || mv.y)) { /* standing for the flag */ }
+    updateCeremony(dt);
     player.sync(dt);
     if (Math.abs(player.speed) > 0.5) { lastStep += dt * Math.abs(player.speed); if (lastStep > 1.5) { lastStep = 0; sfx.step(player.speed > 3); } }
     // schedule: missed activities and lights out
@@ -546,7 +780,10 @@ function frame(now: number): void {
   const fog = scene.fog as import('three').Fog;
   fog.near += ((inJungle ? 18 : 120) - fog.near) * Math.min(1, dt * 2);
   fog.far += ((inJungle ? 120 : 700) - fog.far) * Math.min(1, dt * 2);
-  if (mode !== 'act' || (act?.id !== 'kawad' && act?.id !== 'larian')) npcs.update(dt, world, dayInfo.night > 0.6 && (s?.time ?? 0) > 21 * 60 + 30);
+  const officersOn = !!s && s.time > 7 * 60 && s.time < 18 * 60 + 20 && s.day % 7 !== 0;
+  if (mode !== 'act' || (act?.id !== 'kawad' && act?.id !== 'larian')) npcs.update(dt, world, dayInfo.night > 0.6 && (s?.time ?? 0) > 21 * 60 + 30, officersOn);
+  if (s && mode === 'free' && !modalOpen) updateSalutes(dt, officersOn);
+  camp.flagRaise(flagLevel(s ? s.time : 9 * 60));
   sfx.ambient(dt, dayInfo.night, inJungle);
 
   // camera (free walk)
@@ -600,6 +837,10 @@ function frame(now: number): void {
     pr.hidden = !action;
     if (action) pr.innerHTML = touch ? `Ketik: ${action.text}` : `Tekan <kbd>E</kbd> untuk ${action.text}`;
     $('tAct').hidden = !action;
+    const sp = mode === 'free' && !modalOpen ? salutePrompt : null;
+    $('tSalute').hidden = !sp;
+    if (sp) $('tSalute').textContent = touch ? 'HORMAT' : 'H · HORMAT';
+    if (sp && !action) { pr.hidden = false; pr.innerHTML = touch ? `Pegawai: ${sp.text}` : `<kbd>H</kbd> beri hormat: ${sp.text}`; }
     renderBars();
     if (Math.floor(clock * 10) !== Math.floor((clock - dt) * 10)) { drawMini(n ? markerPos : null); $('hMoney').textContent = rm(s.money); }
   }
@@ -614,7 +855,9 @@ function frame(now: number): void {
   scene, camera, camp, get player() { return player; }, get save() { return save; }, npcs, input, sfx,
   get mode() { return mode; }, get act() { return act; },
   startAct: (id: string) => { const it = today().find(i => i.act === id) ?? { id, act: id as ActId, place: 'padang', at: save!.time, dur: 30, label: id } as SchedItem; startAct(it); },
-  setTime: (m: number) => { save!.time = m; }, closeModal, newGame: (n: string, p: Path) => { save = newSave(n, p, 1); startGame(false); },
+  setTime: (m: number) => { save!.time = m; }, closeModal, newGame: (n: string, p: Path, k: Kor = 'infantri') => { save = newSave(n, p, 1, k); startGame(false); },
+  setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; },
+  doSalute, get salutePrompt() { return salutePrompt; }, get cer() { return cer; }, openSchedule, openFile,
   findAction: () => action?.text,
 };
 

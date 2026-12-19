@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import {
   asphaltTex, camoTex, dirtTex, flagTex, glowTex, grassTex, rng, roofTex, signTex, targetTex, trackTex, wallTex,
 } from './Textures';
+import { buildAssets, type AssetInfo } from './Assets';
 
 export interface Box { minX: number; maxX: number; minZ: number; maxZ: number }
 export interface Circle { x: number; z: number; r: number }
@@ -44,6 +45,8 @@ export interface Camp {
   targets: { mesh: Mesh; dist: number; x: number }[];
   navFlags: Mesh[];
   barrier: Object3D;
+  assets: AssetInfo[];
+  flagRaise(k: number): void;  // 0 = lowered, 1 = at the masthead
   setTime(hour: number): { night: number; day: number };
   update(dt: number, t: number, cam: Vector3): void;
   treeHit(x: number, z: number, r: number): Circle | null;
@@ -178,6 +181,8 @@ export function buildCamp(scene: Scene): Camp {
     }
     colliders.push({ minX: -50, maxX: -30, minZ: 92, maxZ: 98 });
   }
+
+  const assets = buildAssets(scene, colliders, -82, 92);
 
   // ---------------- flag pole & rostrum ----------------
   const pole = new Mesh(new CylinderGeometry(0.07, 0.1, 14, 10), std({ color: 0xdedede, metalness: 0.8, roughness: 0.3 }));
@@ -498,7 +503,8 @@ export function buildCamp(scene: Scene): Camp {
   };
 
   return {
-    colliders, trees, sun, hemi, flag, marker, targets, navFlags, barrier, setTime, treeHit,
+    colliders, trees, sun, hemi, flag, marker, targets, navFlags, barrier, setTime, treeHit, assets,
+    flagRaise(k: number) { flag.position.y = 1.6 + k * 11.2; flag.visible = k > 0.02; },
     update(_dt, t, cam) {
       sky.position.copy(cam);
       const a = flagGeo.attributes.position as BufferAttribute;

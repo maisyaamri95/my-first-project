@@ -4,8 +4,8 @@ import {
 } from 'three';
 import { Activity, Ctx, Result, clamp, el, padBtn } from '../Activity';
 import { RANGE } from '../../world/Camp';
-import { glowTex } from '../../world/Textures';
-import { SKINS } from '../../player/Soldier';
+import { camoTex, glowTex } from '../../world/Textures';
+import { SKINS, rifleModel } from '../../player/Soldier';
 
 // Marksmanship on paper targets: 5 rounds each at 25, 50 and 100 metres.
 const LANE_X = RANGE.x - 2.5;
@@ -40,17 +40,10 @@ export class RangeAct implements Activity {
   private sway = 1;
 
   constructor(private c: Ctx) {
-    const m = new MeshStandardMaterial({ color: 0x1c1e1d, roughness: 0.45, metalness: 0.5 });
-    const hg = new Mesh(new BoxGeometry(0.06, 0.07, 0.42), m); hg.position.z = -0.25; this.gun.add(hg);
-    const rec = new Mesh(new BoxGeometry(0.07, 0.1, 0.3), m); rec.position.z = 0.08; this.gun.add(rec);
-    const brl = new Mesh(new CylinderGeometry(0.012, 0.012, 0.4, 8), m); brl.rotation.x = Math.PI / 2; brl.position.z = -0.62; this.gun.add(brl);
-    const fs = new Mesh(new BoxGeometry(0.008, 0.06, 0.01), m); fs.position.set(0, 0.06, -0.62); this.gun.add(fs);
-    const rs = new Mesh(new BoxGeometry(0.05, 0.05, 0.02), m); rs.position.set(0, 0.07, 0.16); this.gun.add(rs);
-    const mag = new Mesh(new BoxGeometry(0.04, 0.16, 0.07), m); mag.position.set(0, -0.12, 0.0); mag.rotation.x = -0.2; this.gun.add(mag);
-    const grip = new Mesh(new BoxGeometry(0.04, 0.12, 0.05), m); grip.position.set(0, -0.09, 0.2); grip.rotation.x = 0.3; this.gun.add(grip);
+    const rf = rifleModel(); rf.rotation.y = Math.PI; rf.scale.setScalar(1.1); rf.position.set(0.02, -0.1, -0.38); this.gun.add(rf);
     const skin = new MeshStandardMaterial({ color: SKINS[c.save.skin] ?? SKINS[1], roughness: 0.7 });
-    const hand = new Mesh(new BoxGeometry(0.07, 0.06, 0.12), skin); hand.position.set(-0.02, -0.05, -0.3); this.gun.add(hand);
-    const sleeve = new Mesh(new CylinderGeometry(0.05, 0.06, 0.3, 10), new MeshStandardMaterial({ color: 0x4f5a35, roughness: 1 }));
+    const hand = new Mesh(new BoxGeometry(0.07, 0.06, 0.12), skin); hand.position.set(0.02, -0.21, -0.62); this.gun.add(hand);
+    const sleeve = new Mesh(new CylinderGeometry(0.05, 0.06, 0.3, 10), new MeshStandardMaterial({ map: camoTex(), roughness: 1 }));
     sleeve.rotation.x = Math.PI / 2.4; sleeve.position.set(-0.08, -0.14, -0.2); this.gun.add(sleeve);
     this.flash = new Sprite(new SpriteMaterial({ map: glowTex(), color: 0xffc070, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
     this.flash.scale.setScalar(0.35); this.flash.position.set(0, 0, -0.86); this.gun.add(this.flash);

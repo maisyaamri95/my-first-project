@@ -74,7 +74,7 @@ body.in-act:not(.act-free) #tr #mini{display:none}
 .xhair::before{left:12px;top:0;width:2px;height:26px}.xhair::after{top:12px;left:0;height:2px;width:26px}
 .scope{position:absolute;inset:0;opacity:0;transition:opacity .15s;background:radial-gradient(circle at 50% 50%,transparent 0 23vmin,rgba(0,0,0,.92) 24vmin)}
 .scope.on{opacity:1}
-.scope::before{content:"";position:absolute;left:50%;top:50%;width:4px;height:16vmin;background:#111;transform:translate(-50%,0)}
+.scope::before{content:"";position:absolute;left:50%;top:50%;width:7vmin;height:7vmin;border-radius:50%;border:3px solid #111;transform:translate(-50%,-50%);box-shadow:0 0 0 1px rgba(255,255,255,.15)}
 .scope::after{content:"";position:absolute;left:50%;top:50%;width:46vmin;height:46vmin;border-radius:50%;border:2px solid rgba(0,0,0,.6);transform:translate(-50%,-50%)}
 .act-nav{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;width:min(660px,96vw)}
 #nvC{width:min(640px,94vw);height:auto}
@@ -98,7 +98,21 @@ button.red{background:#7a1f1f!important}
 #joy{position:fixed;left:22px;bottom:22px;width:130px;height:130px;border-radius:50%;background:rgba(12,14,10,.45);border:2px solid rgba(255,255,255,.15);z-index:5;touch-action:none}
 #knob{position:absolute;left:39px;top:39px;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.35);pointer-events:none}
 #tRun,#tAct{position:fixed;z-index:5;border-radius:50%;width:76px;height:76px;font-weight:700;background:rgba(12,14,10,.6);border:2px solid rgba(255,255,255,.2)}
-#tRun{right:24px;bottom:30px}#tAct{right:112px;bottom:56px;background:rgba(232,197,71,.45)}
+#tRun{right:24px;bottom:30px}#tSalute{position:fixed;z-index:5;right:24px;bottom:120px;border-radius:14px;padding:12px 14px;font-weight:700;background:rgba(232,197,71,.85);color:#111;border:0}
+body.in-act #tSalute{display:none!important}
+#ceremony{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:6;background:rgba(10,12,8,.82);border:2px solid var(--yel);border-radius:16px;padding:14px 22px;text-align:center;max-width:min(560px,90vw)}
+#ceremony b{display:block;font:700 22px 'Chakra Petch';color:var(--yel)}#ceremony i{display:block;height:6px;background:#333;border-radius:3px;margin-top:10px;overflow:hidden}#ceremony i em{display:block;height:100%;background:var(--yel)}
+.act-periksa{position:fixed;left:16px;top:16px;width:min(470px,92vw);z-index:5}
+.act-periksa .tasks{display:grid;gap:6px;margin-top:8px}
+.act-periksa .tasks button{position:relative;text-align:left;padding:10px 12px;border-radius:10px;background:#20251a;border:1px solid #3a4230;color:#eee;overflow:hidden}
+.act-periksa .tasks button span{position:relative;z-index:1}.act-periksa .tasks button em{color:#9aa08a;font-style:normal;margin-left:6px}
+.act-periksa .tasks button i{position:absolute;left:0;top:0;bottom:0;background:rgba(232,197,71,.28)}
+.act-periksa .tasks button.on{border-color:var(--yel)}.act-periksa .tasks button.ok{border-color:#3ee07a}.act-periksa .tasks button.ok i{background:rgba(62,224,122,.25)}
+.act-periksa .notes{margin:10px 0 0;padding-left:18px;line-height:1.6}
+.ph{font-family:'Courier New',monospace;background:#f3efe2;color:#1c1c1c;border-radius:6px;padding:16px 18px;max-height:62vh;overflow:auto;text-align:left}
+.ph h4{margin:0;text-align:center;letter-spacing:1px}.ph .c{text-align:center;font-size:12px}.ph table{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}.ph td{border-bottom:1px dotted #999;padding:3px 4px}.ph tr.done td{color:#888;text-decoration:line-through}.ph tr.now td{background:#ffe98a}.ph p{margin:8px 0;font-size:13px}.ph ol{margin:4px 0;padding-left:20px;font-size:13px}
+.kors{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.kors button{text-align:left;padding:10px;border-radius:12px;background:#1d2118;border:2px solid #333;color:#eee}.kors button[aria-pressed=true]{border-color:var(--yel)}.kors button i{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;margin-right:6px;border:1px solid #888}.kors small{display:block;color:#aaa;margin-top:4px;font-size:12px}
+.asset .kv span{color:#aaa}#tAct{right:112px;bottom:56px;background:rgba(232,197,71,.45)}
 body:not(.touch) #joy,body:not(.touch) #tRun,body:not(.touch) #tAct{display:none!important}
 body.in-act:not(.act-free) #joy,body.in-act #tRun,body.in-act #tAct{display:none!important}
 body.touch.in-act.act-free #tRun{display:block!important}
@@ -162,7 +176,8 @@ table.sched tr.done{opacity:.45}table.sched tr.now{background:rgba(232,197,71,.1
   <div class="hudl" id="tr">
     <canvas id="mini" width="300" height="300"></canvas>
     <div class="icons">
-      <button id="bJadual" title="Jadual (J)">JADUAL</button>
+      <button id="bJadual" title="Perintah Harian (J)">PERINTAH</button>
+      <button id="bFail" title="Fail Peribadi (P)">FAIL</button>
       <button id="bWait" title="Tunggu ke aktiviti seterusnya (T)">TUNGGU</button>
       <button id="bQual" title="Kualiti grafik">HD</button>
       <button id="bMute" title="Bunyi">BUNYI</button>
@@ -177,6 +192,8 @@ table.sched tr.done{opacity:.45}table.sched tr.now{background:rgba(232,197,71,.1
 <div id="joy"><div id="knob"></div></div>
 <button id="tRun">LARI</button>
 <button id="tAct" hidden>E</button>
+<button id="tSalute" hidden>HORMAT</button>
+<div id="ceremony" hidden></div>
 
 <div id="modal" hidden><div class="card" id="modalBody"></div></div>
 <script type="module" src="/src/main.ts"></script>

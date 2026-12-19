@@ -16,12 +16,29 @@ const ROUTES: Route[] = [
   { pts: [], idle: [74, 47.4, -Math.PI / 2] },
   { pts: [], idle: [33, 61, Math.PI] },             // drill instructor's spot
   { pts: [], idle: [6.5, 114, -Math.PI / 2] },      // gate sentry
+  // officers and the RSM walk the main lines during working hours
+  { pts: [[-3, 30], [-3, 84], [20, 86], [40, 86], [20, 86], [-3, 84]] },
+  { pts: [[64, 22], [64, 74], [46, 84], [12, 84], [12, 22]] },
+  { pts: [[3, 0], [3, 70], [-30, 70], [-30, 20], [3, 20]] },
+  { pts: [[-12, 36], [-12, 68], [10, 88], [56, 88], [10, 88], [-12, 68]] },
+];
+
+/** who the walking officers are (index into the list). prank = officer rank index on the pegawai ladder; null = not commissioned */
+export const OFFICERS: { idx: number; title: string; prank: number | null }[] = [
+  { idx: 12, title: 'Mejar Rahim (Ketua Kompeni)', prank: 4 },
+  { idx: 13, title: 'Kapten Nurul Ain (Adjutan)', prank: 3 },
+  { idx: 14, title: 'Leftenan Daniel (Ketua Platun)', prank: 2 },
+  { idx: 15, title: 'PW I Zulkifli (Sarjan Mejar Rejimen)', prank: null },
 ];
 
 export class Npcs {
   list: Soldier[] = [];
   private legs: number[] = [];
   private wait: number[] = [];
+  /** seconds an NPC stays put (e.g. returning a salute) */
+  hold: number[] = [];
+
+  setBeret(color: number): void { this.list.forEach((s, i) => { if (i !== 10) s.setBeret(color); }); }
 
   constructor(scene: Scene) {
     ROUTES.forEach((r, i) => {
@@ -29,7 +46,8 @@ export class Npcs {
       if (r.idle) { s.place(r.idle[0], r.idle[1], r.idle[2]); s.pose = i >= 10 ? 'senang' : 'bebas'; }
       else s.place(r.pts[0][0], r.pts[0][1], 0);
       if (i === 11) s.rifle.visible = true;
-      this.list.push(s); this.legs.push(1); this.wait.push(Math.random() * 3);
+      s.setTab(i >= 12 && i <= 14 ? true : i === 15 ? false : null);
+      this.list.push(s); this.legs.push(1); this.wait.push(Math.random() * 3); this.hold.push(0);
     });
   }
 
@@ -37,15 +55,16 @@ export class Npcs {
   reset(): void {
     ROUTES.forEach((r, i) => {
       const s = this.list[i];
-      s.marching = false; s.pose = r.idle ? (i >= 10 ? 'senang' : 'bebas') : 'bebas';
+      s.marching = false; s.pose = r.idle ? (i >= 10 ? 'senang' : 'bebas') : 'bebas'; s.setDress('celoreng'); s.rifle.visible = i === 11; this.hold[i] = 0;
       if (r.idle) s.place(r.idle[0], r.idle[1], r.idle[2]); else { s.place(r.pts[0][0], r.pts[0][1], 0); this.legs[i] = 1; }
     });
   }
 
-  update(dt: number, world: World, night: boolean): void {
+  update(dt: number, world: World, night: boolean, officersOn = true): void {
     ROUTES.forEach((r, i) => {
       const s = this.list[i];
-      s.root.visible = !night || i >= 10;
+      s.root.visible = i >= 12 ? officersOn : !night || i >= 10;
+      if (this.hold[i] > 0) { this.hold[i] -= dt; s.speed = 0; s.sync(dt); if (this.hold[i] <= 0 && s.pose === 'hormat') s.pose = 'bebas'; return; }
       if (!r.pts.length) { s.speed = 0; s.turnToward(dt, 4); s.sync(dt); return; }
       if (this.wait[i] > 0) { this.wait[i] -= dt; s.move(dt, 0, 0, false, world); s.sync(dt); return; }
       const [tx, tz] = r.pts[this.legs[i]];

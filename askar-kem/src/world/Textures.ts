@@ -58,18 +58,55 @@ export function flagTex(): Texture {
 }
 
 // generic woodland camouflage (green, brown, dark), tiles seamlessly
+/** digital (pixel) woodland camouflage in the style of Malaysian field uniforms:
+ *  khaki base, light green, dark olive, brown and black clusters on a 4 px grid. Tiles seamlessly. */
 export function camoTex(): Texture {
-  return cached('camo', () => tex(canvas(256, 256, c => {
-    const r = rng(7);
-    c.fillStyle = '#5d6b3f'; c.fillRect(0, 0, 256, 256);
-    const cols = ['#3f4a2a', '#6f5a3a', '#2a2a22', '#7c8653'];
-    for (let k = 0; k < 140; k++) {
-      c.fillStyle = cols[k % 4];
-      const x = r() * 256, y = r() * 256, rx = 6 + r() * 20, ry = 4 + r() * 10, a = r() * Math.PI;
-      for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) {
-        c.beginPath(); c.ellipse(x + ox, y + oy, rx, ry, a, 0, Math.PI * 2); c.fill();
+  return cached('celoreng', () => {
+    const t = tex(canvas(256, 256, c => {
+      const N = 64, cell = 4, r = rng(11);
+      // value noise on a coarse lattice, wrapped so the tile repeats
+      const lat = (n: number) => { const a: number[] = []; for (let i = 0; i < n * n; i++) a.push(r()); return a; };
+      const field = (n: number, seed: number[]) => (x: number, y: number) => {
+        const fx = x / N * n, fy = y / N * n, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+        const g = (i: number, j: number) => seed[((j % n + n) % n) * n + ((i % n + n) % n)];
+        const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+        return (g(x0, y0) * (1 - sx) + g(x0 + 1, y0) * sx) * (1 - sy) + (g(x0, y0 + 1) * (1 - sx) + g(x0 + 1, y0 + 1) * sx) * sy;
+      };
+      const layers = [
+        { col: '#7d8a55', f: field(8, lat(8)), th: 0.42 },  // light green
+        { col: '#4a5530', f: field(8, lat(8)), th: 0.55 },  // olive
+        { col: '#5e4630', f: field(10, lat(10)), th: 0.62 }, // brown
+        { col: '#1f211b', f: field(12, lat(12)), th: 0.7 },  // black
+      ];
+      c.fillStyle = '#a99d76'; c.fillRect(0, 0, 256, 256); // khaki base
+      for (const L of layers) {
+        c.fillStyle = L.col;
+        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+          const v = L.f(x, y) + (r() - 0.5) * 0.16; // pixel jitter gives the digital edge
+          if (v > L.th) c.fillRect(x * cell, y * cell, cell, cell);
+        }
+      }
+    }), true);
+    t.repeat.set(1.2, 1.2);
+    return t;
+  });
+}
+
+/** large-blotch three-colour paint for vehicles and the towed gun */
+export function vehCamoTex(): Texture {
+  return cached('vehcamo', () => tex(canvas(512, 256, c => {
+    const r = rng(5);
+    c.fillStyle = '#4f5a35'; c.fillRect(0, 0, 512, 256);
+    for (const [col, n] of [['#2c3020', 16], ['#5e4a32', 14]] as [string, number][]) {
+      c.fillStyle = col;
+      for (let k = 0; k < n; k++) {
+        const x = r() * 512, y = r() * 256;
+        c.beginPath();
+        for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, rr = 22 + r() * 34; c.lineTo(x + Math.cos(a) * rr * 1.7, y + Math.sin(a) * rr); }
+        c.closePath(); c.fill();
       }
     }
+    for (let i = 0; i < 2500; i++) { c.fillStyle = `rgba(0,0,0,${r() * 0.06})`; c.fillRect(r() * 512, r() * 256, 2, 2); }
   }), true));
 }
 

@@ -28,6 +28,10 @@ The camp, units and names are fictional, with no official crests. The UI languag
   - `Nav.ts`: jungle navigation, CP A–C.
   - `Class.ts`: leadership quiz.
   - `Guard.ts`: checking passes at the gate.
+  - `Periksa.ts`: Saturday barrack inspection (room built at 420, 420).
+- `src/world/Assets.ts`: asset park (Kawasan Aset) centred at (-82, 92).
+  - Vehicles: 8x8, tracked APC, 4x4, 3-tonne truck, 105 mm gun.
+  - Plaques open info cards via E.
 - `src/ui/Insignia.ts`: rank insignia drawing.
 - `src/audio/Sfx.ts`: Web Audio sound effects and bugle.
 
@@ -60,8 +64,24 @@ The camp, units and names are fictional, with no official crests. The UI languag
 - Window: from 30 min before to 30 min after. Late by more than 5 min = disiplin -2. Absent = -6 and a warning.
 - Promotion board: every 2 days, with fewer than 3 warnings.
 
+## Malaysian armed-forces flavour (all fictional units and names)
+- **Kor:** Infantri, Armor, Artileri, Polis Tentera. Sets the beret colour, unit name and a starting stat bonus (`Career.KOR`).
+- **Dress:** `Soldier.setDress` takes `celoreng` (digital camo + beret), `pt`, `hutan` (bush hat + webbing) or `tempur` (helmet + vest). Set per activity in `startAct`.
+- **Salutes (H):** officers NPC 12–14 walk 0700–1820 on weekdays.
+  - Salute them within 7 m: +1 disiplin, capped at 3/day.
+  - Pass within 3.5 m without saluting: -2.
+  - NPC 15 is the RSM (PW I). Warrant officers are not saluted.
+- **Flag ceremonies:** 0750 raise and 1830 lower. Moving during a ceremony = -3; standing still = +1.
+- **Weekly rhythm (day 1 = Monday):**
+  - Friday dinner = mess night quiz.
+  - Saturday = inspection + kerja am.
+  - Sunday = rest day, with an outing at the main gate (RM25, back at 1730).
+- **Administration:**
+  - Perintah Harian (J): duty officer/NCO, dress of the day, schedule, notices.
+  - Fail Peribadi (P): service number, unit, chain of command.
+
 ## Controls
-- **Free roam:** WASD/joystick to move, Shift to run, drag/arrows to turn the camera, E for actions.
+- **Free roam:** WASD/joystick to move, Shift to run, drag/arrows to turn the camera, E for actions, H to salute, J for Perintah Harian, P for Fail Peribadi.
 - **Range:** mouse to aim, Shift to aim and hold breath, click to fire.
 - **Kawad:** W/S/A/D/Space/E for the commands.
 - **Navigasi:** M for the map.
