@@ -26,6 +26,7 @@ import { RangeAct } from './game/acts/Range';
 import { NavAct } from './game/acts/Nav';
 import { ClassAct } from './game/acts/Class';
 import { PanglimaAct } from './game/acts/Panglima';
+import { PangkatAct } from './game/acts/Pangkat';
 import { LatihanAct } from './game/acts/Latihan';
 import { KecergasanAct } from './game/acts/Kecergasan';
 import { GuardAct } from './game/acts/Guard';
@@ -307,6 +308,7 @@ function makeAct(id: ActId): Activity {
     case 'agama': return new ClassAct(c, 'agama');
     case 'panglima': return new PanglimaAct(c);
     case 'latihan': return new LatihanAct(c);
+    case 'pangkat': return new PangkatAct(c);
     case 'kawalan': return new GuardAct(c);
     case 'periksa': return new PeriksaAct(c);
     case 'panji': return new PanjiAct(c);
@@ -327,7 +329,7 @@ function startAct(it: SchedItem): void {
   hudAct.innerHTML = ''; pad.innerHTML = '';
   document.body.classList.add('in-act');
   act = makeAct(it.act);
-  const dress: Partial<Record<ActId, Dress>> = { larian: 'pt', navigasi: 'hutan', menembak: 'tempur', panji: 'istiadat', para: 'tempur', komando: 'tempur', halangan: 'pt', rondaan: 'hutan', kelas: 'kerja', agama: 'kerja', panglima: 'istiadat' };
+  const dress: Partial<Record<ActId, Dress>> = { larian: 'pt', navigasi: 'hutan', menembak: 'tempur', panji: 'istiadat', para: 'tempur', komando: 'tempur', halangan: 'pt', rondaan: 'hutan', kelas: 'kerja', agama: 'kerja', panglima: 'istiadat', pangkat: 'istiadat' };
   player.setDress(dress[it.act] ?? 'celoreng');
   if (it.act === 'larian') npcs.list.slice(0, 5).forEach(n => n.setDress('pt'));
   mode = 'act';
@@ -369,7 +371,7 @@ function finishAct(r: Result): void {
     navigasi: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2], kelas: [PLACES.pejabat.x, PLACES.pejabat.z - 2.5, Math.PI], kawalan: [3, 112, Math.PI],
     periksa: [PLACES.berek.x + 2.5, PLACES.berek.z, Math.PI / 2],
     panji: [31, 64, 0], para: [TRACK.cx, TRACK.cz, 0], komando: [PLACES.trek.x, PLACES.trek.z + 3, Math.PI],
-    halangan: [PLACES.halangan.x, PLACES.halangan.z + 5, Math.PI], agama: [PLACES.masjid.x + 1.5, PLACES.masjid.z, Math.PI / 2], panglima: [34, 60, 0], latihan: [62, 89, Math.PI], rondaan: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2],
+    halangan: [PLACES.halangan.x, PLACES.halangan.z + 5, Math.PI], agama: [PLACES.masjid.x + 1.5, PLACES.masjid.z, Math.PI / 2], panglima: [34, 60, 0], pangkat: [34, 58, 0], latihan: [62, 89, Math.PI], rondaan: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2],
   };
   const [bx, bz, bh] = back[it.act!];
   player.place(bx, bz, bh); player.pose = 'bebas'; player.marching = false; player.rifle.visible = false; player.root.visible = true; player.setDress('celoreng'); updateTab();
@@ -553,11 +555,12 @@ function openBoard(): void {
         s.log.push({ day: s.day, text: `Dinaikkan pangkat ke ${rankOf(s).name}` });
         writeSave(s); renderHud(); updateTab(); sfx.bugle();
         const first = s.rank === 1;
-        const cer = !first ? '' : s.path === 'pegawai'
-          ? `<p class="medal">⚔️ <b>Istiadat Pentauliahan Pegawai</b></p><p class="fine">Di padang kawad, kadet berbaris dalam Pakaian Istiadat. Pedang dihunus, panji-panji dibawa masuk, dan anda melafazkan ikrar taat setia kepada Raja dan Negara. Pegawai Pengulas menyematkan pangkat di bahu anda. Kini anda seorang pegawai bertauliah.</p>`
-          : `<p class="medal">🎖 <b>Istiadat Tamat Latihan Asas Rekrut</b></p><p class="fine">Platun anda berkawad buat kali terakhir sebagai rekrut. Selepas lafaz ikrar taat setia kepada Raja dan Negara, beret disarungkan dan ibu bapa bersorak dari astaka. Anda kini seorang Prebet, sedia ke unit.</p>`;
         if (first) s.log.push({ day: s.day, text: s.path === 'pegawai' ? 'Istiadat Pentauliahan Pegawai' : 'Istiadat Tamat Latihan Asas' });
-        openModal(`<h2>${first ? 'Tamat latihan!' : 'Tahniah!'}</h2><canvas id="promoIns" width="120" height="120" class="bigins"></canvas><p>Anda dinaikkan pangkat ke <b>${rankOf(s).name}</b>. Gaji harian kini ${rm(rankOf(s).pay)}.</p>${cer}<button class="go2 wide" data-close>Terima kasih, tuan!</button>`, r2 => drawInsignia(r2.querySelector('#promoIns') as HTMLCanvasElement, s.path, s.rank));
+        openModal(`<h2>Lulus lembaga!</h2><canvas id="promoIns" width="120" height="120" class="bigins"></canvas><p>Anda layak dinaikkan pangkat ke <b>${rankOf(s).name}</b>. Gaji harian kini ${rm(rankOf(s).pay)}.</p><p class="fine">${first ? (s.path === 'pegawai' ? 'Istiadat Pentauliahan Pegawai' : 'Istiadat Tamat Latihan Asas') + ' dan m' : 'M'}ajlis Pemakaian Pangkat akan diadakan sekarang di padang kawad. Pegawai Memerintah sendiri akan memakaikan pangkat di bahu anda, disaksikan keluarga.</p><div class="btnrow"><button class="go2" id="bCer">🎖 Hadiri majlis</button><button id="bSkipCer">Langkau</button></div>`, r2 => {
+          drawInsignia(r2.querySelector('#promoIns') as HTMLCanvasElement, s.path, s.rank);
+          (r2.querySelector('#bCer') as HTMLElement).onclick = () => { closeModal(); startAct({ id: `pangkat${s.day}_${s.rank}`, act: 'pangkat', place: 'padang', at: s.time, dur: 20, label: 'Majlis Pemakaian Pangkat' }); };
+          (r2.querySelector('#bSkipCer') as HTMLElement).onclick = () => { closeModal(); toast(`Pangkat ${rankOf(s).name} dipakai. Tahniah!`); };
+        });
       } else {
         writeSave(s); sfx.bad();
         openModal(`<h2>Belum layak</h2><p>${s.late >= 3 ? 'Terlalu banyak amaran disiplin.' : `Markah ${score}, perlu ${nr!.need}.`} Teruskan berlatih dan cuba lagi esok.</p><button class="wide" data-close>Faham</button>`);
@@ -702,12 +705,78 @@ function openKompeni(): void {
   openModal(`<h2>PEJABAT KOMPENI A</h2>
     <p class="fine">Ketuk pintu, berdiri tegak di depan meja dan beri tabik hormat sebelum bercakap. Kerani menyusun fail cuti, laporan sakit dan perintah harian.</p>
     <button class="wide" id="kMentor" ${doneToday('mentor') ? 'disabled' : ''}><b>${s.path === 'pegawai' ? 'Jumpa Ketua Kompeni (Mejar Hisham)' : 'Jumpa Ketua Platun (Leftenan Muda Aiman)'}</b> · ${doneToday('mentor') ? 'sudah hari ini' : 'bimbingan ringkas, sekali sehari'}</button>
+    <button class="wide" id="kAudit" ${doneToday('audit') ? 'disabled' : ''}><b>📋 Bantu audit stor / akaun</b> · ${doneToday('audit') ? 'sudah hari ini' : 'stor kote, stor QM atau akaun kantin, sekali sehari'}</button>
     <div class="btnrow"><button class="go2" id="kPH">Perintah Harian</button><button id="kFail">Fail Peribadi</button>${sq ? '<button id="kSq">Anak buah</button>' : ''}<button data-close>Tutup</button></div>`, root => {
     (root.querySelector('#kPH') as HTMLElement).onclick = () => { closeModal(); openSchedule(); };
     (root.querySelector('#kMentor') as HTMLElement).onclick = () => { closeModal(); mentor(); };
+    (root.querySelector('#kAudit') as HTMLElement).onclick = () => {
+      closeModal(); markToday('audit');
+      const kinds: AuditKind[] = ['kote', 'stor', 'akaun'], k = kinds[s.day % 3];
+      openAudit(k, (r, t, m) => {
+        const v = auditVerdict(k, r, t, m);
+        const chg = (Object.entries(v.stats) as [Stat, number][]).map(([st, d]) => { const x = addStat(s, st, d); return x ? `<span class="${x > 0 ? 'up' : 'dn'}">${STATS.find(z => z[0] === st)![1]} ${x > 0 ? '+' : ''}${x}</span>` : ''; }).join(' ');
+        s.time += 45; s.log.push({ day: s.day, text: `${AUDIT_ITEMS[k].title}: ${r}/${t}` }); writeSave(s); renderHud();
+        if (v.good) sfx.ok(); else sfx.bad();
+        openModal(`<small class="kicker">📋 ${AUDIT_ITEMS[k].title}</small><h2>${v.h}</h2><p>${v.body}</p><p class="chg">${chg || 'Tiada perubahan statistik'}</p><button class="go2 wide" data-close>Teruskan</button>`);
+      });
+    };
     (root.querySelector('#kFail') as HTMLElement).onclick = () => { closeModal(); openFile(); };
     const q = root.querySelector('#kSq') as HTMLElement | null; if (q) q.onclick = () => { closeModal(); openSquad(); };
   });
+}
+
+// ---------------------------------------------------------------- audit: compare the register with the real count
+type AuditKind = 'kote' | 'stor' | 'akaun';
+const AUDIT_ITEMS: Record<AuditKind, { title: string; who: string; rows: [string, string][] }> = {
+  kote: { title: 'Audit Stor Kote (senjata)', who: 'Bintara Kote', rows: [['🔫', 'Senapang (No. siri dalam daftar)'], ['🗡️', 'Bayonet'], ['🔭', 'Teropong'], ['📻', 'Set radio'], ['🧰', 'Peti peluru latihan'], ['🔦', 'Lampu suluh taktikal']] },
+  stor: { title: 'Audit Stor Kelengkapan (QM)', who: 'Kuartermaster', rows: [['⛑️', 'Topi keledar'], ['🎒', 'Beg galas'], ['🧭', 'Kompas'], ['🧴', 'Botol air'], ['⛺', 'Khemah'], ['🥾', 'Kasut but (pasang)']] },
+  akaun: { title: 'Audit Akaun Kantin & Tabung Kebajikan', who: 'Kerani Kewangan', rows: [['Isnin', 'Jualan kantin'], ['Selasa', 'Jualan kantin'], ['Rabu', 'Kutipan tabung kebajikan'], ['Khamis', 'Jualan kantin'], ['Jumaat', 'Sumbangan majlis'], ['Sabtu', 'Jualan kantin']] },
+};
+/** a timed audit: for each row say whether the real count matches the register, is short or over */
+function openAudit(kind: AuditKind, done: (right: number, total: number, missed: string[]) => void): void {
+  const A = AUDIT_ITEMS[kind];
+  const rows = A.rows.map(([ic, name]) => {
+    const book = kind === 'akaun' ? 150 + Math.floor(Math.random() * 400) : 6 + Math.floor(Math.random() * 8);
+    return { ic, name, book, real: book, ans: -1 };
+  });
+  const bad = [...rows].sort(() => Math.random() - 0.5).slice(0, 2 + Math.floor(Math.random() * 2));
+  for (const r of bad) {
+    const d = kind === 'akaun' ? (Math.random() < 0.7 ? -1 : 1) * (10 * (1 + Math.floor(Math.random() * 5))) : (Math.random() < 0.7 ? -1 : 1) * (1 + Math.floor(Math.random() * 2));
+    r.real = Math.max(1, r.book + d);
+  }
+  const truth = (r: typeof rows[0]) => r.real === r.book ? 0 : r.real < r.book ? 1 : 2;
+  const icons = (r: typeof rows[0]) => {
+    if (kind === 'akaun') return `<b class="au-rm">RM ${r.real.toFixed(2)}</b><small>wang tunai + resit</small>`;
+    let h = ''; for (let i = 0; i < r.real; i++) h += (i && i % 5 === 0 ? '<i class="gap"></i>' : '') + `<span>${r.ic}</span>`;
+    return h;
+  };
+  let left = 75, timer = 0, closed = false;
+  const finish = () => {
+    if (closed) return; closed = true; clearInterval(timer);
+    let right = 0; const missed: string[] = [];
+    rows.forEach(r => { if (r.ans === truth(r)) right++; else if (truth(r) !== 0) missed.push(`${kind === 'akaun' ? r.ic + ' ' : ''}${r.name}`); });
+    closeModal(); done(right, rows.length, missed);
+  };
+  openModal(`<small class="kicker">📋 ${A.title} · ${A.who}</small><h2>Semak daftar dengan kiraan sebenar</h2>
+    <p class="fine">Bandingkan <b>daftar</b> dengan barang/wang yang ada. Pilih <b>Sepadan</b>, <b>Kurang</b> atau <b>Lebih</b> untuk setiap baris, kemudian tandatangan. Masa: <b id="auT">75</b> s</p>
+    <div class="audit">${rows.map((r, i) => `<div class="au-row"><div class="au-n">${kind === 'akaun' ? `<b>${r.ic}</b> ${r.name}<br><small>Buku: RM ${r.book.toFixed(2)}</small>` : `${r.ic} ${r.name}<br><small>Daftar: <b>${r.book}</b></small>`}</div>
+      <div class="au-c">${icons(r)}</div><div class="au-b" data-i="${i}"><button data-a="0">Sepadan</button><button data-a="1">Kurang</button><button data-a="2">Lebih</button></div></div>`).join('')}</div>
+    <button class="go2 wide" id="auSign">✍️ Tandatangan sijil audit</button>`, root => {
+    root.querySelectorAll<HTMLElement>('.au-b').forEach(g => g.querySelectorAll<HTMLButtonElement>('button').forEach(b => b.onclick = () => {
+      rows[Number(g.dataset.i)].ans = Number(b.dataset.a);
+      g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); sfx.ok();
+    }));
+    (root.querySelector('#auSign') as HTMLElement).onclick = finish;
+    const tEl = root.querySelector('#auT') as HTMLElement;
+    timer = window.setInterval(() => { if (closed) return clearInterval(timer); left--; tEl.textContent = String(left); if (left <= 0) finish(); }, 1000);
+  });
+}
+function auditVerdict(kind: AuditKind, right: number, total: number, missed: string[]): { h: string; body: string; stats: Partial<Record<Stat, number>>; good: boolean } {
+  const good = right >= total - 1;
+  const body = `${right}/${total} baris disemak dengan betul. ` + (missed.length
+    ? `Percanggahan yang terlepas: <b>${missed.join(', ')}</b>. ${kind === 'kote' ? 'Senjata yang hilang mesti dilapor serta-merta; Lembaga Siasatan mungkin dibentuk.' : 'Pegawai Audit meminta semakan semula dan laporan bertulis.'}`
+    : `Semua percanggahan dikesan dan dicatat dalam Laporan Audit. ${kind === 'kote' ? 'Kunci kote ditandatangani semula, senjata selamat.' : 'Akaun ditutup kemas.'}`);
+  return { h: good ? 'Audit lulus: rekod kemas!' : 'Audit ada teguran', body, stats: good ? { kepimpinan: 2, disiplin: 1 } : { disiplin: -1 }, good };
 }
 
 function sleep(): void {
@@ -1283,6 +1352,14 @@ function fireEvent(e: DayEvent): void {
       }, missPen('Konvoi bertolak tanpa anda', { disiplin: -2 }));
       brief('Sungai di kampung berhampiran melimpah! Bilik Gerakan mengarahkan <b>Operasi Bantuan Banjir</b>. Berkumpul di <b>Kawasan Aset</b> dalam 110 saat dan naik trak 3 tan.', 'Siap, {tuan}!');
       break;
+    case 'audit': {
+      const kinds: AuditKind[] = ['kote', 'stor', 'akaun'], k = kinds[(e.arg ?? 0) % 3];
+      live(P.kompeni.x, P.kompeni.z, 7, 120, `Pegawai Audit menunggu di Pejabat Kompeni`, () => openAudit(k, (r, t, m) => {
+        const v = auditVerdict(k, r, t, m); evResult(e, v.h, v.body, evReward(v.stats), v.good);
+      }), missPen('Tidak hadir semasa audit', { disiplin: -2 }));
+      brief(`Pegawai Audit dari Markas tiba tanpa notis untuk <b>${AUDIT_ITEMS[k].title}</b>. Anda dilantik sebagai saksi. Hadir ke <b>Pejabat Kompeni</b> dalam 120 saat.`, 'Baik, {tuan}!');
+      break;
+    }
     case 'lawatan':
       rkat.visit.show();
       live(-82, 92, 14, 240, 'Sambut murid sekolah di Kawasan Aset', () => quiz('🏫 Soalan murid', [

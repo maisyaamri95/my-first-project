@@ -116,6 +116,12 @@ body.in-act:not(.act-free) #tr #mini{display:none}
 .ukf h3{font-size:17px;margin:2px 0 6px}.ukf .fine{font-size:12px;margin:4px 0}
 .ukf .big-hint{position:static;transform:none;width:auto;background:none;padding:2px 0 0;font-size:30px;font-weight:800;text-align:center;color:var(--yel)}
 .opts{display:flex;flex-direction:column;gap:8px}.opts button{text-align:left;padding:10px 14px;background:#2a3122}.opts button b{color:var(--yel);margin-right:8px}
+.audit{display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow:auto;margin:6px 0}
+.au-row{display:grid;grid-template-columns:minmax(110px,1.1fr) 1.6fr auto;gap:8px;align-items:center;background:rgba(255,255,255,.05);border-radius:10px;padding:6px 8px}
+.au-n{font-size:13px}.au-n small{color:var(--mute)}.au-c{display:flex;flex-wrap:wrap;gap:1px;font-size:17px;line-height:1.1}.au-c i.gap{width:8px}
+.au-c .au-rm{font-size:16px;color:var(--yel);width:100%}.au-c small{color:var(--mute);font-size:11px}
+.au-b{display:flex;gap:4px}.au-b button{padding:6px 8px;font-size:12px;background:#2a3122}.au-b button.on{background:var(--yel);color:#111}
+@media (max-width:560px){.au-row{grid-template-columns:1fr 1fr}.au-b{grid-column:1/-1}}
 .opts button.ok{background:#1f5a32}.opts button.no{background:#6a2020}
 .why{color:var(--mute);margin:10px 0 0}
 .act-guard .side{position:absolute;left:12px;top:0;width:min(300px,44vw);font-size:13px;max-height:calc(100% - 20px);overflow:auto;pointer-events:auto}

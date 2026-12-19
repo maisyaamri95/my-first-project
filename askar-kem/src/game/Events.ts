@@ -1,7 +1,7 @@
 // Random daily happenings so no two days run the same (all characters and situations fictional).
 import type { Place, Stat } from './Career';
 
-export type EvKind = 'kumpul' | 'hantar' | 'cedera' | 'ular' | 'surat' | 'sukan' | 'lawatan' | 'kebakaran' | 'derma' | 'gotong' | 'banjir';
+export type EvKind = 'kumpul' | 'hantar' | 'cedera' | 'ular' | 'surat' | 'sukan' | 'lawatan' | 'kebakaran' | 'derma' | 'gotong' | 'banjir' | 'audit';
 export interface DayEvent { kind: EvKind; at: number; done?: boolean; arg?: number }
 
 export const EV_INFO: Record<EvKind, { title: string; icon: string }> = {
@@ -16,6 +16,7 @@ export const EV_INFO: Record<EvKind, { title: string; icon: string }> = {
   derma: { title: 'Kempen derma darah', icon: '🩸' },
   gotong: { title: 'Gotong-royong perdana', icon: '🧹' },
   banjir: { title: 'Operasi bantuan banjir', icon: '🌊' },
+  audit: { title: 'Audit mengejut stor kote', icon: '📋' },
 };
 
 /** where the injured soldier lies (index in arg) */
@@ -46,7 +47,7 @@ export function rollEvents(day: number): DayEvent[] {
   const slots = wd === 6 ? [13 * 60 + 20, 15 * 60 + 10, 17 * 60 + 15]
     : [wd === 4 ? 9 * 60 + 45 : 9 * 60 + 15, odd ? 11 * 60 + 15 : 11 * 60 + 45, 13 * 60 + 25, 18 * 60 + 20, 21 * 60 + 50];
   if (wd === 3) ev.push({ kind: 'sukan', at: 17 * 60 }); // Wednesday afternoon games
-  const pool: EvKind[] = ['kumpul', 'hantar', 'cedera', 'ular', 'surat', 'lawatan', 'kebakaran', 'derma', 'gotong', 'banjir', 'kebakaran', 'banjir'];
+  const pool: EvKind[] = ['kumpul', 'hantar', 'cedera', 'ular', 'surat', 'lawatan', 'kebakaran', 'derma', 'gotong', 'banjir', 'kebakaran', 'banjir', 'audit', 'audit'];
   const n = wd === 3 ? 2 : 3;
   const used = new Set<EvKind>();
   for (let i = 0; i < n && slots.length; i++) {

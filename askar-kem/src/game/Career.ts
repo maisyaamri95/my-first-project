@@ -5,7 +5,7 @@ export type Stat = 'kecergasan' | 'disiplin' | 'menembak' | 'navigasi' | 'kepimp
 export const STATS: [Stat, string][] = [
   ['kecergasan', 'Kecergasan'], ['disiplin', 'Disiplin'], ['menembak', 'Menembak'], ['navigasi', 'Navigasi'], ['kepimpinan', 'Kepimpinan'],
 ];
-export type ActId = 'larian' | 'kawad' | 'menembak' | 'navigasi' | 'kelas' | 'kawalan' | 'periksa' | 'panji' | 'para' | 'komando' | 'halangan' | 'rondaan' | 'agama' | 'panglima' | 'latihan';
+export type ActId = 'larian' | 'kawad' | 'menembak' | 'navigasi' | 'kelas' | 'kawalan' | 'periksa' | 'panji' | 'para' | 'komando' | 'halangan' | 'rondaan' | 'agama' | 'panglima' | 'latihan' | 'pangkat';
 export type Kor = 'infantri' | 'armor' | 'artileri' | 'polis' | 'para' | 'khas';
 
 /** corps (kor) the player joins: beret colour and a small starting bonus. Unit names are fictional. */

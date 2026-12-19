@@ -349,6 +349,24 @@ export class Soldier {
     this.patch.visible = this.dress !== 'pt';
   }
 
+  private slides: Mesh[] = [];
+  /** rank slides on top of both shoulders (a canvas texture of the slide), null hides them */
+  setSlides(tex: Texture | null): void {
+    if (!tex) { this.slides.forEach(m => { m.visible = false; }); return; }
+    if (!this.slides.length) {
+      const mat = new MeshStandardMaterial({ transparent: true, alphaTest: 0.3, roughness: 0.6, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2 });
+      this.arms.forEach((arm, i) => {
+        const sx = i === 0 ? -1 : 1;
+        const hold = new Group(); hold.position.set(-sx * 0.01, 0.07, 0); hold.rotation.x = -Math.PI / 2;
+        const m = new Mesh(new PlaneGeometry(0.12, 0.12), mat); m.rotation.z = sx * Math.PI / 2;
+        hold.add(m); arm.add(hold); this.slides.push(m);
+      });
+    }
+    const m = this.slides[0].material as MeshStandardMaterial;
+    if (m.map !== tex) { m.map = tex; m.needsUpdate = true; }
+    this.slides.forEach(x => { x.visible = true; });
+  }
+
   /** show a rank tab on the chest; officers' tabs are gold-edged */
   setTab(officer: boolean | null): void {
     this.tab.visible = officer !== null;
