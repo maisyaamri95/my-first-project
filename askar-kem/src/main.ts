@@ -542,7 +542,7 @@ function openBoard(): void {
   openModal(`<h2>LEMBAGA KENAIKAN PANGKAT</h2>
     <p>${esc(rankOf(s).name)} ${esc(s.name)} · Hari ${s.day}</p>
     <div class="kv">${rows}<span>Markah prestasi</span><b style="color:var(--yel)">${score}</b>${nr ? `<span>Perlu untuk ${nr.name}</span><b>${nr.need}</b>` : ''}<span>Amaran disiplin</span><b>${s.late}</b></div>
-    <p class="fine">${!nr ? 'Anda sudah di pangkat tertinggi dalam game ini. Tahniah!' : wait < 1 ? `Lembaga bersidang sekali sehari. Datang semula esok (Hari ${s.lastEval + 1}).` : 'Markah dikira ikut pemberat laluan anda. Amaran 3 atau lebih = gagal.'}${s.rank === 0 ? ` <b>Latihan ${s.path === 'pegawai' ? 'kadet' : 'rekrut'} dipendekkan:</b> lulus awal bila markah cukup, atau terus lulus mulai Hari 4 (hari ini Hari ${s.day}).` : ''}</p>
+    <p class="fine">${!nr ? 'Anda sudah di pangkat tertinggi dalam game ini. Tahniah!' : wait < 1 ? `Lembaga bersidang sekali sehari. Datang semula esok (Hari ${s.lastEval + 1}).` : 'Markah dikira ikut pemberat laluan anda. Amaran 3 atau lebih = gagal.'}${s.rank === 0 ? (s.path === 'pegawai' ? ` <b>Latihan kadet hanya sehari:</b> anda ditauliahkan sebagai Leftenan Muda secara automatik bila lampu padam malam ini.` : ` <b>Latihan rekrut dipendekkan:</b> mulai Hari 2, lulus terus jika amaran disiplin kurang dari 3 (hari ini Hari ${s.day}).`) : ''}</p>
     <p class="fine">Pingat: ${s.medals.length ? s.medals.join(', ') : 'belum ada'}</p>
     <div class="btnrow">${canTry ? '<button class="go2" id="bTry">Hadap lembaga</button>' : ''}<button data-close>Tutup</button></div>`, root => {
     const b = root.querySelector('#bTry') as HTMLElement | null;
@@ -816,6 +816,13 @@ function endDay(forced: boolean): void {
   if (driving) exitVehicle();
   const chg = Object.entries(s.dayStats).filter(([, v]) => v).map(([k, v]) => `<span class="${v! > 0 ? 'up' : 'dn'}">${STATS.find(x => x[0] === k)![1]} ${v! > 0 ? '+' : ''}${v}</span>`).join(' ');
   const day = s.day;
+  // officer cadets are commissioned automatically at the end of their first day
+  let commLine = '';
+  if (s.path === 'pegawai' && s.rank === 0) {
+    s.rank = 1; s.late = 0; s.lastEval = day + 1;
+    s.log.push({ day, text: `Dinaikkan pangkat ke ${rankOf(s).name}` }, { day, text: 'Istiadat Pentauliahan Pegawai' });
+    commLine = `<p class="medal">⚔️ <b>Istiadat Pentauliahan Pegawai</b></p><p class="fine">Latihan kadet tamat. Di padang kawad, kadet berbaris dalam Pakaian Istiadat. Pedang dihunus, panji-panji dibawa masuk, dan anda melafazkan ikrar taat setia kepada Raja dan Negara. Kini anda <b>${rankOf(s).name}</b>, pegawai bertauliah. Gaji harian kini ${rm(rankOf(s).pay)}.</p>`;
+  }
   s.day++; s.time = 5 * 60 + 30; s.energy = 100; s.done = []; s.dayStats = {}; s.hormat = 0; s.solat = [];
   rollIssue(s);
   s.events = rollEvents(s.day); evt = null;
@@ -824,7 +831,7 @@ function endDay(forced: boolean): void {
   openModal(`<small class="kicker">Laporan Hari ${day}</small><h2>${forced ? 'Lewat tidur!' : 'Lampu padam. Selamat malam.'}</h2>
     <p>${forced ? 'Anda tak masuk berek sebelum 2300. Disiplin -5.<br>' : ''}${absentAll.length ? `Tidak hadir: ${absentAll.join(', ')} (disiplin -6 setiap satu)<br>` : 'Semua aktiviti dihadiri. Bagus!<br>'}</p>
     <p class="chg">${chg || 'Tiada perubahan statistik hari ini'}</p>
-    <p>${squadLine}${postLine}Gaji harian masuk: <b>+${rm(pay)}</b> · Duit: ${rm(s.money)}</p>
+    <p>${squadLine}${postLine}Gaji harian masuk: <b>+${rm(pay)}</b> · Duit: ${rm(s.money)}</p>${commLine}
     <button class="go2 wide" data-close>Bangun: Hari ${s.day}, 0530</button>`, () => { sfx.bugle(); });
 }
 
