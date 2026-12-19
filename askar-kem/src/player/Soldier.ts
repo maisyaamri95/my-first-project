@@ -411,6 +411,18 @@ export class Soldier {
     this.beretG.visible = false;
   }
 
+  /** a woman in uniform: dark tudung under the headdress, tucked into the collar; slightly smaller frame */
+  female = false;
+  setFemaleSoldier(colour = 0x1d2219): void {
+    if (this.female) return; this.female = true;
+    const tm = new MeshStandardMaterial({ color: colour, roughness: 0.85, side: DoubleSide });
+    const cap = new Mesh(new SphereGeometry(0.128, 28, 18, Math.PI / 2 + 0.95, Math.PI * 2 - 1.9), tm);
+    cap.scale.set(1.0, 1.12, 1.04); cap.position.set(0, 0.18, -0.006); this.head.add(cap);
+    const neck = new Mesh(new CylinderGeometry(0.068, 0.1, 0.13, 20, 1, true), tm); neck.position.set(0, 0.64, 0.0); this.torso.add(neck);
+    if (this.hairMesh) this.hairMesh.visible = false;
+    this.root.scale.setScalar(0.95);
+  }
+
   /** a child: same rig, smaller */
   setKid(scale = 0.62): void { this.root.scale.setScalar(scale); }
 

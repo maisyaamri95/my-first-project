@@ -106,7 +106,7 @@ export class ParaAct implements Activity {
     this.hudEl = el(`<div class="act-run">
       <div class="pill big"><small>Ketinggian</small><b id="paA">${PLANE_ALT} m</b></div>
       <div class="pill big"><small>Ke zon terjun</small><b id="paD">-</b></div>
-      <div class="pill big"><small>Terjunan</small><b>${c.save.paraJumps + 1}/3</b></div>
+      <div class="pill big"><small>Terjunan</small><b>1/1</b></div>
       <div class="pill big" id="paL" style="min-width:120px"><small>Lampu pintu</small><b style="color:#ff3b2f">MERAH</b></div>
       <p class="hint" id="paH">Jurulatih: "Berdiri! Kaitkan tali statik!" Tekan <b>E</b></p>
     </div>`);
@@ -261,12 +261,11 @@ export class ParaAct implements Activity {
     if (this.exitLate > 1.5) score -= 10;
     score = Math.round(clamp(score, 0, 100));
     const pass = score >= 50 && d < 60;
-    const jumps = this.c.save.paraJumps + (pass ? 1 : 0);
     const res: Result = {
       score,
-      title: pass ? `Terjunan ${jumps}/3 berjaya` : 'Terjunan tidak diterima',
+      title: pass ? 'Terjunan berjaya' : 'Terjunan tidak diterima',
       lines: [`Jarak dari silang zon terjun: <b>${Math.round(d)} m</b>`, this.landing, `Keluar pintu: ${this.exitLate < 0.8 ? 'pantas' : this.exitLate.toFixed(1) + ' s selepas lampu hijau'}${this.checked ? '' : ' · tidak memeriksa payung'}`,
-        pass ? (jumps >= 3 ? 'Tiga terjunan selesai: anda layak memakai <b>Sayap Payung Terjun</b>.' : `Perlu ${3 - jumps} terjunan lagi (satu sehari) di Pejabat Kerjaya.`) : 'Ulang terjunan esok.'],
+        pass ? 'Terjunan selesai: anda layak memakai <b>Sayap Payung Terjun</b>.' : 'Cuba lagi di Pejabat Kerjaya.'],
       stats: { kecergasan: pass ? 2 : 0, disiplin: pass ? 1 : -1 },
       energy: 20,
     };

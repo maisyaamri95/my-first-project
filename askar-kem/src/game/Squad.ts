@@ -6,7 +6,7 @@ export interface Issue { id: string; title: string; text: (m: SquadMember) => st
 
 export const ISSUES: Issue[] = [
   {
-    id: 'ibu', title: 'Ibu sakit di kampung', text: m => `${m.name} datang ke bilik anda dengan mata merah. "Tuan, mak saya masuk wad di kampung. Doktor kata kena bedah."`,
+    id: 'ibu', title: 'Ibu sakit di kampung', text: m => `${m.name} datang ke bilik anda dengan mata merah. "{Tuan}, mak saya masuk wad di kampung. Doktor kata kena bedah."`,
     choices: [
       { t: 'Bantu dia mohon cuti ihsan melalui Ketua Platun hari ini juga', moral: 18, lead: 3, why: 'Kebajikan keluarga anggota ialah tanggungjawab pemimpin. Cuti ihsan wujud untuk keadaan begini.' },
       { t: '"Latihan minggu ni penting. Tunggu cuti hujung bulan."', moral: -20, lead: -3, why: 'Anggota yang risau tentang keluarga tidak fokus dan boleh hilang kepercayaan pada pemimpin.' },
@@ -38,7 +38,7 @@ export const ISSUES: Issue[] = [
     ],
   },
   {
-    id: 'cedera', title: 'Sembunyi kecederaan', text: m => `Anda nampak ${m.name} berjalan tempang selepas larian. Dia kata "tak apa, tuan, sikit saja". Dia takut nampak lemah.`,
+    id: 'cedera', title: 'Sembunyi kecederaan', text: m => `Anda nampak ${m.name} berjalan tempang selepas larian. Dia kata "tak apa, {tuan}, sikit saja". Dia takut nampak lemah.`,
     choices: [
       { t: 'Arahkan dia ke Rumah Sakit Kem untuk pemeriksaan hari ini', moral: 10, lead: 3, why: 'Kecederaan kecil yang dibiarkan boleh jadi serius. Keselamatan anggota diutamakan.' },
       { t: '"Bagus, askar tak mengeluh." Teruskan latihan', moral: -8, lead: -3, why: 'Menggalakkan anggota menyembunyikan kecederaan membahayakan nyawa.' },

@@ -10,7 +10,8 @@ const CLIPS = ['c_platun', 'e_sedia', 'c_senang', 'e_diri', 'c_kanan', 'c_kiri',
   'b_tikam', 'b_puntung', 'b_cabut', 'u_mula', 'u_turun', 'u_tamat', 'u_bagus', 'u_lagi', 'r_beret', 'r_lambat', 'r_gerak',
   'a_pagi', 'a_petang', 'a_baik', 'a_siap', 'a_salam', 'a_makan', 'a_penat',
   'v_salam', 'v_bangga', 'v_teruskan', 'v_nama', 'v_surai', 'rd_1', 'rd_2', 'rd_3', 'rd_4',
-  'uz_salam', 'uz_hadir', 'uz_solat', 'kt_masuk', 'kt_terima', 'kt_abang', 'k_ayah', 'k_askar'] as const;
+  'uz_salam', 'uz_hadir', 'uz_solat', 'kt_masuk', 'kt_terima', 'kt_abang', 'k_ayah', 'k_askar',
+  'm_pagi_p', 'm_petang_p', 'a_salam_k', 'f_pagi_t', 'f_petang_t', 'f_pagi_p', 'f_petang_p', 'f_baik', 'f_siap'] as const;
 export type Clip = typeof CLIPS[number];
 /** spoken text (normalised) -> clip; 'p:' marks the parade commander's voice */
 const LINES: Record<string, Clip> = {

@@ -103,7 +103,7 @@ export const SCRIPTS: Record<string, { title: string; intro: string; lines: Line
   depot: {
     title: 'Depot Bekalan Daerah', intro: 'Kerani depot menyambut anda di pintu stor.',
     lines: [
-      { who: 'Kerani depot', q: '"Tuan, mana Nota Penghantaran (DO)?"', a: ['Serahkan DO dan minta dia semak jumlah bersama', 'Kata "tak payah semak, percaya saja"', 'Lupa, balik ambil esok'], ok: 0, why: 'Semak bersama dan tandatangan DO. Rekod logistik mesti tepat.' },
+      { who: 'Kerani depot', q: '"{Tuan}, mana Nota Penghantaran (DO)?"', a: ['Serahkan DO dan minta dia semak jumlah bersama', 'Kata "tak payah semak, percaya saja"', 'Lupa, balik ambil esok'], ok: 0, why: 'Semak bersama dan tandatangan DO. Rekod logistik mesti tepat.' },
       { who: 'Kerani depot', q: '"Satu kotak catuan basah dan rosak. Macam mana?"', a: ['Sorok bawah kotak lain', 'Catat kerosakan pada DO dan laporkan kepada Kuartermaster', 'Buang dalam longkang'], ok: 1, why: 'Kerosakan dicatat secara jujur supaya boleh diganti dan disiasat.' },
     ],
   },

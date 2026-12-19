@@ -17,6 +17,7 @@ import { Sfx } from './audio/Sfx';
 import {
   ActId, Path, Place, RANKS, SHOP, STATS, Save, SchedItem, Stat, WINDOW_AFTER, WINDOW_BEFORE, LATE_AFTER, KOR, Kor, CHAIN,
   KOR_NEED, REJIMEN, STUDIES, unitOf, dayName, isFriday, addStat, onSaveWrite, VISI, MISI, NILAI, COURSES, RANK_COURSE, POSTINGS, clearSave, fmtClock, fmtTime, loadSave, newSave, nextRank, promoScore, rankOf, scheduleFor, writeSave,
+  setGender, honify,
 } from './game/Career';
 import type { Activity, Ctx, Result } from './game/Activity';
 import { RunAct } from './game/acts/Run';
@@ -38,7 +39,7 @@ import { buildBoards } from './world/Boards';
 import { cloudInit, cloudPush } from './game/Cloud';
 import { BADGES, badgeCanvas, campCanvas, emblemTex, formationCanvas, imgOf, loadOwn, ownSlots, setOwn } from './ui/Emblems';
 import { ISSUES, rollIssue, hasSquad, squadMoral, squadTitle } from './game/Squad';
-import { EV_INFO, CEDERA_SPOTS, HANTAR_TO, FIRST_AID, ULAR_OPTS, rollEvents, type DayEvent } from './game/Events';
+import { EV_INFO, CEDERA_SPOTS, HANTAR_TO, FIRST_AID, ULAR_OPTS, API_Q, BANJIR_Q, rollEvents, type DayEvent } from './game/Events';
 import { drawInsignia } from './ui/Insignia';
 import { buildTown, TOWN, outsideCamp, speedLimit } from './world/Town';
 import { buildRkat, RKAT, type Person } from './world/Rkat';
@@ -124,11 +125,11 @@ const placeToast = () => {
   toastEl.style.left = `${(lo + hi) / 2}px`;
   toastEl.style.maxWidth = `${Math.max(200, hi - lo - 20)}px`;
 };
-const toast = (m: string) => { toastEl.innerHTML = m; placeToast(); toastEl.classList.add('on'); toastT = 3; };
+const toast = (m: string) => { toastEl.innerHTML = honify(m); placeToast(); toastEl.classList.add('on'); toastT = 3; };
 const modal = $('modal'), modalBody = $('modalBody');
 let modalOpen = false;
 const openModal = (html: string, wire?: (root: HTMLElement) => void) => {
-  modalBody.innerHTML = html; modal.hidden = false; modalOpen = true;
+  modalBody.innerHTML = honify(html); modal.hidden = false; modalOpen = true;
   wire?.(modalBody);
   modalBody.querySelectorAll<HTMLElement>('[data-close]').forEach(b => b.onclick = () => closeModal());
 };
@@ -239,11 +240,13 @@ function showMenu(): void {
     </div>
     <h3>Kor</h3>
     <div class="kors">${(Object.keys(KOR) as Kor[]).map((k, i) => `<button data-k="${k}" aria-pressed="${i === 0}"><b>${imgOf(formationCanvas(k, 64), 'kpatch', 'f:' + k)}${KOR[k].name}</b><small>${KOR[k].desc} Beret ${KOR[k].beretName}.</small></button>`).join('')}</div>
+    <div class="paths gender"><button data-g="L" aria-pressed="true"><b>Lelaki</b><small>Dipanggil "tuan".</small></button><button data-g="P"><b>Perempuan</b><small>Dipanggil "puan". Bertudung di bawah beret.</small></button></div>
     <div class="skins">Warna kulit ${SKINS.map((c, i) => `<button data-s="${i}" style="background:#${c.toString(16).padStart(6, '0')}" aria-pressed="${i === 1}" aria-label="Warna kulit ${i + 1}"></button>`).join('')}</div>
     <button class="go2 wide" id="mNew">Daftar masuk kem</button>
     <p class="fine">Kem, unit dan nama dalam game ini rekaan. Bukan simulasi rasmi mana-mana pasukan tentera.</p>
   `, root => {
-    let path: Path = 'llp', skin = 1, kor: Kor = 'infantri';
+    let path: Path = 'llp', skin = 1, kor: Kor = 'infantri', gender: 'L' | 'P' = 'L';
+    root.querySelectorAll<HTMLButtonElement>('[data-g]').forEach(b => b.onclick = () => { gender = b.dataset.g as 'L' | 'P'; root.querySelectorAll('[data-g]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
     root.querySelectorAll<HTMLButtonElement>('[data-k]').forEach(b => b.onclick = () => { kor = b.dataset.k as Kor; root.querySelectorAll('[data-k]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
     root.querySelectorAll<HTMLButtonElement>('[data-p]').forEach(b => b.onclick = () => { path = b.dataset.p as Path; root.querySelectorAll('[data-p]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
     root.querySelectorAll<HTMLButtonElement>('[data-s]').forEach(b => b.onclick = () => { skin = Number(b.dataset.s); root.querySelectorAll('[data-s]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
@@ -251,7 +254,7 @@ function showMenu(): void {
       const name = ($<HTMLInputElement>('mName').value.trim() || 'Ali').slice(0, 24);
       if (cont && !confirm('Mula baru akan padam simpanan lama. Teruskan?')) return;
       clearSave();
-      save = newSave(name, path, skin, kor);
+      save = newSave(name, path, skin, kor); save.gender = gender;
       startGame(true);
     };
     if (cont) $('mCont').onclick = () => { save = cont; startGame(false); };
@@ -270,7 +273,9 @@ function startGame(fresh: boolean): void {
   sfx.start();
   closeModal();
   scene.remove(player.root);
+  setGender(save!.gender);
   player = new Soldier(scene, SKINS[save!.skin], KOR[save!.kor].beret);
+  if (save!.gender === 'P') player.setFemaleSoldier();
   const sp = !fresh && save!.pos && Number.isFinite(save!.pos.x) && Number.isFinite(save!.pos.z) ? save!.pos : null;
   if (sp) player.place(sp.x, sp.z, sp.h); else player.place(PLACES.spawn.x, PLACES.spawn.z, Math.PI / 2);
   npcs.setBeret(KOR[save!.kor].beret);
@@ -339,7 +344,7 @@ function finishAct(r: Result): void {
   const changes: string[] = [];
   for (const [k, v] of Object.entries(r.stats) as [Stat, number][]) {
     if (!v) continue;
-    const real = addStat(s, k, v);
+    const real = addStat(s, k, v > 0 ? Math.ceil(v * 1.5) : v);
     if (real) changes.push(`<span class="${real > 0 ? 'up' : 'dn'}">${STATS.find(x => x[0] === k)![1]} ${real > 0 ? '+' : ''}${real}</span>`);
   }
   if (it.act === 'kelas' && s.posting?.id === 'briged') { const x = addStat(s, 'kepimpinan', 1); if (x) changes.push('<span class="up">Kepimpinan +1 (markas)</span>'); }
@@ -351,7 +356,7 @@ function finishAct(r: Result): void {
   if (r.medal && !s.medals.includes(r.medal)) { s.medals.push(r.medal); medal = `<p class="medal medal-img">${imgOf(badgeCanvas(r.medal, 120))}<span>🎖 Pingat baru: <b>${r.medal}</b></span></p>`; sfx.cash(); }
   if (it.act === 'para' && r.title.includes('berjaya')) {
     s.paraJumps++;
-    if (s.paraJumps >= 3 && !s.courses.includes('para')) { s.courses.push('para'); s.medals.push('Sayap Payung Terjun'); medal += '<p class="medal">🪂 <b>Sayap Payung Terjun</b> dianugerahkan. Anda boleh memohon ke Briged Para.</p>'; sfx.bugle(); }
+    if (s.paraJumps >= 1 && !s.courses.includes('para')) { s.courses.push('para'); s.medals.push('Sayap Payung Terjun'); medal += '<p class="medal">🪂 <b>Sayap Payung Terjun</b> dianugerahkan. Anda boleh memohon ke Briged Para.</p>'; sfx.bugle(); }
   }
   if (it.act === 'komando' && r.medal && !s.courses.includes('komando')) { s.courses.push('komando'); medal += '<p class="medal">🟩 Anda boleh memohon pertukaran ke <b>Pasukan Khas</b> di Pejabat Kerjaya.</p>'; }
   if ((it.act === 'kawad' || it.act === 'panji') && hasSquad(s) && squadMoral(s) >= 70) { const x = addStat(s, 'kepimpinan', 1); if (x) changes.push('<span class="up">Kepimpinan +1 (anak buah bersemangat)</span>'); }
@@ -795,7 +800,7 @@ function openSquad(): void {
     root.querySelectorAll<HTMLButtonElement>('[data-m]').forEach(b => b.onclick = () => {
       const i = +b.dataset.m!, m = s.squad[i];
       s.squadCare.push(i); m.moral = Math.min(100, m.moral + 4);
-      const talk = ['"Okey, tuan. Cuma rindu anak di rumah."', '"Alhamdulillah sihat, tuan. Terima kasih tanya."', '"Kasut but saya dah koyak, tuan. Boleh tolong mohon baru?"', '"Bila kita masuk hutan lagi, tuan? Saya suka."', '"Saya tengah simpan duit nak beli motor, tuan."'];
+      const talk = ['"Okey, {tuan}. Cuma rindu anak di rumah."', '"Alhamdulillah sihat, {tuan}. Terima kasih tanya."', '"Kasut but saya dah koyak, {tuan}. Boleh tolong mohon baru?"', '"Bila kita masuk hutan lagi, {tuan}? Saya suka."', '"Saya tengah simpan duit nak beli motor, {tuan}."'];
       writeSave(s); sfx.ok();
       toast(`${m.name.split(' ')[0]}: ${talk[(i + s.day) % talk.length]} Semangat +4`);
       openSquad();
@@ -863,11 +868,14 @@ function openHelp(): void {
 function waitSkip(): void {
   const s = save!, n = nextItem();
   if (!n) { toast('Tiada lagi aktiviti. Tidur di berek.'); return; }
-  const target = n.at - 10;
-  if (s.time >= target) { toast('Aktiviti sudah dekat. Pergi sekarang!'); return; }
-  s.energy = Math.min(100, s.energy + Math.floor((target - s.time) / 60) * 3);
-  s.time = target; writeSave(s); renderHud();
-  toast(`Masa dilangkau ke ${fmtClock(s.time)}`);
+  if (driving || mission) { toast('Selesaikan tugasan / turun dari kenderaan dahulu.'); return; }
+  // jump the clock (if early) and walk the player straight to the activity
+  const target = n.at - 5;
+  if (s.time < target) { s.energy = Math.min(100, s.energy + Math.floor((target - s.time) / 60) * 3); s.time = target; }
+  const p = placePos(n.place);
+  player.place(p.x + 1.5, p.z + 1.5, player.heading); player.move(0.016, 0, 0, false, world);
+  writeSave(s); renderHud();
+  toast(`⏩ ${fmtClock(s.time)} · anda di lokasi <b>${n.label}</b>. Tekan E untuk mula.`);
 }
 
 // ---------------------------------------------------------------- context action
@@ -882,7 +890,7 @@ function findAction(): Action {
   for (const it of today()) {
     if (!it.act || s.done.includes(it.id)) continue;
     if (!near(it.place, it.place === 'padang' ? 14 : it.place === 'trek' ? 7 : 5)) continue;
-    if (s.time < it.at - WINDOW_BEFORE) return { text: `${it.label} bermula ${fmtTime(it.at)}. Datang semula nanti (T = tunggu)`, fn: () => waitSkip() };
+    if (s.time < it.at - WINDOW_BEFORE) return { text: `${it.label} bermula ${fmtTime(it.at)}. Datang semula nanti (T = terus ke lokasi)`, fn: () => waitSkip() };
     if (s.time <= it.at + WINDOW_AFTER) return { text: `mula ${it.label}${s.time > it.at + LATE_AFTER ? ' (LEWAT)' : ''}`, fn: () => chooseAct(it) };
   }
   for (const it of today()) {
@@ -1009,7 +1017,7 @@ function updateDriving(dt: number): void {
   const auth = missionNeedsOutside();
   if (!auth && v.z > 113 && v.z < 125 && Math.abs(v.x) < 9) {
     v.mesh.position.z = 113; v.speed = 0; v.syncBox();
-    if (gateCool <= 0) { gateCool = 20; addStat(s, 'disiplin', -1); renderHud(); sfx.whistle(); toast('Pengawal: "Tuan, mana Arahan Pergerakan Kenderaan? Kenderaan tentera tak boleh keluar tanpa tugasan." Disiplin -1'); }
+    if (gateCool <= 0) { gateCool = 20; addStat(s, 'disiplin', -1); renderHud(); sfx.whistle(); toast('Pengawal: "{Tuan}, mana Arahan Pergerakan Kenderaan? Kenderaan tentera tak boleh keluar tanpa tugasan." Disiplin -1'); }
   }
   // speed limits: Military Police inside the camp, traffic police outside
   const lim = speedLimit(v.x, v.z);
@@ -1039,7 +1047,7 @@ function stepTarget(): { x: number; z: number } | null {
   return null;
 }
 function startMission(m: Mission): void {
-  sfx.talk('a_baik', 0.9);
+  sfx.talk(save?.gender === 'P' ? 'f_baik' : 'a_baik', 0.9);
   const s = save!;
   mission = { m, i: 0, right: 0, total: 0, imej: 0, talking: false };
   s.missionDay = s.day; writeSave(s);
@@ -1102,10 +1110,10 @@ function updateMission(): void {
 const QUICK_STAT: Partial<Record<ActId, Stat>> = { larian: 'kecergasan', kawad: 'disiplin', menembak: 'menembak', navigasi: 'navigasi', kelas: 'kepimpinan', agama: 'disiplin', kawalan: 'disiplin', periksa: 'disiplin', panji: 'disiplin', halangan: 'kecergasan', rondaan: 'navigasi', latihan: 'disiplin' };
 function chooseAct(it: SchedItem): void {
   const s = save!, st = it.act ? QUICK_STAT[it.act] : undefined;
-  if (!it.act || !st || s.best[it.act] === undefined) { startAct(it); return; }
+  if (!it.act || !st) { startAct(it); return; }
   const est = Math.round(Math.min(72, 35 + s.stats[st] * 0.45));
   openModal(`<small class="kicker">${it.label}</small><h2>Main atau selesai pantas?</h2>
-    <p>Anda pernah buat aktiviti ini (terbaik ${s.best[it.act]}%). <b>Selesai pantas</b> melangkau permainan: markah dikira dari statistik ${STATS.find(x => x[0] === st)![1]} anda (anggaran ~${est}%, maksimum 72%) dan kenaikan statistik kecil.</p>
+    <p>${s.best[it.act] !== undefined ? `Markah terbaik anda ${s.best[it.act]}%. ` : ''}<b>Selesai pantas</b> melangkau permainan: markah dikira dari statistik ${STATS.find(x => x[0] === st)![1]} anda (anggaran ~${est}%, maksimum 72%) dan kenaikan statistik kecil.</p>
     <div class="opts"><button id="qPlay"><b>▶ Main</b> markah penuh, ganjaran penuh</button><button id="qSkip"><b>⏩ Selesai pantas</b> jimat masa, markah sederhana</button></div>`, root => {
     (root.querySelector('#qPlay') as HTMLElement).onclick = () => { closeModal(); startAct(it); };
     (root.querySelector('#qSkip') as HTMLElement).onclick = () => { closeModal(); quickAct(it, st); };
@@ -1237,6 +1245,44 @@ function fireEvent(e: DayEvent): void {
       live(P.padang.x, P.padang.z, 18, 150, 'Sukan petang: tarik tali di padang kawad', () => tugOfWar(win => evResult(e, win ? 'Kompeni A menang!' : 'Kompeni B menang', win ? 'Kompeni A bersorak! Anda dijulang rakan-rakan. Hadiah RM30 untuk setiap ahli pasukan.' : 'Nyaris! Kompeni B menang tipis. Pegawai Memerintah memuji semangat anda.', evReward(win ? { kecergasan: 1, kepimpinan: 1 } : { kecergasan: 1 }, win ? 30 : 0), win)), () => { e.done = true; toast('Anda terlepas sukan petang.'); });
       brief('Hari Rabu: <b>sukan petang</b>. Pertandingan tarik tali Kompeni A lawan Kompeni B di <b>padang kawad</b>. Datang dalam 150 saat!', 'Ke padang!');
       break;
+    case 'kebakaran':
+      siren(); sfx.say('Kebakaran! Kebakaran di dewan makan!');
+      live(P.dewan.x, P.dewan.z, 8, 70, 'Bawa alat pemadam api ke dewan makan!', () => {
+        quiz('🔥 Padam api', [...API_Q].sort(() => Math.random() - 0.5), r => evResult(e, r >= 2 ? 'Api berjaya dipadam!' : 'Api merebak sedikit', r >= 2 ? `Tindakan anda (${r}/3 betul) memadam api sebelum bomba tiba. Tukang masak selamat.` : `Hanya ${r}/3 betul. Bomba terpaksa mengambil alih. Ulang kaji latihan kebakaran.`, evReward(r >= 2 ? { disiplin: 2, kepimpinan: 2 } : { disiplin: 0 }, 0, r >= 2 ? 2 : 0), r >= 2));
+      }, missPen('Terlambat ke tempat kejadian', { disiplin: -2 }));
+      brief('Asap keluar dari dapur <b>dewan makan</b>! Ambil alat pemadam api dan sampai dalam <b>70 saat</b>.', 'LARI!');
+      break;
+    case 'derma':
+      live(P.kompeni.x, P.kompeni.z, 7, 150, 'Kempen derma darah di Pejabat Kompeni', () => {
+        openModal(`<small class="kicker">🩸 Derma darah</small><h2>Bas Pusat Darah sudah tiba</h2><p>Jururawat bertanya: "{Tuan} sihat hari ini? Tidur cukup dan sudah makan?"</p><div class="opts"><button data-o="0"><b>A</b> Ya, saya mahu derma darah</button><button data-o="1"><b>B</b> Saya kurang sihat, bantu urus barisan sahaja</button></div>`, root => {
+          root.querySelectorAll<HTMLButtonElement>('[data-o]').forEach(b => b.onclick = () => {
+            if (b.dataset.o === '0') { save!.energy = Math.max(0, save!.energy - 15); evResult(e, 'Terima kasih, wira!', 'Satu beg darah anda boleh menyelamatkan tiga nyawa. Anda dapat biskut, air milo dan sijil penghargaan. Tenaga -15.', evReward({ disiplin: 1, kepimpinan: 1 }, 0, 3)); }
+            else evResult(e, 'Jujur dan membantu', 'Jururawat memuji kejujuran anda. Anda bantu susun barisan penderma.', evReward({ kepimpinan: 1 }, 0, 1));
+          });
+        });
+      }, () => { e.done = true; toast('Kempen derma darah sudah tamat.'); });
+      brief('Kempen <b>derma darah</b> bersama hospital daerah di <b>Pejabat Kompeni</b>. Datang dalam 150 saat jika mahu menyertai.', 'Saya datang!');
+      break;
+    case 'gotong':
+      live(P.surau.x, P.surau.z, 9, 150, 'Gotong-royong di Surau Al-Ikhlas', () => {
+        openModal(`<small class="kicker">🧹 Gotong-royong</small><h2>Pilih tugasan anda</h2><p>CSM membahagikan kerja. Apa yang anda pilih?</p><div class="opts"><button data-o="0"><b>A</b> Potong rumput dan tebas semak (berat)</button><button data-o="1"><b>B</b> Cuci longkang dan buang sampah</button><button data-o="2"><b>C</b> Ketuai satu seksyen dan agih alatan</button></div>`, root => {
+          root.querySelectorAll<HTMLButtonElement>('[data-o]').forEach(b => b.onclick = () => {
+            const o = Number(b.dataset.o);
+            save!.energy = Math.max(0, save!.energy - (o === 0 ? 14 : 8));
+            const st: Partial<Record<Stat, number>>[] = [{ kecergasan: 2, disiplin: 1 }, { disiplin: 2 }, { kepimpinan: 2, disiplin: 1 }];
+            evResult(e, 'Kem bersih dan ceria!', ['Peluh menitik, tapi kawasan surau kemas. Rakan-rakan hulur air sirap.', 'Longkang bersih, nyamuk berkurang. Ustaz mengucapkan terima kasih.', 'Seksyen anda paling cepat siap. CSM mencatat nama anda.'][o] + ' Lepas itu, makan bubur lambuk bersama.', evReward(st[o], 0, 2));
+          });
+        });
+      }, missPen('Ponteng gotong-royong', { disiplin: -2 }));
+      brief('CSM: "Semua anggota, <b>gotong-royong perdana</b> di <b>Surau Al-Ikhlas</b>! Bawa cangkul dan penyapu, berkumpul dalam 150 saat."', 'Baik, {tuan}!');
+      break;
+    case 'banjir':
+      siren(); sfx.say('Semua anggota bersedia untuk operasi bantuan banjir!');
+      live(-82, 92, 14, 110, 'Naik trak 3 tan di Kawasan Aset', () => {
+        quiz('🌊 Operasi banjir', [...BANJIR_Q].sort(() => Math.random() - 0.5), r => evResult(e, r >= 2 ? 'Penduduk diselamatkan!' : 'Operasi selesai', `${r}/3 keputusan tepat. Konvoi trak tentera memindahkan ${20 + r * 15} penduduk ke Pusat Pemindahan Sementara. Penduduk melambai dan berterima kasih.`, evReward(r >= 2 ? { kepimpinan: 3, kecergasan: 1 } : { kepimpinan: 1 }, 0, r * 2), r >= 2));
+      }, missPen('Konvoi bertolak tanpa anda', { disiplin: -2 }));
+      brief('Sungai di kampung berhampiran melimpah! Bilik Gerakan mengarahkan <b>Operasi Bantuan Banjir</b>. Berkumpul di <b>Kawasan Aset</b> dalam 110 saat dan naik trak 3 tan.', 'Siap, {tuan}!');
+      break;
     case 'lawatan':
       rkat.visit.show();
       live(-82, 92, 14, 240, 'Sambut murid sekolah di Kawasan Aset', () => quiz('🏫 Soalan murid', [
@@ -1320,18 +1366,18 @@ function openCareer(): void {
   const courses = COURSES.filter(c => c.path === 'semua' || c.path === s.path).map(c => {
     const has = s.courses.includes(c.id);
     const practical = c.id === 'para' || c.id === 'komando';
-    const why = has ? 'Lulus ✓' : s.rank < c.minRank ? `Perlu pangkat ${RANKS[s.path][c.minRank].name}` : !meets(c.need) ? `Perlu ${reqText(c.need)}` : c.id === 'komando' && !s.courses.includes('para') ? 'Perlu Sayap Payung Terjun dahulu' : mission ? 'Ada tugasan aktif' : practical && s.courseDay === s.day ? 'Satu sesi sehari. Datang esok.' : practical && (s.time < 7 * 60 || s.time > 18 * 60) ? 'Sesi latihan 0700-1800' : null;
-    const go = c.id === 'para' ? `Mula terjunan ${s.paraJumps + 1}/3` : c.id === 'komando' ? 'Mula pemilihan' : c.days ? 'Mohon (hantar berkursus hari ini)' : 'Mula ujian';
+    const why = has ? 'Lulus ✓' : s.rank < c.minRank ? `Perlu pangkat ${RANKS[s.path][c.minRank].name}` : !meets(c.need) ? `Perlu ${reqText(c.need)}` : c.id === 'komando' && !s.courses.includes('para') ? 'Perlu Sayap Payung Terjun dahulu' : mission ? 'Ada tugasan aktif' : practical && (s.time < 7 * 60 || s.time > 18 * 60) ? 'Sesi latihan 0700-1800' : null;
+    const go = c.id === 'para' ? 'Mula terjunan' : c.id === 'komando' ? 'Mula pemilihan' : c.days ? 'Mohon (kursus 2 jam, terus lulus)' : 'Mula ujian';
     return `<button data-c="${c.id}" ${why ? 'disabled' : ''}><b>${c.name}</b><small>${c.desc} Membuka: ${c.unlock}.</small><em>${why ?? go}</em></button>`;
   }).join('');
-  const korWait = s.korDay + 5 - s.day;
+  const korWait = s.korDay + 1 - s.day;
   const kors = (Object.keys(KOR) as Kor[]).filter(k => k !== s.kor).map(k => {
     const need = KOR_NEED[k];
-    const extra = need && !s.courses.includes(need) ? `Perlu lulus ${COURSES.find(x => x.id === need)!.name}` : k === 'polis' && s.stats.disiplin < 55 ? 'Perlu Disiplin 55' : k === 'armor' && !s.courses.includes('lesen') ? 'Perlu Lesen Memandu Tentera' : k === 'artileri' && s.stats.menembak < 45 ? 'Perlu Menembak 45' : null;
+    const extra = need && !s.courses.includes(need) ? `Perlu lulus ${COURSES.find(x => x.id === need)!.name}` : k === 'polis' && s.stats.disiplin < 45 ? 'Perlu Disiplin 45' : k === 'armor' && !s.courses.includes('lesen') ? 'Perlu Lesen Memandu Tentera' : k === 'artileri' && s.stats.menembak < 38 ? 'Perlu Menembak 38' : null;
     const why = s.posting ? 'Sedang dalam posting' : korWait > 0 ? `Boleh mohon selepas ${korWait} hari lagi` : extra;
     return `<button data-k="${k}" ${why ? 'disabled' : ''}><b>${imgOf(formationCanvas(k, 64), 'kpatch')} ${KOR[k].name}</b><small>${KOR[k].desc}</small><em>${why ?? 'Mohon pertukaran'}</em></button>`;
   }).join('');
-  const rejWait = (s.rejDay ?? -99) + 3 - s.day;
+  const rejWait = (s.rejDay ?? -99) + 1 - s.day;
   const rejs = REJIMEN[s.kor].map((r, i) => {
     const cur = (s.rejimen ?? 0) === i;
     const why = cur ? 'Unit sekarang' : s.posting ? 'Sedang dalam posting' : rejWait > 0 ? `Boleh mohon selepas ${rejWait} hari lagi` : s.rank < 1 ? 'Tamat latihan asas dahulu' : null;
@@ -1410,8 +1456,7 @@ function takeCourse(id: string): void {
   }
   s.courses.push(id);
   addStat(s, 'kepimpinan', 3);
-  for (const it of today()) if (it.act && !s.done.includes(it.id)) s.done.push(it.id); // excused: away on course
-  s.time = Math.max(s.time, 18 * 60);
+  s.time += 120; // a short course: two hours in the classroom
   let extra = '';
   if (id === 'tauliah') {
     s.path = 'pegawai'; s.rank = 1; s.late = 0; s.lastEval = s.day;
@@ -1420,7 +1465,7 @@ function takeCourse(id: string): void {
     sfx.bugle(); updateTab();
   } else s.log.push({ day: s.day, text: `Lulus ${c.name}` });
   writeSave(s); renderHud(); sfx.cash();
-  openModal(`<h2>Lulus ${c.name}</h2><p>Anda dihantar berkursus sepanjang hari. Aktiviti jadual hari ini dikecualikan.</p>${extra}<p class="chg"><span class="up">Kepimpinan +3</span></p><button class="go2 wide" data-close>Kembali ke unit</button>`);
+  openModal(`<h2>Lulus ${c.name}</h2><p>Kursus ringkas 2 jam di bilik kuliah selesai. Masa sekarang ${fmtClock(s.time)}.</p>${extra}<p class="chg"><span class="up">Kepimpinan +3</span></p><button class="go2 wide" data-close>Kembali ke unit</button>`);
 }
 
 // ---------------------------------------------------------------- customs: salutes and flag ceremonies
@@ -1449,11 +1494,14 @@ function doSalute(): void {
   n.targetHeading = Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z);
   if (s.hormat < 3) { s.hormat++; addStat(s, 'disiplin', 1); renderHud(); }
   sfx.stamp(); toast(`Hormat dibalas oleh ${t.title}.`);
-  setTimeout(() => sfx.talk(s.time < 12 * 60 ? 'a_pagi' : 'a_petang', 0.9), 350);
+  const am = s.time < 12 * 60, fo = !!t.female, me = s.gender === 'P';
+  const clip = me ? (am ? (fo ? 'f_pagi_p' : 'f_pagi_t') : (fo ? 'f_petang_p' : 'f_petang_t'))
+    : (am ? (fo ? 'm_pagi_p' : 'a_pagi') : (fo ? 'm_petang_p' : 'a_petang'));
+  setTimeout(() => sfx.talk(clip, 0.9), 350);
 }
 // passing soldiers greet you, and the RSM checks your turnout once a day
 let chatT = 8, beretDay = -1;
-const CHAT: Record<string, string> = { a_salam: 'Assalamualaikum, bang.', a_makan: 'Jom, pergi makan.', a_penat: 'Penat gila latihan hari ni.' };
+const CHAT: Record<string, string> = { a_salam: 'Assalamualaikum, bang.', a_salam_k: 'Assalamualaikum, kak.', a_makan: 'Jom, pergi makan.', a_penat: 'Penat gila latihan hari ni.' };
 function updateChatter(dt: number): void {
   chatT -= dt; if (chatT > 0) return;
   const s = save!, h = s.time / 60;
@@ -1464,7 +1512,7 @@ function updateChatter(dt: number): void {
   for (let i = 0; i < 10; i++) {
     if (!near(i, 3.6)) continue;
     const meal = (h >= 7 && h < 7.6) || (h >= 12.2 && h < 13.4) || (h >= 18.8 && h < 20);
-    const k = meal ? 'a_makan' : h >= 17 && Math.random() < 0.6 ? 'a_penat' : 'a_salam';
+    const k = meal ? 'a_makan' : h >= 17 && Math.random() < 0.6 ? 'a_penat' : save!.gender === 'P' ? 'a_salam_k' : 'a_salam';
     sfx.talk(k as 'a_salam', 0.75); toast(`<b>Rakan sepasukan:</b> "${CHAT[k]}"`);
     chatT = 35 + Math.random() * 25; return;
   }
@@ -1774,7 +1822,7 @@ function frame(now: number): void {
   startAct: (id: string) => { const it = today().find(i => i.act === id) ?? { id, act: id as ActId, place: 'padang', at: save!.time, dur: 30, label: id } as SchedItem; startAct(it); },
   openSquad, takeCourse,
   fireEvent: (k: string, arg = 0) => fireEvent({ kind: k as DayEvent['kind'], at: save!.time, arg }), get evt() { return evt; }, chooseAct: (id: string) => { const it = today().find(i => i.act === id); if (it) chooseAct(it); },
-  setTime: (m: number) => { save!.time = m; }, closeModal, newGame: (n: string, p: Path, k: Kor = 'infantri') => { save = newSave(n, p, 1, k); startGame(false); },
+  setTime: (m: number) => { save!.time = m; }, closeModal, newGame: (n: string, p: Path, k: Kor = 'infantri', g: 'L' | 'P' = 'L') => { save = newSave(n, p, 1, k); save.gender = g; startGame(false); },
   setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; },
   vehicles, town, enterVehicle, exitVehicle, get driving() { return driving; }, get mission() { return mission; }, startMission: (id: string) => startMission(MISSIONS.find(m => m.id === id)!), openHQ, openCareer, openOps,
   doSalute, get salutePrompt() { return salutePrompt; }, get cer() { return cer; }, openSchedule, openFile,

@@ -24,9 +24,9 @@ const ROUTES: Route[] = [
 ];
 
 /** who the walking officers are (index into the list). prank = officer rank index on the pegawai ladder; null = not commissioned */
-export const OFFICERS: { idx: number; title: string; prank: number | null }[] = [
+export const OFFICERS: { idx: number; title: string; prank: number | null; female?: boolean }[] = [
   { idx: 12, title: 'Mejar Rahim (Ketua Kompeni)', prank: 4 },
-  { idx: 13, title: 'Kapten Nurul Ain (Adjutan)', prank: 3 },
+  { idx: 13, title: 'Kapten Nurul Ain (Adjutan)', prank: 3, female: true },
   { idx: 14, title: 'Leftenan Daniel (Ketua Platun)', prank: 2 },
   { idx: 15, title: 'PW I Zulkifli (Sarjan Mejar Rejimen)', prank: null },
 ];
@@ -47,6 +47,7 @@ export class Npcs {
       else s.place(r.pts[0][0], r.pts[0][1], 0);
       if (i === 11) s.rifle.visible = true;
       s.setTab(i >= 12 && i <= 14 ? true : i === 15 ? false : null);
+      if (i === 13 || i === 4) s.setFemaleSoldier();
       this.list.push(s); this.legs.push(1); this.wait.push(Math.random() * 3); this.hold.push(0);
     });
   }

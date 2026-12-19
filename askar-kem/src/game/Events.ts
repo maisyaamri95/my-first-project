@@ -1,7 +1,7 @@
 // Random daily happenings so no two days run the same (all characters and situations fictional).
 import type { Place, Stat } from './Career';
 
-export type EvKind = 'kumpul' | 'hantar' | 'cedera' | 'ular' | 'surat' | 'sukan' | 'lawatan';
+export type EvKind = 'kumpul' | 'hantar' | 'cedera' | 'ular' | 'surat' | 'sukan' | 'lawatan' | 'kebakaran' | 'derma' | 'gotong' | 'banjir';
 export interface DayEvent { kind: EvKind; at: number; done?: boolean; arg?: number }
 
 export const EV_INFO: Record<EvKind, { title: string; icon: string }> = {
@@ -12,6 +12,10 @@ export const EV_INFO: Record<EvKind, { title: string; icon: string }> = {
   surat: { title: 'Surat dari kampung', icon: '✉️' },
   sukan: { title: 'Sukan petang: Tarik tali antara kompeni', icon: '🪢' },
   lawatan: { title: 'Lawatan sambil belajar: murid sekolah ke kem', icon: '🏫' },
+  kebakaran: { title: 'Kebakaran di dapur dewan makan!', icon: '🔥' },
+  derma: { title: 'Kempen derma darah', icon: '🩸' },
+  gotong: { title: 'Gotong-royong perdana', icon: '🧹' },
+  banjir: { title: 'Operasi bantuan banjir', icon: '🌊' },
 };
 
 /** where the injured soldier lies (index in arg) */
@@ -42,7 +46,7 @@ export function rollEvents(day: number): DayEvent[] {
   const slots = wd === 6 ? [13 * 60 + 20, 15 * 60 + 10, 17 * 60 + 15]
     : [wd === 4 ? 9 * 60 + 45 : 9 * 60 + 15, odd ? 11 * 60 + 15 : 11 * 60 + 45, 13 * 60 + 25, 18 * 60 + 20, 21 * 60 + 50];
   if (wd === 3) ev.push({ kind: 'sukan', at: 17 * 60 }); // Wednesday afternoon games
-  const pool: EvKind[] = ['kumpul', 'hantar', 'cedera', 'ular', 'surat', 'hantar', 'kumpul', 'cedera', 'lawatan'];
+  const pool: EvKind[] = ['kumpul', 'hantar', 'cedera', 'ular', 'surat', 'lawatan', 'kebakaran', 'derma', 'gotong', 'banjir', 'kebakaran', 'banjir'];
   const n = wd === 3 ? 2 : 3;
   const used = new Set<EvKind>();
   for (let i = 0; i < n && slots.length; i++) {
@@ -62,6 +66,16 @@ export const FIRST_AID: QuizQ[] = [
   { q: 'Dia sedar tetapi buku lali bengkak selepas terseliuh. Apa yang betul?', opts: ['Rehat, tuam ais, balut dan tinggikan kaki', 'Urut kuat-kuat supaya urat kembali', 'Paksa dia berjalan supaya tak kejang'], right: 0, why: 'Kaedah RICE: rehat, ais, balut, tinggikan.' },
   { q: 'Luka di lengan berdarah banyak. Langkah pertama?', opts: ['Basuh dengan air sabun dahulu', 'Tekan terus pada luka dengan kain bersih dan tinggikan lengan', 'Biarkan berdarah supaya kuman keluar'], right: 1, why: 'Tekanan terus menghentikan pendarahan.' },
   { q: 'Selepas memberi bantuan, apa yang perlu dilaporkan kepada Bintara Bertugas?', opts: ['Tak perlu lapor kalau dia dah okey', 'Nama, masa, apa berlaku, tindakan yang diambil', 'Hanya lapor kalau dia masuk hospital'], right: 1, why: 'Setiap kecederaan latihan mesti direkod.' },
+];
+export const API_Q: QuizQ[] = [
+  { q: 'Api kecil dari kuali minyak. Apa yang TIDAK boleh dibuat?', opts: ['Tutup dengan kain basah / penutup', 'Simbah dengan air', 'Matikan gas'], right: 1, why: 'Air pada minyak panas memercik dan api marak.' },
+  { q: 'Cara guna alat pemadam api (PASS)?', opts: ['Tarik pin, halakan ke pangkal api, picit, sapu kiri-kanan', 'Halakan ke hujung api di atas', 'Sembur ke siling'], right: 0, why: 'Pull, Aim, Squeeze, Sweep pada pangkal api.' },
+  { q: 'Asap tebal memenuhi koridor. Bagaimana bergerak keluar?', opts: ['Berdiri tegak dan lari', 'Merangkak rendah, tutup hidung, ikut tanda keluar', 'Sembunyi dalam stor'], right: 1, why: 'Udara bersih berada dekat lantai.' },
+];
+export const BANJIR_Q: QuizQ[] = [
+  { q: 'Mangsa warga emas enggan tinggalkan rumah. Tindakan?', opts: ['Tinggalkan sahaja', 'Pujuk dengan hormat, terangkan bahaya, bantu angkat barang penting', 'Paksa dengan kasar'], right: 1, why: 'Hormat dan sabar, keselamatan nyawa diutamakan.' },
+  { q: 'Bot penuh, masih ada mangsa. Siapa dibawa dahulu?', opts: ['Kanak-kanak, warga emas, OKU dan yang sakit', 'Yang paling kuat', 'Yang bawa paling banyak barang'], right: 0, why: 'Golongan rentan diselamatkan dahulu.' },
+  { q: 'Arus deras di jalan. Boleh redah dengan trak 3 tan?', opts: ['Redah saja, trak besar', 'Nilai kedalaman dan arus, ikut arahan, guna laluan selamat', 'Matikan enjin di tengah air'], right: 1, why: 'Jangan ambil risiko yang tidak perlu.' },
 ];
 export const ULAR_OPTS: { t: string; stats: Partial<Record<Stat, number>>; money?: number; msg: string }[] = [
   { t: 'Kosongkan bilik, tutup pintu dan panggil pasukan bomba / Unit Haiwan melalui Bintara Bertugas', stats: { disiplin: 2, kepimpinan: 2 }, msg: 'Tindakan selamat. Ular ditangkap oleh pihak berkuasa dan dilepaskan jauh ke hutan. Pegawai memuji anda.' },

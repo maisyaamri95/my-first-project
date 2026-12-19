@@ -51,10 +51,10 @@ export const unitOf = (s: { kor: Kor; rejimen?: number }) => (REJIMEN[s.kor][s.r
 
 /** further study: away for some days (paid), then stat gains and a qualification in the file */
 export const STUDIES: { id: string; name: string; desc: string; days: number; minRank: Record<Path, number>; need: Partial<Record<Stat, number>>; gain: Partial<Record<Stat, number>>; imej?: number }[] = [
-  { id: 'bahasa', name: 'Kursus Bahasa Asing (Bahasa Arab / Perancis)', desc: 'Untuk tugas pengaman PBB dan atase.', days: 2, minRank: { llp: 1, pegawai: 1 }, need: {}, gain: { kepimpinan: 2 }, imej: 6 },
-  { id: 'diploma', name: 'Diploma Pengajian Ketenteraan', desc: 'Pengajian separuh masa di kolej tentera.', days: 3, minRank: { llp: 1, pegawai: 0 }, need: { disiplin: 40 }, gain: { kepimpinan: 4, navigasi: 2, disiplin: 2 } },
-  { id: 'ijazah', name: 'Ijazah Sarjana Muda (Pengajian Strategik)', desc: 'Di universiti pertahanan. Gaji dibayar sepanjang belajar.', days: 5, minRank: { llp: 2, pegawai: 1 }, need: { kepimpinan: 45 }, gain: { kepimpinan: 8, disiplin: 3 } },
-  { id: 'sarjana', name: 'Sarjana (Kolej Staf & Pertahanan)', desc: 'Untuk pegawai kanan: strategi, dasar dan perancangan.', days: 5, minRank: { llp: 99, pegawai: 3 }, need: { kepimpinan: 62 }, gain: { kepimpinan: 10, navigasi: 3 } },
+  { id: 'bahasa', name: 'Kursus Bahasa Asing (Bahasa Arab / Perancis)', desc: 'Untuk tugas pengaman PBB dan atase.', days: 1, minRank: { llp: 1, pegawai: 1 }, need: {}, gain: { kepimpinan: 2 }, imej: 6 },
+  { id: 'diploma', name: 'Diploma Pengajian Ketenteraan', desc: 'Pengajian separuh masa di kolej tentera.', days: 1, minRank: { llp: 1, pegawai: 0 }, need: { disiplin: 40 }, gain: { kepimpinan: 4, navigasi: 2, disiplin: 2 } },
+  { id: 'ijazah', name: 'Ijazah Sarjana Muda (Pengajian Strategik)', desc: 'Di universiti pertahanan. Gaji dibayar sepanjang belajar.', days: 2, minRank: { llp: 2, pegawai: 1 }, need: { kepimpinan: 45 }, gain: { kepimpinan: 8, disiplin: 3 } },
+  { id: 'sarjana', name: 'Sarjana (Kolej Staf & Pertahanan)', desc: 'Untuk pegawai kanan: strategi, dasar dan perancangan.', days: 2, minRank: { llp: 99, pegawai: 3 }, need: { kepimpinan: 62 }, gain: { kepimpinan: 10, navigasi: 3 } },
 ];
 
 export const KOR_NEED: Partial<Record<Kor, string>> = { para: 'para', khas: 'komando' };
@@ -78,20 +78,20 @@ export type Place = 'trek' | 'padang' | 'sasar' | 'hutan' | 'pejabat' | 'pintu' 
 export const RANKS: Record<Path, { name: string; short: string; pay: number; need: number }[]> = {
   pegawai: [
     { name: 'Kadet Pegawai', short: 'Kdt', pay: 60, need: 0 },
-    { name: 'Leftenan Muda', short: 'Lt M', pay: 110, need: 26 },
-    { name: 'Leftenan', short: 'Lt', pay: 135, need: 34 },
-    { name: 'Kapten', short: 'Kapt', pay: 165, need: 42 },
-    { name: 'Mejar', short: 'Mej', pay: 205, need: 50 },
-    { name: 'Leftenan Kolonel', short: 'Lt Kol', pay: 250, need: 58 },
+    { name: 'Leftenan Muda', short: 'Lt M', pay: 110, need: 22 },
+    { name: 'Leftenan', short: 'Lt', pay: 135, need: 28 },
+    { name: 'Kapten', short: 'Kapt', pay: 165, need: 34 },
+    { name: 'Mejar', short: 'Mej', pay: 205, need: 40 },
+    { name: 'Leftenan Kolonel', short: 'Lt Kol', pay: 250, need: 46 },
   ],
   llp: [
     { name: 'Rekrut', short: 'Rkt', pay: 40, need: 0 },
-    { name: 'Prebet', short: 'Pbt', pay: 60, need: 24 },
-    { name: 'Lans Koperal', short: 'L/Kpl', pay: 70, need: 31 },
-    { name: 'Koperal', short: 'Kpl', pay: 82, need: 38 },
-    { name: 'Sarjan', short: 'Sjn', pay: 98, need: 45 },
-    { name: 'Staf Sarjan', short: 'S/Sjn', pay: 115, need: 52 },
-    { name: 'Pegawai Waran II', short: 'PW II', pay: 135, need: 60 },
+    { name: 'Prebet', short: 'Pbt', pay: 60, need: 20 },
+    { name: 'Lans Koperal', short: 'L/Kpl', pay: 70, need: 26 },
+    { name: 'Koperal', short: 'Kpl', pay: 82, need: 32 },
+    { name: 'Sarjan', short: 'Sjn', pay: 98, need: 38 },
+    { name: 'Staf Sarjan', short: 'S/Sjn', pay: 115, need: 44 },
+    { name: 'Pegawai Waran II', short: 'PW II', pay: 135, need: 50 },
   ],
 };
 
@@ -182,6 +182,7 @@ export const SHOP: { id: string; name: string; desc: string; price: number; once
 export interface Save {
   v: 1;
   name: string;
+  gender?: 'L' | 'P';     // lelaki / perempuan: addressed as tuan / puan
   path: Path;
   skin: number;
   rank: number;
@@ -235,20 +236,20 @@ export const NILAI = ['Taat setia kepada Raja dan Negara', 'Berani dan sanggup b
 /** courses on the career ladder. needRank applies to the player's current path */
 export const COURSES: { id: string; name: string; desc: string; path: Path | 'semua'; minRank: number; need: Partial<Record<Stat, number>>; days: number; unlock: string }[] = [
   { id: 'lesen', name: 'Lesen Memandu Tentera', desc: 'Ujian memandu dalam kem. Wajib untuk memandu lori 3 tan dan kenderaan perisai.', path: 'semua', minRank: 0, need: {}, days: 0, unlock: 'Pandu lori & kenderaan perisai, misi konvoi' },
-  { id: 'kkb', name: 'Kursus Kepimpinan Bintara', desc: 'Kursus untuk Koperal yang mahu jadi Sarjan.', path: 'llp', minRank: 3, need: { kepimpinan: 40, disiplin: 44 }, days: 1, unlock: 'Syarat naik pangkat Sarjan' },
-  { id: 'tauliah', name: 'Kursus Pegawai Kadet (dari LLP)', desc: 'Anggota LLP yang cemerlang (Lans Koperal ke atas) boleh ditauliahkan sebagai pegawai.', path: 'llp', minRank: 2, need: { kepimpinan: 42, disiplin: 45 }, days: 1, unlock: 'Ditauliahkan sebagai Leftenan Muda' },
-  { id: 'kapm', name: 'Kursus Asas Pegawai Muda', desc: 'Taktik platun dan pentadbiran untuk pegawai muda.', path: 'pegawai', minRank: 1, need: { kepimpinan: 44 }, days: 1, unlock: 'Syarat naik pangkat Kapten' },
-  { id: 'para', name: 'Kursus Asas Payung Terjun', desc: '3 terjunan dari pesawat pengangkut ke zon terjun. Lulus dapat Sayap Payung Terjun.', path: 'semua', minRank: 1, need: { kecergasan: 45, disiplin: 40 }, days: 0, unlock: 'Sayap Payung Terjun, boleh tukar ke Briged Para' },
-  { id: 'komando', name: 'Pemilihan Pasukan Khas', desc: 'Kawad bebanan, halangan, ujian mental dan "loceng berhenti". Ramai gugur.', path: 'semua', minRank: 2, need: { kecergasan: 60, disiplin: 55, navigasi: 45 }, days: 0, unlock: 'Beret hijau, boleh tukar ke Pasukan Khas' },
-  { id: 'staf', name: 'Kursus Staf', desc: 'Perancangan operasi peringkat briged.', path: 'pegawai', minRank: 3, need: { kepimpinan: 58, navigasi: 44 }, days: 1, unlock: 'Syarat naik pangkat Mejar' },
+  { id: 'kkb', name: 'Kursus Kepimpinan Bintara', desc: 'Kursus untuk Koperal yang mahu jadi Sarjan.', path: 'llp', minRank: 3, need: { kepimpinan: 34, disiplin: 36 }, days: 1, unlock: 'Syarat naik pangkat Sarjan' },
+  { id: 'tauliah', name: 'Kursus Pegawai Kadet (dari LLP)', desc: 'Anggota LLP yang cemerlang (Lans Koperal ke atas) boleh ditauliahkan sebagai pegawai.', path: 'llp', minRank: 1, need: { kepimpinan: 34, disiplin: 36 }, days: 1, unlock: 'Ditauliahkan sebagai Leftenan Muda' },
+  { id: 'kapm', name: 'Kursus Asas Pegawai Muda', desc: 'Taktik platun dan pentadbiran untuk pegawai muda.', path: 'pegawai', minRank: 1, need: { kepimpinan: 36 }, days: 1, unlock: 'Syarat naik pangkat Kapten' },
+  { id: 'para', name: 'Kursus Asas Payung Terjun', desc: 'Satu terjunan dari pesawat pengangkut ke zon terjun. Lulus dapat Sayap Payung Terjun.', path: 'semua', minRank: 1, need: { kecergasan: 38, disiplin: 34 }, days: 0, unlock: 'Sayap Payung Terjun, boleh tukar ke Briged Para' },
+  { id: 'komando', name: 'Pemilihan Pasukan Khas', desc: 'Kawad bebanan, halangan, ujian mental dan "loceng berhenti". Ramai gugur.', path: 'semua', minRank: 2, need: { kecergasan: 48, disiplin: 44, navigasi: 38 }, days: 0, unlock: 'Beret hijau, boleh tukar ke Pasukan Khas' },
+  { id: 'staf', name: 'Kursus Staf', desc: 'Perancangan operasi peringkat briged.', path: 'pegawai', minRank: 3, need: { kepimpinan: 46, navigasi: 38 }, days: 1, unlock: 'Syarat naik pangkat Mejar' },
 ];
 /** course required to be promoted INTO a rank (path, rank index) */
 export const RANK_COURSE: Record<Path, Record<number, string>> = { llp: { 4: 'kkb' }, pegawai: { 3: 'kapm', 4: 'staf' } };
 
 export const POSTINGS: { id: string; name: string; desc: string; days: number; elaun: number; minRank: Record<Path, number>; need: Partial<Record<Stat, number>> }[] = [
-  { id: 'briged', name: 'Markas Briged, Kuala Lumpur', desc: 'Tugas staf dan pentadbiran di markas. Kelas memberi lebih markah kepimpinan.', days: 7, elaun: 10, minRank: { llp: 2, pegawai: 1 }, need: { kepimpinan: 40 } },
-  { id: 'pantai', name: 'Op Pantai Timur, Sabah', desc: 'Operasi keselamatan pesisir. Rondaan setiap hari, elaun operasi.', days: 7, elaun: 30, minRank: { llp: 1, pegawai: 1 }, need: { kecergasan: 45, navigasi: 40 } },
-  { id: 'pbb', name: 'Misi Pengaman Antarabangsa', desc: 'Pasukan pengaman di luar negara. Elaun tinggi, perlukan disiplin dan imej baik.', days: 7, elaun: 60, minRank: { llp: 3, pegawai: 2 }, need: { disiplin: 60, kepimpinan: 50 } },
+  { id: 'briged', name: 'Markas Briged, Kuala Lumpur', desc: 'Tugas staf dan pentadbiran di markas. Kelas memberi lebih markah kepimpinan.', days: 3, elaun: 10, minRank: { llp: 2, pegawai: 1 }, need: { kepimpinan: 40 } },
+  { id: 'pantai', name: 'Op Pantai Timur, Sabah', desc: 'Operasi keselamatan pesisir. Rondaan setiap hari, elaun operasi.', days: 3, elaun: 30, minRank: { llp: 1, pegawai: 1 }, need: { kecergasan: 45, navigasi: 40 } },
+  { id: 'pbb', name: 'Misi Pengaman Antarabangsa', desc: 'Pasukan pengaman di luar negara. Elaun tinggi, perlukan disiplin dan imej baik.', days: 3, elaun: 60, minRank: { llp: 3, pegawai: 2 }, need: { disiplin: 60, kepimpinan: 50 } },
 ];
 
 const KEY = 'askar_kem_v1';
@@ -262,6 +263,11 @@ export function makeSquad(): SquadMember[] {
     { name: 'Juanis anak Ugak', rank: 'Prebet', moral: 54, cergas: 70, note: 'Dari Sarawak, jarang balik kampung' },
   ];
 }
+
+/** how others address the player: tuan (man) or puan (woman). Strings use {tuan} / {Tuan}. */
+export let HON: 'tuan' | 'puan' = 'tuan';
+export function setGender(g: 'L' | 'P' | undefined): void { HON = g === 'P' ? 'puan' : 'tuan'; }
+export const honify = (t: string): string => t.replace(/\{tuan\}/g, HON).replace(/\{Tuan\}/g, HON === 'puan' ? 'Puan' : 'Tuan');
 
 export function newSave(name: string, path: Path, skin: number, kor: Kor = 'infantri'): Save {
   const base = path === 'pegawai' ? 32 : 30;
