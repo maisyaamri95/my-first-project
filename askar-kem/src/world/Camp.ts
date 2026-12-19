@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BackSide, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide,
+  AdditiveBlending, BackSide, LatheGeometry, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide,
   DynamicDrawUsage, ExtrudeGeometry, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Object3D, PlaneGeometry, PointLight, RingGeometry, Scene, Shape, ShaderMaterial, SphereGeometry, Vector2, Vector3,
   Fog, BufferAttribute,
@@ -25,7 +25,10 @@ export const PLACES = {
   sasar: new Vector3(-75, 0, -30),         // firing point
   pintu: new Vector3(4.5, 0, 116),         // guard post at the main gate
   hutan: new Vector3(-104, 0, 20),
-  halangan: new Vector3(-4, 0, -122),      // obstacle course start         // jungle training gate
+  halangan: new Vector3(-4, 0, -122),      // obstacle course start
+  masjid: new Vector3(96.5, 0, 100),        // east door of the camp mosque
+  surau: new Vector3(-33, 0, 24.6),         // door of the surau beside the barracks
+  kompeni: new Vector3(62, 0, 93.6),        // company office door
 };
 
 export const TRACK = { cx: 35, cz: -60, half: 40, r: 25 }; // straights along x, radius at the ends
@@ -186,6 +189,18 @@ export function buildCamp(scene: Scene): Camp {
   building(85, 15, 12, 10, 3.4, '#f0ead6', '#c79a2a', '#8a3b26', 'KEDAI KANTIN', 'Barang keperluan askar', 'nx');
   // quartermaster store & vehicle shed for scenery
   building(85, -15, 14, 10, 4, '#d9d2bd', '#555', '#4c4c4c', 'STOR', 'Kuartermaster', 'nx');
+  // ---------------- religious buildings, company office, beautification ----------------
+  building(-33, 18, 12, 9, 3.4, '#f4f1e6', '#1f6b3a', '#2f6b4a', 'SURAU AL-IKHLAS', 'Solat berjemaah · jaga kebersihan', 'pz');
+  {
+    const dm = std({ color: 0x1f6f5a, roughness: 0.35, metalness: 0.3 });
+    const d = new Mesh(new SphereGeometry(1.1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), dm); d.scale.y = 1.2; d.position.set(-33, 5.6, 18); d.castShadow = true; scene.add(d);
+    const dr = new Mesh(new CylinderGeometry(1.15, 1.15, 0.6, 18), std({ color: 0xf4f1e6, roughness: 0.9 })); dr.position.set(-33, 5.3, 18); scene.add(dr);
+    const fin = new Mesh(new ConeGeometry(0.08, 0.7, 8), std({ color: 0xd8b24a, metalness: 0.8, roughness: 0.3 })); fin.position.set(-33, 7.25, 18); scene.add(fin);
+  }
+  building(62, 100, 14, 10, 3.8, '#f3efe4', '#1d4d2a', '#2f4f6a', 'PEJABAT KOMPENI A', 'Ketua Kompeni · SMK · Kerani', 'nz');
+  buildMasjid();
+  beautify();
+
   {
     const shed = new Group(); shed.position.set(-40, 0, 95); scene.add(shed);
     const roofM = std({ map: roofTex('#6e6e6e'), roughness: 0.5, metalness: 0.4, side: DoubleSide });
@@ -201,6 +216,151 @@ export function buildCamp(scene: Scene): Camp {
   }
 
   const assets = buildAssets(scene, colliders, -82, 92);
+
+  function buildMasjid(): void {
+    const cx = 86, cz = 100;
+    const g = new Group(); g.position.set(cx, 0, cz); scene.add(g);
+    const white = std({ color: 0xf6f3ea, roughness: 0.85, normalMap: plasterNormal(), normalScale: new Vector2(0.4, 0.4) });
+    const green = std({ color: 0x1f6f5a, roughness: 0.32, metalness: 0.35 });
+    const gold = std({ color: 0xd8b24a, metalness: 0.85, roughness: 0.28 });
+    const glass = std({ color: 0x23453c, roughness: 0.15, metalness: 0.6 });
+    const trimM = std({ color: 0x1d4d3a, roughness: 0.7 });
+    const add = (m: Mesh, x: number, y: number, z: number, cast = true) => { m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; g.add(m); return m; };
+    // prayer hall
+    add(new Mesh(new BoxGeometry(16, 6, 16), white), 0, 3, 0);
+    add(new Mesh(new BoxGeometry(16.8, 0.35, 16.8), white), 0, 6.15, 0);
+    add(new Mesh(new BoxGeometry(16.9, 0.5, 16.9), trimM), 0, 0.25, 0, false);
+    // pointed-arch windows on three sides, a green band along the parapet
+    const arch = new Shape(); arch.moveTo(-0.7, 0); arch.lineTo(0.7, 0); arch.lineTo(0.7, 1.9); arch.quadraticCurveTo(0.7, 2.7, 0, 3.1); arch.quadraticCurveTo(-0.7, 2.7, -0.7, 1.9); arch.lineTo(-0.7, 0);
+    const archG = new ExtrudeGeometry(arch, { depth: 0.08, bevelEnabled: false });
+    for (let i = -2; i <= 2; i++) {
+      for (const [x, z, ry] of [[i * 3, -8.02, Math.PI], [i * 3, 8.02, 0], [-8.02, i * 3, -Math.PI / 2]] as [number, number, number][]) {
+        const w = new Mesh(archG, glass); w.position.set(x, 1.3, z); w.rotation.y = ry; g.add(w);
+      }
+    }
+    for (const [x, z, w, d] of [[0, -8.05, 16.2, 0.1], [0, 8.05, 16.2, 0.1], [-8.05, 0, 0.1, 16.2], [8.05, 0, 0.1, 16.2]]) add(new Mesh(new BoxGeometry(w, 0.35, d), green), x, 5.6, z, false);
+    // drum and main onion dome
+    add(new Mesh(new CylinderGeometry(4.3, 4.3, 1.8, 24), white), 0, 7.2, 0);
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; const w = new Mesh(new BoxGeometry(0.55, 1.0, 0.1), glass); w.position.set(Math.cos(a) * 4.32, 7.2, Math.sin(a) * 4.32); w.rotation.y = -a + Math.PI / 2; g.add(w); }
+    const domeProfile: Vector2[] = [];
+    for (let i = 0; i <= 16; i++) { const t = i / 16; const r = 4.5 * Math.sin(Math.PI * Math.min(1, t * 1.08)) * (1 - t * 0.35) + (t < 0.1 ? 0.2 : 0); domeProfile.push(new Vector2(Math.max(0.02, r), t * 6.2)); }
+    domeProfile[0].set(4.3, 0);
+    add(new Mesh(new LatheGeometry(domeProfile, 32), green), 0, 8.1, 0);
+    add(new Mesh(new CylinderGeometry(0.06, 0.12, 1.6, 8), gold), 0, 15, 0);
+    add(new Mesh(new SphereGeometry(0.28, 12, 8), gold), 0, 14.6, 0);
+    // corner domes
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      add(new Mesh(new CylinderGeometry(0.9, 0.9, 1, 12), white), sx * 7, 6.8, sz * 7);
+      const cd = add(new Mesh(new SphereGeometry(0.95, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), green), sx * 7, 7.3, sz * 7); cd.scale.y = 1.3;
+      add(new Mesh(new ConeGeometry(0.05, 0.6, 6), gold), sx * 7, 8.8, sz * 7, false);
+    }
+    // east verandah (main entrance faces away from the qibla) with columns and arches
+    add(new Mesh(new BoxGeometry(4.2, 0.3, 14), std({ color: 0xd9d4c6, roughness: 0.8 })), 10.1, 0.15, 0, false);
+    add(new Mesh(new BoxGeometry(4.4, 0.35, 14.4), white), 10.1, 4.6, 0);
+    add(new Mesh(new BoxGeometry(4.5, 0.25, 14.5), green), 10.1, 4.9, 0, false);
+    for (let i = 0; i < 6; i++) add(new Mesh(new CylinderGeometry(0.22, 0.25, 4.3, 10), white), 12, 2.45, -6.5 + i * 2.6);
+    const door = add(new Mesh(new BoxGeometry(0.12, 3.2, 2.6), std({ color: 0x5a3b22, roughness: 0.6 })), 8.06, 1.9, 0, false); void door;
+    const doorArch = new Mesh(archG, std({ color: 0x5a3b22, roughness: 0.6 })); doorArch.scale.set(1.9, 1.25, 1); doorArch.position.set(8.1, 0.3, 0); doorArch.rotation.y = Math.PI / 2; g.add(doorArch);
+    const sg = textPlane(signTex('MASJID AL-HIDAYAH', 'Kem Latihan Bukit Gajah'), 5.6, 1.05); sg.position.set(12.3, 5.25, 0); sg.rotation.y = Math.PI / 2; g.add(sg);
+    // minaret
+    const mn = new Group(); mn.position.set(13.5, 0, -9.5); g.add(mn);
+    const mAdd = (m: Mesh, y: number) => { m.position.y = y; m.castShadow = true; mn.add(m); return m; };
+    mAdd(new Mesh(new CylinderGeometry(1.5, 1.7, 2, 8), trimM), 1);
+    mAdd(new Mesh(new CylinderGeometry(1.15, 1.4, 16, 8), white), 10);
+    mAdd(new Mesh(new CylinderGeometry(1.9, 1.5, 0.6, 8), green), 16.5);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; const p = new Mesh(new BoxGeometry(0.15, 1.1, 0.15), white); p.position.set(Math.cos(a) * 1.75, 17.35, Math.sin(a) * 1.75); mn.add(p); }
+    mAdd(new Mesh(new CylinderGeometry(1.0, 1.0, 2.4, 8), white), 19);
+    mAdd(new Mesh(new CylinderGeometry(1.95, 1.95, 0.2, 8), white), 17.9);
+    const top = mAdd(new Mesh(new SphereGeometry(1.05, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), green), 20.2); top.scale.y = 1.6;
+    mAdd(new Mesh(new ConeGeometry(0.07, 1.4, 6), gold), 22.6);
+    // ablution shelter on the south side
+    const ab = new Group(); ab.position.set(0, 0, 11); g.add(ab);
+    const abRoof = new Mesh(new BoxGeometry(8, 0.2, 3), std({ map: roofTex('#2f6b4a'), roughness: 0.5, metalness: 0.4 })); abRoof.position.y = 2.7; abRoof.castShadow = true; ab.add(abRoof);
+    for (const px of [-3.8, 3.8]) for (const pz of [-1.3, 1.3]) { const p = new Mesh(new BoxGeometry(0.2, 2.7, 0.2), white); p.position.set(px, 1.35, pz); ab.add(p); }
+    const basin = new Mesh(new BoxGeometry(7, 0.8, 0.6), std({ color: 0xc9c4b6, roughness: 0.6 })); basin.position.set(0, 0.4, 0.6); ab.add(basin);
+    for (let i = 0; i < 6; i++) { const tap = new Mesh(new CylinderGeometry(0.03, 0.03, 0.4, 6), gold); tap.position.set(-2.8 + i * 1.12, 1.0, 0.75); ab.add(tap); }
+    const abs = textPlane(signTex('TEMPAT WUDUK', 'Jimat air'), 2.8, 0.53); abs.position.set(0, 2.25, 1.52); ab.add(abs);
+    colliders.push({ minX: cx - 8, maxX: cx + 8, minZ: cz - 8, maxZ: cz + 8 });
+    colliders.push({ minX: cx + 13.5 - 1.7, maxX: cx + 13.5 + 1.7, minZ: cz - 9.5 - 1.7, maxZ: cz - 9.5 + 1.7 });
+    colliders.push({ minX: cx - 3.6, maxX: cx + 3.6, minZ: cz + 11.3, maxZ: cz + 11.9 });
+    // courtyard and paths
+    const tile = std({ color: 0xcfc8b8, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -1 });
+    flat(10, 22, 103, 100, tile, 0.012);
+    flat(100, 3, 54, 86, tile, 0.011);
+    flat(3, 9, 103.5, 88.5, tile, 0.0115);
+  }
+
+  function beautify(): void {
+    // black-and-white painted kerbs along the roads
+    const kerbs: { x: number; z: number; along: 'x' | 'z' }[] = [];
+    const runZ = (x: number, z0: number, z1: number) => { for (let z = z0 + 0.5; z < z1; z += 1) kerbs.push({ x, z, along: 'z' }); };
+    const runX = (z: number, x0: number, x1: number) => { for (let x = x0 + 0.5; x < x1; x += 1) kerbs.push({ x, z, along: 'x' }); };
+    runZ(-4.25, -27, -14.3); runZ(-4.25, -5.7, 30); runZ(-4.25, 70, 123);
+    runZ(4.25, -27, -14.3); runZ(4.25, -5.7, 84.4); runZ(4.25, 87.6, 123);
+    for (const z of [-14.25, -5.75]) { runX(z, -104, -4.3); runX(z, 4.3, 94); }
+    const kg = new BoxGeometry(1, 0.22, 0.24);
+    const km = new InstancedMesh(kg, std({ color: 0xffffff, roughness: 0.7 }), kerbs.length);
+    const o = new Object3D(), cW = new Color(0xf2f0ea), cB = new Color(0x1c1c1c);
+    kerbs.forEach((k, i) => {
+      o.position.set(k.x, 0.1, k.z); o.rotation.set(0, k.along === 'z' ? Math.PI / 2 : 0, 0); o.updateMatrix(); km.setMatrixAt(i, o.matrix);
+      km.setColorAt(i, Math.floor((k.along === 'z' ? k.z : k.x) + 1000) % 2 ? cW : cB);
+    });
+    km.receiveShadow = true; scene.add(km);
+
+    // flower beds with brick borders (bougainvillea, ixora, marigold colours)
+    const beds: [number, number, number, number][] = [
+      [20, 91.6, 8, 2], [40, 91.6, 8, 2], [56.5, 93, 4, 1.6], [67.5, 93, 4, 1.6],
+      [29, 79.5, 5, 2], [41, 79.5, 5, 2], [106, 92, 3, 6], [106, 108, 3, 6],
+      [-27.5, 24.5, 4, 1.4], [-38.5, 24.5, 4, 1.4], [-11, 31.5, 4, 1.4], [11, 116, 6, 2], [-11, 116, 6, 2],
+    ];
+    const brick = std({ color: 0xa4563a, roughness: 0.9 }), soil = std({ color: 0x3b2a1e, roughness: 1 });
+    const blooms: { x: number; z: number; c: number; s: number }[] = [];
+    const leaves: { x: number; z: number; s: number }[] = [];
+    const palette = [0xd8337f, 0xe23b3b, 0xf2c230, 0xf28a1e, 0xf5f0f0, 0xb03aa8];
+    let seed = 7; const rr = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (const [x, z, w, d] of beds) {
+      const b = new Mesh(new BoxGeometry(w, 0.32, d), brick); b.position.set(x, 0.16, z); b.receiveShadow = true; scene.add(b);
+      const t = new Mesh(new BoxGeometry(w - 0.24, 0.02, d - 0.24), soil); t.position.set(x, 0.33, z); scene.add(t);
+      const col = palette[Math.floor(rr() * palette.length)];
+      const n = Math.round(w * d * 5);
+      for (let i = 0; i < n; i++) {
+        const px = x + (rr() - 0.5) * (w - 0.5), pz = z + (rr() - 0.5) * (d - 0.5);
+        leaves.push({ x: px, z: pz, s: 0.22 + rr() * 0.12 });
+        if (rr() < 0.75) blooms.push({ x: px + (rr() - 0.5) * 0.15, z: pz + (rr() - 0.5) * 0.15, c: rr() < 0.8 ? col : palette[Math.floor(rr() * palette.length)], s: 0.07 + rr() * 0.05 });
+      }
+    }
+    const lm = new InstancedMesh(new IcosahedronGeometry(1, 0), std({ color: 0x2f5a22, roughness: 0.85 }), leaves.length);
+    leaves.forEach((l, i) => { o.position.set(l.x, 0.4 + l.s * 0.5, l.z); o.rotation.set(0, l.x * 3, 0); o.scale.set(l.s, l.s * 0.8, l.s); o.updateMatrix(); lm.setMatrixAt(i, o.matrix); });
+    lm.castShadow = true; scene.add(lm);
+    const bm = new InstancedMesh(new IcosahedronGeometry(1, 0), std({ color: 0xffffff, roughness: 0.6 }), blooms.length);
+    const cc = new Color();
+    blooms.forEach((f, i) => { o.position.set(f.x, 0.62 + f.s, f.z); o.rotation.set(0, 0, 0); o.scale.setScalar(f.s); o.updateMatrix(); bm.setMatrixAt(i, o.matrix); bm.setColorAt(i, cc.setHex(f.c)); });
+    scene.add(bm);
+    for (const [x, z, w, d] of beds) colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
+
+    // trimmed hedges along the parade ground's north edge and the mosque path
+    const hedges: [number, number, number, number][] = [[20, 25.8, 24, 0.8], [50, 25.8, 24, 0.8]];
+    for (const z of [84, 88]) for (const [x0, x1] of [[8, 26], [34, 58], [66, 99]]) hedges.push([(x0 + x1) / 2, z, x1 - x0, 0.7]);
+    const hm = std({ color: 0x2e5222, roughness: 0.95 });
+    for (const [x, z, w, d] of hedges) {
+      const h = new Mesh(new BoxGeometry(w, 0.75, d), hm); h.position.set(x, 0.375, z); h.castShadow = true; h.receiveShadow = true; scene.add(h);
+    }
+
+    // regimental notice boards (fictional wording)
+    const board = (x: number, z: number, ry: number, title: string, sub: string) => {
+      const b = new Group(); b.position.set(x, 0, z); b.rotation.y = ry; scene.add(b);
+      const back = new Mesh(new BoxGeometry(5.4, 1.3, 0.12), std({ color: 0x1d4d2a, roughness: 0.7 })); back.position.y = 2.2; b.add(back);
+      const t = textPlane(signTex(title, sub), 5.1, 0.96); t.position.set(0, 2.2, 0.07); b.add(t);
+      for (const sx of [-2.4, 2.4]) { const p = new Mesh(new BoxGeometry(0.12, 2.9, 0.12), std({ color: 0xf2f0ea })); p.position.set(sx, 1.45, -0.02); b.add(p); }
+    };
+    board(-6.5, 22, Math.PI / 2, 'DISIPLIN ASAS KEJAYAAN', 'Kemas · Bersih · Tepat masa');
+    board(-33, 28.5, 0, 'KEBERSIHAN SEBAHAGIAN DARIPADA IMAN', 'Tanggal kasut sebelum masuk surau');
+    board(64, 50, -Math.PI / 2, 'DILARANG MELINTAS PADANG KAWAD', 'Kecuali semasa latihan dan istiadat');
+    board(70, 66, -Math.PI / 2, 'ADAB MESS', 'Tunggu arahan duduk · pinggan ke kaunter');
+    board(8, 106, -Math.PI / 2, 'BERSATU · BERKHIDMAT · BERKORBAN', 'Semangat Kem Latihan Bukit Gajah');
+    board(48, 82, Math.PI, 'JALAN KE MASJID AL-HIDAYAH', 'Kuliah agama 1730 · Jumaat 1300');
+  }
+
 
   // ---------------- flag pole & rostrum ----------------
   const pole = new Mesh(new CylinderGeometry(0.07, 0.1, 14, 10), std({ color: 0xdedede, metalness: 0.8, roughness: 0.3 }));
@@ -412,6 +572,8 @@ export function buildCamp(scene: Scene): Camp {
     scene.add(im);
   };
   place(trunkGeo, barkM, camps, true);
+  // lime-washed lower trunks along the camp roads
+  place(new CylinderGeometry(0.33, 0.365, 1.25, 7).translate(0, 0.62, 0), std({ color: 0xf1efe6, roughness: 0.95 }), camps, false);
   place(crownGeo, leafM, camps, true);
   place(tall, barkM, jung, false);
   place(jungleCrown, leafM2, jung, false);
@@ -651,6 +813,8 @@ export function surfaceAt(x: number, z: number): Surface {
   if (z > 124.5) return Math.abs(x) < 6 ? 'hard' : 'grass';
   if (x < -104) return 'jungle';
   if (Math.abs(x) < 4.2 && z > -27 && z < 124) return 'hard';
+  if (z > 84.5 && z < 87.5 && x > 4 && x < 104) return 'hard';
+  if (x > 98 && x < 108 && z > 84.5 && z < 111) return 'hard';
   if (Math.abs(z + 10) < 4.2 && x > -105 && x < 95) return 'hard';
   if (x > -17.5 && x < -2.5 && z > 30 && z < 70) return 'hard';
   if (x > 7.5 && x < 62.5 && z > 27.5 && z < 72.5) return 'hard';

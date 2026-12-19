@@ -40,7 +40,7 @@ export function rollEvents(day: number): DayEvent[] {
     return ev;
   }
   const slots = wd === 6 ? [13 * 60 + 20, 15 * 60 + 10, 17 * 60 + 15]
-    : [wd === 4 ? 9 * 60 + 45 : 9 * 60 + 15, odd ? 11 * 60 + 15 : 11 * 60 + 45, 15 * 60 + 5, 17 * 60 + 10, 17 * 60 + 50, 21 * 60 + 50];
+    : [wd === 4 ? 9 * 60 + 45 : 9 * 60 + 15, odd ? 11 * 60 + 15 : 11 * 60 + 45, 15 * 60 + 5, 18 * 60 + 20, 21 * 60 + 50];
   if (wd === 3) ev.push({ kind: 'sukan', at: 17 * 60 }); // Wednesday afternoon games
   const pool: EvKind[] = ['kumpul', 'hantar', 'cedera', 'ular', 'surat', 'hantar', 'kumpul', 'cedera'];
   const n = wd === 3 ? 2 : 3;

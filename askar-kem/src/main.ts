@@ -152,6 +152,7 @@ const placePos = (p: Place) => PLACES[p];
 const PLACE_NAME: Record<Place, string> = {
   trek: 'Trek larian', padang: 'Padang kawad', sasar: 'Lapang sasar', hutan: 'Pintu hutan', pejabat: 'Ibu pejabat',
   pintu: 'Pos kawalan', dewan: 'Dewan makan', berek: 'Berek A', kantin: 'Kedai kantin', halangan: 'Kawasan halangan',
+  masjid: 'Masjid Al-Hidayah', surau: 'Surau Al-Ikhlas', kompeni: 'Pejabat Kompeni A',
 };
 
 /** next thing on today's timetable that isn't done yet */
@@ -290,6 +291,7 @@ function makeAct(id: ActId): Activity {
     case 'menembak': return new RangeAct(c);
     case 'navigasi': return new NavAct(c);
     case 'kelas': return new ClassAct(c);
+    case 'agama': return new ClassAct(c, 'agama');
     case 'kawalan': return new GuardAct(c);
     case 'periksa': return new PeriksaAct(c);
     case 'panji': return new PanjiAct(c);
@@ -310,7 +312,7 @@ function startAct(it: SchedItem): void {
   hudAct.innerHTML = ''; pad.innerHTML = '';
   document.body.classList.add('in-act');
   act = makeAct(it.act);
-  const dress: Partial<Record<ActId, Dress>> = { larian: 'pt', navigasi: 'hutan', menembak: 'tempur', panji: 'istiadat', para: 'tempur', komando: 'tempur', halangan: 'pt', rondaan: 'hutan', kelas: 'kerja' };
+  const dress: Partial<Record<ActId, Dress>> = { larian: 'pt', navigasi: 'hutan', menembak: 'tempur', panji: 'istiadat', para: 'tempur', komando: 'tempur', halangan: 'pt', rondaan: 'hutan', kelas: 'kerja', agama: 'kerja' };
   player.setDress(dress[it.act] ?? 'celoreng');
   if (it.act === 'larian') npcs.list.slice(0, 5).forEach(n => n.setDress('pt'));
   mode = 'act';
@@ -331,7 +333,7 @@ function finishAct(r: Result): void {
     if (real) changes.push(`<span class="${real > 0 ? 'up' : 'dn'}">${STATS.find(x => x[0] === k)![1]} ${real > 0 ? '+' : ''}${real}</span>`);
   }
   if (it.act === 'kelas' && s.posting?.id === 'briged') { const x = addStat(s, 'kepimpinan', 1); if (x) changes.push('<span class="up">Kepimpinan +1 (markas)</span>'); }
-  s.energy = Math.max(0, s.energy - r.energy);
+  s.energy = Math.min(100, Math.max(0, s.energy - r.energy));
   s.time = Math.max(actStartTime, it.at) + it.dur;
   s.done.push(it.id);
   s.best[it.act!] = Math.max(s.best[it.act!] ?? 0, r.score);
@@ -352,7 +354,7 @@ function finishAct(r: Result): void {
     navigasi: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2], kelas: [PLACES.pejabat.x, PLACES.pejabat.z - 2.5, Math.PI], kawalan: [3, 112, Math.PI],
     periksa: [PLACES.berek.x + 2.5, PLACES.berek.z, Math.PI / 2],
     panji: [31, 64, 0], para: [TRACK.cx, TRACK.cz, 0], komando: [PLACES.trek.x, PLACES.trek.z + 3, Math.PI],
-    halangan: [PLACES.halangan.x, PLACES.halangan.z + 5, Math.PI], rondaan: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2],
+    halangan: [PLACES.halangan.x, PLACES.halangan.z + 5, Math.PI], agama: [PLACES.masjid.x + 1.5, PLACES.masjid.z, Math.PI / 2], rondaan: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2],
   };
   const [bx, bz, bh] = back[it.act!];
   player.place(bx, bz, bh); player.pose = 'bebas'; player.marching = false; player.rifle.visible = false; player.root.visible = true; player.setDress('celoreng'); updateTab();
@@ -362,7 +364,7 @@ function finishAct(r: Result): void {
     <div class="score"><b>${r.score}</b><small>/100</small></div>
     <p>${r.lines.join('<br>')}</p>
     <p class="chg">${changes.join(' ') || 'Tiada perubahan statistik'}</p>${medal}
-    <p class="fine">Tenaga -${r.energy} · masa sekarang ${fmtClock(s.time)}</p>
+    <p class="fine">Tenaga ${r.energy < 0 ? "+" + -r.energy : "-" + r.energy} · masa sekarang ${fmtClock(s.time)}</p>
     <button class="go2 wide" data-close>Teruskan</button>`);
 }
 
@@ -464,7 +466,7 @@ function openFile(): void {
   const best = (Object.entries(s.best) as [ActId, number][]).map(([k, v]) => `<span>${k}</span><b>${v}%</b>`).join('');
   const badges = BADGES.map(b => { const has = s.medals.includes(b.name); return `<div class="bdg ${has ? '' : 'off'}" title="${esc(b.how)}">${imgOf(badgeCanvas(b.name, 120, has))}<small>${esc(b.name.replace('Lencana ', ''))}</small>${has ? '' : `<em>${esc(b.how)}</em>`}</div>`; }).join('');
   openModal(`<div class="file-head">${imgOf(formationCanvas(s.kor, 160), 'patch', 'f:' + s.kor)}<div><h2>FAIL PERIBADI</h2><p class="fine">Lencana formasi: ${KOR[s.kor].unit}</p></div>${imgOf(campCanvas(160), 'crest-s', 'kem')}</div>
-    <div class="kv"><span>Nama</span><b>${esc(s.name)}</b><span>No. tentera</span><b>${s.noTentera}</b><span>Pangkat</span><b>${rankOf(s).name}</b>
+    <div class="kv"><span>Nama</span><b>${esc(s.name)}</b><span>No. tentera</span><b>${s.noTentera}</b><span>Pangkat</span><b>${rankOf(s).name}</b><span>Agama</span><b>${s.agama === "islam" ? "Islam" : s.agama === "moral" ? "Bukan Islam (Pendidikan Moral)" : "Belum dipilih"}</b>
     <span>Laluan</span><b>${s.path === 'pegawai' ? 'Pegawai' : 'Lain-lain Pangkat'}</b><span>Kor</span><b>${KOR[s.kor].name}</b><span>Unit</span><b>${KOR[s.kor].unit}</b>
     <span>Hari berkhidmat</span><b>${s.day}</b><span>Gaji harian</span><b>${rm(rankOf(s).pay)}</b><span>Amaran</span><b>${s.late}</b>${best}</div>
     <h3>Lencana latihan & pingat (${s.medals.filter(m => BADGES.some(b => b.name === m)).length}/${BADGES.length})</h3>
@@ -515,12 +517,12 @@ function openShop(): void {
 function openBoard(): void {
   const s = save!, nr = nextRank(s), score = promoScore(s);
   const wait = s.day - s.lastEval;
-  const canTry = !!nr && wait >= 2;
+  const canTry = !!nr && wait >= 1;
   const rows = STATS.map(([k, n]) => `<span>${n}</span><b>${s.stats[k]}</b>`).join('');
   openModal(`<h2>LEMBAGA KENAIKAN PANGKAT</h2>
     <p>${esc(rankOf(s).name)} ${esc(s.name)} · Hari ${s.day}</p>
     <div class="kv">${rows}<span>Markah prestasi</span><b style="color:var(--yel)">${score}</b>${nr ? `<span>Perlu untuk ${nr.name}</span><b>${nr.need}</b>` : ''}<span>Amaran disiplin</span><b>${s.late}</b></div>
-    <p class="fine">${!nr ? 'Anda sudah di pangkat tertinggi dalam game ini. Tahniah!' : wait < 2 ? `Lembaga hanya bersidang setiap 2 hari. Datang semula pada Hari ${s.lastEval + 2}.` : 'Markah dikira ikut pemberat laluan anda. Amaran 3 atau lebih = gagal.'}</p>
+    <p class="fine">${!nr ? 'Anda sudah di pangkat tertinggi dalam game ini. Tahniah!' : wait < 1 ? `Lembaga bersidang sekali sehari. Datang semula esok (Hari ${s.lastEval + 1}).` : 'Markah dikira ikut pemberat laluan anda. Amaran 3 atau lebih = gagal.'}</p>
     <p class="fine">Pingat: ${s.medals.length ? s.medals.join(', ') : 'belum ada'}</p>
     <div class="btnrow">${canTry ? '<button class="go2" id="bTry">Hadap lembaga</button>' : ''}<button data-close>Tutup</button></div>`, root => {
     const b = root.querySelector('#bTry') as HTMLElement | null;
@@ -532,12 +534,68 @@ function openBoard(): void {
         s.rank++; s.late = 0;
         s.log.push({ day: s.day, text: `Dinaikkan pangkat ke ${rankOf(s).name}` });
         writeSave(s); renderHud(); updateTab(); sfx.bugle();
-        openModal(`<h2>Tahniah!</h2><canvas id="promoIns" width="120" height="120" class="bigins"></canvas><p>Anda dinaikkan pangkat ke <b>${rankOf(s).name}</b>. Gaji harian kini ${rm(rankOf(s).pay)}.</p><button class="go2 wide" data-close>Terima kasih, tuan!</button>`, r2 => drawInsignia(r2.querySelector('#promoIns') as HTMLCanvasElement, s.path, s.rank));
+        const first = s.rank === 1;
+        const cer = !first ? '' : s.path === 'pegawai'
+          ? `<p class="medal">⚔️ <b>Istiadat Pentauliahan Pegawai</b></p><p class="fine">Di padang kawad, kadet berbaris dalam Pakaian Istiadat. Pedang dihunus, panji-panji dibawa masuk, dan anda melafazkan ikrar taat setia kepada Raja dan Negara. Pegawai Pengulas menyematkan pangkat di bahu anda. Kini anda seorang pegawai bertauliah.</p>`
+          : `<p class="medal">🎖 <b>Istiadat Tamat Latihan Asas Rekrut</b></p><p class="fine">Platun anda berkawad buat kali terakhir sebagai rekrut. Selepas lafaz ikrar taat setia kepada Raja dan Negara, beret disarungkan dan ibu bapa bersorak dari astaka. Anda kini seorang Prebet, sedia ke unit.</p>`;
+        if (first) s.log.push({ day: s.day, text: s.path === 'pegawai' ? 'Istiadat Pentauliahan Pegawai' : 'Istiadat Tamat Latihan Asas' });
+        openModal(`<h2>${first ? 'Tamat latihan!' : 'Tahniah!'}</h2><canvas id="promoIns" width="120" height="120" class="bigins"></canvas><p>Anda dinaikkan pangkat ke <b>${rankOf(s).name}</b>. Gaji harian kini ${rm(rankOf(s).pay)}.</p>${cer}<button class="go2 wide" data-close>Terima kasih, tuan!</button>`, r2 => drawInsignia(r2.querySelector('#promoIns') as HTMLCanvasElement, s.path, s.rank));
       } else {
         writeSave(s); sfx.bad();
-        openModal(`<h2>Belum layak</h2><p>${s.late >= 3 ? 'Terlalu banyak amaran disiplin.' : `Markah ${score}, perlu ${nr!.need}.`} Teruskan berlatih dan cuba lagi 2 hari lagi.</p><button class="wide" data-close>Faham</button>`);
+        openModal(`<h2>Belum layak</h2><p>${s.late >= 3 ? 'Terlalu banyak amaran disiplin.' : `Markah ${score}, perlu ${nr!.need}.`} Teruskan berlatih dan cuba lagi esok.</p><button class="wide" data-close>Faham</button>`);
       }
     };
+  });
+}
+
+// ---------------------------------------------------------------- surau, masjid, company office
+const SOLAT: [string, number, number][] = [['Subuh', 5 * 60 + 30, 6 * 60 + 15], ['Zohor', 13 * 60 + 15, 14 * 60], ['Asar', 16 * 60 + 45, 17 * 60 + 25], ['Maghrib', 19 * 60 + 20, 20 * 60 + 15], ['Isyak', 20 * 60 + 25, 22 * 60 + 30]];
+function openSurau(): void {
+  const s = save!;
+  if (!s.agama) {
+    openModal(`<h2>Surau & Masjid Kem</h2><p class="fine">Anggota Islam boleh solat berjemaah di sini dan menghadiri kuliah agama. Anggota bukan Islam menghadiri kelas Pendidikan Moral dan boleh berehat di bilik bacaan. Pilihan ini disimpan dalam Fail Peribadi.</p>
+      <div class="opts"><button data-f="islam"><b>A</b> Saya beragama Islam</button><button data-f="moral"><b>B</b> Saya bukan Islam</button></div>`, root => {
+      root.querySelectorAll<HTMLButtonElement>('[data-f]').forEach(b => b.onclick = () => { s.agama = b.dataset.f as 'islam' | 'moral'; writeSave(s); closeModal(); openSurau(); });
+    });
+    return;
+  }
+  s.solat ??= [];
+  if (s.agama === 'moral') {
+    const done = s.solat.includes('baca');
+    openModal(`<h2>Bilik Bacaan</h2><p class="fine">Ruang tenang di sebelah surau untuk membaca dan menulis surat. Hormati jemaah yang sedang solat: bercakap perlahan.</p>
+      <button class="go2 wide" id="bBaca" ${done ? 'disabled' : ''}>${done ? 'Sudah berehat hari ini' : 'Baca 15 minit (tenaga +5, disiplin +1)'}</button><button class="wide" data-close>Tutup</button>`, root => {
+      const b = root.querySelector('#bBaca') as HTMLButtonElement;
+      b.onclick = () => { s.solat!.push('baca'); s.energy = Math.min(100, s.energy + 5); s.time += 15; addStat(s, 'disiplin', 1); writeSave(s); renderHud(); closeModal(); toast('Fikiran lebih tenang. Disiplin +1'); };
+    });
+    return;
+  }
+  const now = SOLAT.find(([, a, b]) => s.time >= a && s.time <= b);
+  const next = SOLAT.find(([, a]) => a > s.time);
+  const done = now ? s.solat.includes(now[0]) : false;
+  const count = SOLAT.filter(x => s.solat!.includes(x[0])).length;
+  openModal(`<h2>Solat berjemaah</h2>
+    <p class="fine">Tanggal kasut di rak, ambil wuduk, dan beratur dalam saf. Imam ialah Pegawai Agama kem. ${count ? `Hari ini: ${count}/5 waktu berjemaah.` : ''}</p>
+    ${now ? `<button class="go2 wide" id="bSolat" ${done ? 'disabled' : ''}>${done ? `Sudah solat ${now[0]} berjemaah` : `Solat ${now[0]} berjemaah (15 minit · disiplin +1 · tenaga +4)`}</button>` : `<p>Belum masuk waktu. ${next ? `Waktu seterusnya: <b>${next[0]}</b> ${fmtClock(next[1])}.` : 'Semua waktu hari ini sudah berlalu.'}</p>`}
+    <p class="fine">Waktu (anggaran untuk game): Subuh 0530 · Zohor 1315 · Asar 1645 · Maghrib 1920 · Isyak 2025.</p>
+    <button class="wide" data-close>Tutup</button>`, root => {
+    const b = root.querySelector('#bSolat') as HTMLButtonElement | null;
+    if (b) b.onclick = () => {
+      s.solat!.push(now![0]); s.time += 15; s.energy = Math.min(100, s.energy + 4);
+      const up = s.solat!.filter(x => SOLAT.some(y => y[0] === x)).length <= 3 ? addStat(s, 'disiplin', 1) : 0;
+      writeSave(s); renderHud(); closeModal(); sfx.ok();
+      toast(`Solat ${now![0]} berjemaah selesai.${up ? ' Disiplin +1' : ''}`);
+    };
+  });
+}
+function openKompeni(): void {
+  const s = save!;
+  const sq = hasSquad(s);
+  openModal(`<h2>PEJABAT KOMPENI A</h2>
+    <p class="fine">Ketuk pintu, berdiri tegak di depan meja dan beri tabik hormat sebelum bercakap. Kerani menyusun fail cuti, laporan sakit dan perintah harian.</p>
+    <div class="btnrow"><button class="go2" id="kPH">Perintah Harian</button><button id="kFail">Fail Peribadi</button>${sq ? '<button id="kSq">Anak buah</button>' : ''}<button data-close>Tutup</button></div>`, root => {
+    (root.querySelector('#kPH') as HTMLElement).onclick = () => { closeModal(); openSchedule(); };
+    (root.querySelector('#kFail') as HTMLElement).onclick = () => { closeModal(); openFile(); };
+    const q = root.querySelector('#kSq') as HTMLElement | null; if (q) q.onclick = () => { closeModal(); openSquad(); };
   });
 }
 
@@ -578,7 +636,7 @@ function endDay(forced: boolean): void {
   if (driving) exitVehicle();
   const chg = Object.entries(s.dayStats).filter(([, v]) => v).map(([k, v]) => `<span class="${v! > 0 ? 'up' : 'dn'}">${STATS.find(x => x[0] === k)![1]} ${v! > 0 ? '+' : ''}${v}</span>`).join(' ');
   const day = s.day;
-  s.day++; s.time = 5 * 60 + 30; s.energy = 100; s.done = []; s.dayStats = {}; s.hormat = 0;
+  s.day++; s.time = 5 * 60 + 30; s.energy = 100; s.done = []; s.dayStats = {}; s.hormat = 0; s.solat = [];
   rollIssue(s);
   s.events = rollEvents(s.day); evt = null;
   writeSave(s); renderHud();
@@ -733,6 +791,8 @@ function findAction(): Action {
     return meal ? { text: `makan: ${meal.label}`, fn: () => eat(meal) } : { text: 'Dewan makan tutup sekarang', fn: () => toast('Waktu makan: 0700, 1230, 1900') };
   }
   if (near('kantin')) return { text: 'beli di Kedai Kantin', fn: openShop };
+  if (near('surau', 4) || near('masjid', 5)) return { text: near('surau', 4) ? 'masuk Surau Al-Ikhlas' : 'masuk Masjid Al-Hidayah', fn: openSurau };
+  if (near('kompeni', 4)) return { text: 'masuk Pejabat Kompeni A (perintah harian)', fn: openKompeni };
   if (near('pejabat')) return { text: 'masuk Ibu Pejabat (misi, kerjaya, lembaga)', fn: openHQ };
   if (near('berek')) return { text: s.time >= 21 * 60 ? 'tidur (tamat hari)' : 'rehat sejam', fn: sleep };
   return null;
@@ -922,7 +982,7 @@ function updateMission(): void {
 
 
 // ---------------------------------------------------------------- quick finish (skip an activity you've done before)
-const QUICK_STAT: Partial<Record<ActId, Stat>> = { larian: 'kecergasan', kawad: 'disiplin', menembak: 'menembak', navigasi: 'navigasi', kelas: 'kepimpinan', kawalan: 'disiplin', periksa: 'disiplin', panji: 'disiplin', halangan: 'kecergasan', rondaan: 'navigasi' };
+const QUICK_STAT: Partial<Record<ActId, Stat>> = { larian: 'kecergasan', kawad: 'disiplin', menembak: 'menembak', navigasi: 'navigasi', kelas: 'kepimpinan', agama: 'disiplin', kawalan: 'disiplin', periksa: 'disiplin', panji: 'disiplin', halangan: 'kecergasan', rondaan: 'navigasi' };
 function chooseAct(it: SchedItem): void {
   const s = save!, st = it.act ? QUICK_STAT[it.act] : undefined;
   if (!it.act || !st || s.best[it.act] === undefined) { startAct(it); return; }

@@ -118,9 +118,15 @@ export function signTex(text: string, sub = '', bg = '#1d4d2a'): Texture {
     c.fillStyle = bg; c.fillRect(0, 0, 1024, 192);
     c.strokeStyle = '#e8c547'; c.lineWidth = 10; c.strokeRect(5, 5, 1014, 182);
     c.fillStyle = '#ffffff'; c.textAlign = 'center';
-    c.font = `700 ${sub ? 84 : 100}px "Chakra Petch", Arial, sans-serif`;
+    // shrink long titles so they always fit inside the border
+    let fs = sub ? 84 : 100;
+    do { c.font = `700 ${fs}px "Chakra Petch", Arial, sans-serif`; fs -= 4; } while (c.measureText(text).width > 960 && fs > 30);
     c.fillText(text, 512, sub ? 104 : 130);
-    if (sub) { c.font = '600 40px Barlow, Arial, sans-serif'; c.fillStyle = '#e8c547'; c.fillText(sub, 512, 160); }
+    if (sub) {
+      let ss = 40;
+      do { c.font = `600 ${ss}px Barlow, Arial, sans-serif`; ss -= 2; } while (c.measureText(sub).width > 960 && ss > 18);
+      c.fillStyle = '#e8c547'; c.fillText(sub, 512, 160);
+    }
   })));
 }
 

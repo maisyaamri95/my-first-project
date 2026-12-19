@@ -5,7 +5,7 @@ export type Stat = 'kecergasan' | 'disiplin' | 'menembak' | 'navigasi' | 'kepimp
 export const STATS: [Stat, string][] = [
   ['kecergasan', 'Kecergasan'], ['disiplin', 'Disiplin'], ['menembak', 'Menembak'], ['navigasi', 'Navigasi'], ['kepimpinan', 'Kepimpinan'],
 ];
-export type ActId = 'larian' | 'kawad' | 'menembak' | 'navigasi' | 'kelas' | 'kawalan' | 'periksa' | 'panji' | 'para' | 'komando' | 'halangan' | 'rondaan';
+export type ActId = 'larian' | 'kawad' | 'menembak' | 'navigasi' | 'kelas' | 'kawalan' | 'periksa' | 'panji' | 'para' | 'komando' | 'halangan' | 'rondaan' | 'agama';
 export type Kor = 'infantri' | 'armor' | 'artileri' | 'polis' | 'para' | 'khas';
 
 /** corps (kor) the player joins: beret colour and a small starting bonus. Unit names are fictional. */
@@ -34,25 +34,25 @@ export const CHAIN = [
   { role: 'Sarjan Mejar Rejimen', rank: 'PW I', name: 'Zulkifli bin Omar' },
   { role: 'Sarjan Platun', rank: 'Sarjan', name: 'Wong Kah Meng' },
 ];
-export type Place = 'trek' | 'padang' | 'sasar' | 'hutan' | 'pejabat' | 'pintu' | 'dewan' | 'berek' | 'kantin' | 'halangan';
+export type Place = 'trek' | 'padang' | 'sasar' | 'hutan' | 'pejabat' | 'pintu' | 'dewan' | 'berek' | 'kantin' | 'halangan' | 'masjid' | 'surau' | 'kompeni';
 
 export const RANKS: Record<Path, { name: string; short: string; pay: number; need: number }[]> = {
   pegawai: [
     { name: 'Kadet Pegawai', short: 'Kdt', pay: 60, need: 0 },
-    { name: 'Leftenan Muda', short: 'Lt M', pay: 110, need: 48 },
-    { name: 'Leftenan', short: 'Lt', pay: 135, need: 56 },
-    { name: 'Kapten', short: 'Kapt', pay: 165, need: 64 },
-    { name: 'Mejar', short: 'Mej', pay: 205, need: 72 },
-    { name: 'Leftenan Kolonel', short: 'Lt Kol', pay: 250, need: 80 },
+    { name: 'Leftenan Muda', short: 'Lt M', pay: 110, need: 38 },
+    { name: 'Leftenan', short: 'Lt', pay: 135, need: 46 },
+    { name: 'Kapten', short: 'Kapt', pay: 165, need: 55 },
+    { name: 'Mejar', short: 'Mej', pay: 205, need: 64 },
+    { name: 'Leftenan Kolonel', short: 'Lt Kol', pay: 250, need: 74 },
   ],
   llp: [
     { name: 'Rekrut', short: 'Rkt', pay: 40, need: 0 },
-    { name: 'Prebet', short: 'Pbt', pay: 60, need: 42 },
-    { name: 'Lans Koperal', short: 'L/Kpl', pay: 70, need: 50 },
-    { name: 'Koperal', short: 'Kpl', pay: 82, need: 58 },
-    { name: 'Sarjan', short: 'Sjn', pay: 98, need: 66 },
-    { name: 'Staf Sarjan', short: 'S/Sjn', pay: 115, need: 73 },
-    { name: 'Pegawai Waran II', short: 'PW II', pay: 135, need: 80 },
+    { name: 'Prebet', short: 'Pbt', pay: 60, need: 34 },
+    { name: 'Lans Koperal', short: 'L/Kpl', pay: 70, need: 41 },
+    { name: 'Koperal', short: 'Kpl', pay: 82, need: 49 },
+    { name: 'Sarjan', short: 'Sjn', pay: 98, need: 57 },
+    { name: 'Staf Sarjan', short: 'S/Sjn', pay: 115, need: 65 },
+    { name: 'Pegawai Waran II', short: 'PW II', pay: 135, need: 74 },
   ],
 };
 
@@ -97,9 +97,13 @@ export function scheduleFor(day: number): SchedItem[] {
     odd
       ? { id: 'menembak', act: 'menembak', place: 'sasar', at: 10 * 60, dur: 60, label: 'Latihan menembak', dress: 'Celoreng, topi keledar & vest' }
       : { id: 'navigasi', act: 'navigasi', place: 'hutan', at: 10 * 60, dur: 90, label: 'Navigasi hutan', dress: 'Celoreng, topi hutan & webbing' },
-    { id: 'tghari', meal: true, place: 'dewan', at: 12 * 60 + 30, dur: 30, label: 'Makan tengah hari' },
+    isFriday(day)
+      ? { id: 'tghari', meal: true, place: 'dewan', at: 12 * 60, dur: 30, label: 'Makan tengah hari (awal, hari Jumaat)' }
+      : { id: 'tghari', meal: true, place: 'dewan', at: 12 * 60 + 30, dur: 30, label: 'Makan tengah hari' },
+    ...(isFriday(day) ? [{ id: 'agama', act: 'agama', place: 'masjid', at: 13 * 60, dur: 60, label: 'Solat Jumaat & tazkirah (bukan Islam: Kelas Moral)', dress: 'Pakaian kemas (baju kerja)' } as SchedItem] : []),
     { id: 'kelas', act: 'kelas', place: 'pejabat', at: 14 * 60, dur: 60, label: 'Kelas kepimpinan', dress: 'Baju kerja (No. 4), beret' },
     { id: 'halangan', act: 'halangan', place: 'halangan', at: 16 * 60, dur: 45, label: 'Latihan halangan (obstacle course)', dress: 'Baju PT' },
+    ...(wd === 1 || wd === 2 || wd === 4 ? [{ id: 'agama', act: 'agama', place: 'masjid', at: 17 * 60 + 30, dur: 45, label: 'Kuliah agama di Masjid (bukan Islam: Pendidikan Moral)', dress: 'Baju kerja (No. 4)' } as SchedItem] : []),
     { id: 'malam', meal: true, place: 'dewan', at: 19 * 60, dur: 30, label: isFriday(day) ? 'Malam Mess Rejimen (makan malam rasmi)' : 'Makan malam', dress: isFriday(day) ? 'Pakaian Mess' : undefined },
   ];
   if (!odd) list.push({ id: 'rondaan', act: 'rondaan', place: 'hutan', at: 20 * 60 + 30, dur: 60, label: 'Rondaan malam di hutan (NVG)', dress: 'Celoreng, topi hutan & webbing' });
@@ -137,6 +141,8 @@ export interface Save {
   lastEval: number;       // day of last promotion board
   log: { day: number; text: string }[];
   best: Partial<Record<ActId, number>>;
+  agama?: 'islam' | 'moral';
+  solat?: string[];
   dayStats: Partial<Record<Stat, number>>;
   dayPay: number;
   kor: Kor;
