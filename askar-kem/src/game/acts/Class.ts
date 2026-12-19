@@ -69,7 +69,9 @@ export class ClassAct implements Activity {
     c.hud.appendChild(this.box);
     c.player.root.visible = false;
     if (this.kind === 'agama') {
-      c.camera.position.set(113, 3.4, 106); c.camera.lookAt(86, 7, 98);
+      // weekday kuliah at the surau beside the barracks, Friday at the camp mosque
+      if (c.player.pos.x < 40) { c.camera.position.set(-24, 3.2, 33); c.camera.lookAt(-33, 3, 18); }
+      else { c.camera.position.set(113, 3.4, 106); c.camera.lookAt(86, 7, 98); }
       if (!c.save.agama) { this.choosing = true; this.chooseFaith(); return; }
     } else { c.camera.position.set(22, 3, 84); c.camera.lookAt(30, 2.2, 94); }
     this.prepare();
@@ -95,7 +97,7 @@ export class ClassAct implements Activity {
 
   private show(): void {
     const q = this.qs[this.i];
-    this.box.innerHTML = `<small class="kicker">${this.kind === 'agama' ? (this.c.save.agama === 'moral' ? 'Kelas Pendidikan Moral' : 'Kuliah Agama · Masjid') : 'Bilik Kuliah'} · Soalan ${this.i + 1}/5</small><h3>${q.q}</h3>
+    this.box.innerHTML = `<small class="kicker">${this.kind === 'agama' ? (this.c.save.agama === 'moral' ? 'Kelas Pendidikan Moral' : (this.c.player.pos.x < 40 ? 'Kuliah Agama · Surau' : 'Solat Jumaat & Tazkirah · Masjid')) : 'Bilik Kuliah'} · Soalan ${this.i + 1}/5</small><h3>${q.q}</h3>
       <div class="opts">${q.a.map((t, k) => `<button data-k="${k}"><b>${'ABC'[k]}</b> ${t}</button>`).join('')}</div><p class="why" hidden></p>`;
     this.box.querySelectorAll<HTMLButtonElement>('[data-k]').forEach(b => b.onclick = () => this.pick(Number(b.dataset.k)));
   }

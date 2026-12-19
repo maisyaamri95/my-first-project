@@ -236,3 +236,4 @@ The camp, units and names are fictional, with no official crests. The UI languag
 - **Mentor**: Pejabat Kompeni → Ketua Platun (llp) / Ketua Kompeni (pegawai), once a day, 2 questions.
 - **Lawatan sambil belajar** event: a school bus and pupils appear at the asset park (`rkat.visit`).
 - **Celoreng**: `camoTex` follows the player's fabric photo: green ground, sand ~40 %, brown ~24 %, a few navy pixels, 4 px digital cells and a ripstop grid every 16 px.
+- **Kuliah agama nearer (Phase 14b):** Mon/Tue/Thu 1730 now at Surau Al-Ikhlas beside the barracks (`place: 'surau'`; ClassAct picks the surau camera when the player is at x < 40). Friday 1300 stays at the mosque; during its window a unit truck at the surau or berek (E) takes the player to the mosque door.

@@ -105,7 +105,7 @@ export function scheduleFor(day: number): SchedItem[] {
     ...(isFriday(day) ? [{ id: 'agama', act: 'agama', place: 'masjid', at: 13 * 60, dur: 60, label: 'Solat Jumaat & tazkirah (bukan Islam: Kelas Moral)', dress: 'Pakaian kemas (baju kerja)' } as SchedItem] : []),
     { id: 'kelas', act: 'kelas', place: 'pejabat', at: 14 * 60, dur: 60, label: 'Kelas kepimpinan', dress: 'Baju kerja (No. 4), beret' },
     { id: 'halangan', act: 'halangan', place: 'halangan', at: 16 * 60, dur: 45, label: 'Latihan halangan (obstacle course)', dress: 'Baju PT' },
-    ...(wd === 1 || wd === 2 || wd === 4 ? [{ id: 'agama', act: 'agama', place: 'masjid', at: 17 * 60 + 30, dur: 45, label: 'Kuliah agama di Masjid (bukan Islam: Pendidikan Moral)', dress: 'Baju kerja (No. 4)' } as SchedItem] : []),
+    ...(wd === 1 || wd === 2 || wd === 4 ? [{ id: 'agama', act: 'agama', place: 'surau', at: 17 * 60 + 30, dur: 45, label: 'Kuliah agama di Surau Al-Ikhlas, sebelah berek (bukan Islam: Pendidikan Moral)', dress: 'Baju kerja (No. 4)' } as SchedItem] : []),
     { id: 'malam', meal: true, place: 'dewan', at: 19 * 60, dur: 30, label: isFriday(day) ? 'Malam Mess Rejimen (makan malam rasmi)' : 'Makan malam', dress: isFriday(day) ? 'Pakaian Mess' : undefined },
   ];
   if (!odd) list.push({ id: 'rondaan', act: 'rondaan', place: 'hutan', at: 20 * 60 + 30, dur: 60, label: 'Rondaan malam di hutan (NVG)', dress: 'Celoreng, topi hutan & webbing' });

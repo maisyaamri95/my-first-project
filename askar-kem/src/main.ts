@@ -892,6 +892,11 @@ function findAction(): Action {
   if (nearV(RKAT.rumah, 3.2)) return { text: 'masuk rumah anda (RKAT)', fn: openHome };
   if (nearV(RKAT.kedai, 3.2)) return { text: 'beli di Kedai Runcit Kak Ton', fn: openKedai };
   if (nearV(RKAT.surau, 3.2)) return { text: 'masuk Surau An-Nur', fn: openSurau };
+  // Friday prayers are at the mosque: a unit truck runs from the surau beside the barracks during the window
+  {
+    const jm = today().find(i => i.act === 'agama' && i.place === 'masjid' && !s.done.includes(i.id) && s.time >= i.at - WINDOW_BEFORE && s.time <= i.at + WINDOW_AFTER);
+    if (jm && (near('surau', 6) || near('berek', 6))) return { text: 'naik trak unit ke Masjid (Solat Jumaat)', fn: () => { const q = placePos('masjid'); player.place(q.x + 2, q.z, -Math.PI / 2); s.time += 5; renderHud(); toast('Trak unit menghantar anggota ke Masjid Al-Hidayah. Tekan E di pintu masjid.'); } };
+  }
   if (near('surau', 4) || near('masjid', 5)) return { text: near('surau', 4) ? 'masuk Surau Al-Ikhlas' : 'masuk Masjid Al-Hidayah', fn: openSurau };
   if (near('kompeni', 4)) return { text: 'masuk Pejabat Kompeni A (perintah harian)', fn: openKompeni };
   if (near('pejabat')) return { text: 'masuk Ibu Pejabat (misi, kerjaya, lembaga)', fn: openHQ };
