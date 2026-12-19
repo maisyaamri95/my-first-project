@@ -1276,9 +1276,14 @@ function setMenu(open: boolean): void { menuList.hidden = !open; menuBtn.setAttr
 menuBtn.onclick = () => setMenu(menuList.hasAttribute('hidden'));
 menuList.addEventListener('click', e => { const t = e.target as HTMLElement; if (t.closest('button') && !t.closest('#bQual,#bMute')) setMenu(false); });
 document.addEventListener('pointerdown', e => { if (!menuList.hasAttribute('hidden') && !(e.target as HTMLElement).closest('#tr')) setMenu(false); });
-$('bAnak').onclick = () => save && openSquad();
-$('bJadual').onclick = () => save && openSchedule();
-$('bFail').onclick = () => save && openFile();
+// menu panels: say why when there is nothing to show yet, and never fail silently
+const panel = (fn: () => void) => () => {
+  if (!save || mode === 'menu') { toast('Daftar atau sambung permainan dahulu.'); return; }
+  try { fn(); } catch (e) { console.error(e); toast('Maaf, panel ini gagal dibuka. Cuba muat semula halaman.'); }
+};
+$('bAnak').onclick = panel(openSquad);
+$('bJadual').onclick = panel(openSchedule);
+$('bFail').onclick = panel(openFile);
 $('tSalute').addEventListener('pointerdown', e => { e.preventDefault(); if (save) doSalute(); });
 $('bWait').onclick = () => save && mode === 'free' && waitSkip();
 $('bHelp').onclick = () => openHelp();
