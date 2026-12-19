@@ -43,7 +43,6 @@ export class KomandoAct implements Activity {
   private grp = new Group();
   private camPos = new Vector3();
   private pending: string | null = null;
-  private lastStep = 0;
   private obOk = 0;
 
   constructor(private c: Ctx) {}
@@ -146,7 +145,7 @@ export class KomandoAct implements Activity {
     if (this.cur?.kind === 'kawat') pl.root.position.y = -0.55;
     const q = trackPoint(((this.pacer % TRACK_LEN) + TRACK_LEN) % TRACK_LEN), n0 = c.npcs[0];
     n0.pos.set(q.x + q.nx * 1.2, 0, q.z + q.nz * 1.2); n0.heading = n0.targetHeading = q.h; n0.speed = 2.35; n0.sync(dt);
-    if (this.speed > 1.8) { this.lastStep += dt * this.speed; if (this.lastStep > 1.4) { this.lastStep = 0; c.sfx.step(this.speed > 3, 'gravel', 1.2); } }
+    if (pl.stepped) c.sfx.step(this.speed > 3, 'gravel', 1.2);
     c.sfx.breath(this.speed > 1 ? Math.min(1, 0.45 + (1 - this.stamina / 100) * 0.8) : 0.25, 0.5 + this.speed * 0.1, dt);
     this.shoutT -= dt;
     if (this.shoutT <= 0 && this.s - this.pacer < 25 && !this.cut) { this.shoutT = 18; c.sfx.say('Gerak! Gerak! Jangan berhenti!'); }

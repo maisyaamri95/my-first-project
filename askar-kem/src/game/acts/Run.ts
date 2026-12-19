@@ -25,7 +25,6 @@ export class RunAct implements Activity {
   private hudEl!: HTMLElement;
   private camPos = new Vector3();
   private finished = 0;
-  private lastStep = 0;
 
   constructor(private c: Ctx) {}
 
@@ -124,7 +123,8 @@ export class RunAct implements Activity {
     const pl = c.player;
     pl.speed = this.speed; pl.sync(dt);
     c.npcs.slice(0, 5).forEach((n, i) => { n.speed = this.rivals[i].done ? 1.2 : this.rivals[i].pace; n.sync(dt); });
-    if (this.speed > 2.6) { this.lastStep += dt * this.speed; if (this.lastStep > 1.4) { this.lastStep = 0; c.sfx.step(true, 'gravel'); } }
+    if (pl.stepped) c.sfx.step(this.speed > 3, 'gravel');
+    c.npcs.slice(0, 5).forEach(n => { if (n.stepped && Math.hypot(n.pos.x - pl.pos.x, n.pos.z - pl.pos.z) < 12) c.sfx.step(true, 'gravel', 0.35); });
     c.sfx.breath(this.speed > 2 ? Math.min(1, 0.35 + (1 - this.stamina / this.maxSt) * 0.9) : 0.2, 0.55 + this.speed * 0.08, dt);
     this.shoutT -= dt;
     if (this.shoutT <= 0 && this.speed < 3 && this.t > 8) { this.shoutT = 25; c.sfx.say('Lagi laju! Ayuh!'); }

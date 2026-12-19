@@ -157,3 +157,19 @@ The camp, units and names are fictional, with no official crests. The UI languag
 - Events: 3 per weekday (2 on Wednesday). The slots moved around the new 1600 and 2030 items.
 - Sfx additions: `splash`, `land`, `flare`, `radio`, `burstFire`.
 - Toasts sit just under the visible HUD (`placeToast`) and keep clear of tall side cards.
+
+## Phase 8: realistic locomotion (`Soldier.move` / `Soldier.sync`)
+- Joints: hip (`legs`), knee (`shins`, the shin group at y -0.46) and ankle (`feet`, the boot group). Arms have shoulder and elbow (`fore`).
+- The gait is driven by distance. One cycle is two steps, with stride = 1.0 + 0.4·speed (1.5 m when marching), so feet don't skate.
+- A walk→run blend `r` (speed 2.2–4.8) sets:
+  - hip swing and knee flex in the swing phase;
+  - ankle push-off behind;
+  - elbow bend, forward lean (plus acceleration lean) and shoulder counter-twist;
+  - head stabilisation.
+- Bob: a walk rises over the planted leg (cos 2φ); a run lifts off between steps.
+- Lateral weight shift over the standing foot; roll into corners from the turn rate. A small shuffle plays when turning on the spot. Idle breathing and arm sway.
+- `move`:
+  - inertia: accelerate 4.5 (to walking speed) then 3.2, decelerate 7;
+  - turn rate capped at 6 rad/s walking and 3.4 rad/s running;
+  - a sharp reversal drops the wanted speed to 35%.
+- `stepped` is true on a heel-strike frame. Footstep sounds in free roam, act-free acts, Run, Komando and NPCs use it instead of distance timers.

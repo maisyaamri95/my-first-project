@@ -133,11 +133,9 @@ let act: Activity | null = null;
 let actItem: SchedItem | null = null;
 let actStartTime = 0;
 let stamina = 100;
-const npcStep: number[] = [];
 let camYaw = Math.PI / 2, camPitch = 0.32, camDist = 4.6;
 let dayInfo = { night: 0, day: 1 };
 const camPos = new Vector3();
-let lastStep = 0;
 let energyT = 0;
 
 const ctx = (): Ctx => ({
@@ -1358,10 +1356,9 @@ function frame(now: number): void {
     npcs.list.forEach((n, i) => {
       if (n.root.visible === false || Math.abs(n.speed) < 0.4) return;
       const d = Math.hypot(n.pos.x - player.pos.x, n.pos.z - player.pos.z); if (d > 16) return;
-      npcStep[i] = (npcStep[i] ?? Math.random()) + dt * Math.abs(n.speed);
-      if (npcStep[i] > 1.5) { npcStep[i] = 0; sfx.step(n.speed > 3, surfaceAt(n.pos.x, n.pos.z), Math.max(0, 1 - d / 16) * 0.7); }
+      if (n.stepped) sfx.step(n.speed > 3, surfaceAt(n.pos.x, n.pos.z), Math.max(0, 1 - d / 16) * 0.7);
     });
-    if (!driving && Math.abs(player.speed) > 0.5) { lastStep += dt * Math.abs(player.speed); if (lastStep > 1.5) { lastStep = 0; sfx.step(player.speed > 3, surfaceAt(player.pos.x, player.pos.z)); } }
+    if (!driving && player.stepped) sfx.step(player.speed > 3, surfaceAt(player.pos.x, player.pos.z), Math.abs(player.speed) < 0.5 ? 0.5 : 1);
     // schedule: missed activities and lights out
     for (const it of today()) {
       if (s.done.includes(it.id)) continue;
@@ -1387,7 +1384,7 @@ function frame(now: number): void {
       sfx.breath(wantRun ? 0.3 + (1 - stamina / maxSt) * 0.7 : Math.max(0, 0.7 - stamina / maxSt) * 1.2, wantRun ? 0.9 : 0.6, dt);
       player.move(dt, wx, wz, !!wantRun, world, s.energy < 20 ? 3.8 : 5.2);
       player.sync(dt);
-      if (Math.abs(player.speed) > 0.5) { lastStep += dt * Math.abs(player.speed); if (lastStep > 1.5) { lastStep = 0; sfx.step(player.speed > 3, surfaceAt(player.pos.x, player.pos.z)); } }
+      if (player.stepped) sfx.step(player.speed > 3, surfaceAt(player.pos.x, player.pos.z));
     }
     if (!modalOpen) {
       const r = act.update(dt);
