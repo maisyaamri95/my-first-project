@@ -1,4 +1,4 @@
-import { CanvasTexture, RepeatWrapping, SRGBColorSpace, Texture } from 'three';
+import { CanvasTexture, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture } from 'three';
 
 export function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void): HTMLCanvasElement {
   const el = document.createElement('canvas');
@@ -60,37 +60,6 @@ export function flagTex(): Texture {
 // generic woodland camouflage (green, brown, dark), tiles seamlessly
 /** digital (pixel) woodland camouflage in the style of Malaysian field uniforms:
  *  khaki base, light green, dark olive, brown and black clusters on a 4 px grid. Tiles seamlessly. */
-export function camoTex(): Texture {
-  return cached('celoreng', () => {
-    const t = tex(canvas(256, 256, c => {
-      const N = 64, cell = 4, r = rng(11);
-      // value noise on a coarse lattice, wrapped so the tile repeats
-      const lat = (n: number) => { const a: number[] = []; for (let i = 0; i < n * n; i++) a.push(r()); return a; };
-      const field = (n: number, seed: number[]) => (x: number, y: number) => {
-        const fx = x / N * n, fy = y / N * n, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
-        const g = (i: number, j: number) => seed[((j % n + n) % n) * n + ((i % n + n) % n)];
-        const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
-        return (g(x0, y0) * (1 - sx) + g(x0 + 1, y0) * sx) * (1 - sy) + (g(x0, y0 + 1) * (1 - sx) + g(x0 + 1, y0 + 1) * sx) * sy;
-      };
-      const layers = [
-        { col: '#7d8a55', f: field(8, lat(8)), th: 0.42 },  // light green
-        { col: '#4a5530', f: field(8, lat(8)), th: 0.55 },  // olive
-        { col: '#5e4630', f: field(10, lat(10)), th: 0.62 }, // brown
-        { col: '#1f211b', f: field(12, lat(12)), th: 0.7 },  // black
-      ];
-      c.fillStyle = '#a99d76'; c.fillRect(0, 0, 256, 256); // khaki base
-      for (const L of layers) {
-        c.fillStyle = L.col;
-        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-          const v = L.f(x, y) + (r() - 0.5) * 0.16; // pixel jitter gives the digital edge
-          if (v > L.th) c.fillRect(x * cell, y * cell, cell, cell);
-        }
-      }
-    }), true);
-    t.repeat.set(1.2, 1.2);
-    return t;
-  });
-}
 
 /** large-blotch three-colour paint for vehicles and the towed gun */
 export function vehCamoTex(): Texture {
@@ -111,54 +80,9 @@ export function vehCamoTex(): Texture {
 }
 
 // rendered plaster wall with louvred windows, for camp buildings
-export function wallTex(color: string, trim: string, windows = true): Texture {
-  return cached('wall:' + color + trim + windows, () => tex(canvas(512, 256, c => {
-    c.fillStyle = color; c.fillRect(0, 0, 512, 256);
-    const r = rng(3);
-    for (let i = 0; i < 900; i++) { c.fillStyle = `rgba(0,0,0,${r() * 0.05})`; c.fillRect(r() * 512, r() * 256, 2 + r() * 6, 2 + r() * 6); }
-    c.fillStyle = trim; c.fillRect(0, 226, 512, 30); // dado band
-    if (windows) {
-      for (let k = 0; k < 4; k++) {
-        const x = 24 + k * 128;
-        c.fillStyle = '#2a2f33'; c.fillRect(x, 70, 80, 100);
-        c.fillStyle = '#e8e6df'; c.fillRect(x - 4, 66, 88, 6); c.fillRect(x - 4, 168, 88, 6);
-        for (let s = 0; s < 9; s++) { c.fillStyle = 'rgba(200,210,215,.55)'; c.fillRect(x + 4, 76 + s * 10, 72, 4); }
-      }
-    }
-    // rain stains
-    for (let i = 0; i < 20; i++) {
-      const g = c.createLinearGradient(0, 0, 0, 80);
-      g.addColorStop(0, 'rgba(60,60,50,.18)'); g.addColorStop(1, 'rgba(60,60,50,0)');
-      c.fillStyle = g; c.fillRect(r() * 512, 0, 3 + r() * 8, 40 + r() * 60);
-    }
-  }), true));
-}
 
 // corrugated roof sheets
-export function roofTex(color: string): Texture {
-  return cached('roof:' + color, () => tex(canvas(256, 256, c => {
-    c.fillStyle = color; c.fillRect(0, 0, 256, 256);
-    for (let x = 0; x < 256; x += 16) {
-      const g = c.createLinearGradient(x, 0, x + 16, 0);
-      g.addColorStop(0, 'rgba(255,255,255,.12)'); g.addColorStop(0.5, 'rgba(0,0,0,.18)'); g.addColorStop(1, 'rgba(255,255,255,.12)');
-      c.fillStyle = g; c.fillRect(x, 0, 16, 256);
-    }
-    const r = rng(11);
-    for (let i = 0; i < 60; i++) { c.fillStyle = `rgba(90,50,20,${r() * 0.12})`; c.fillRect(r() * 256, r() * 256, 4 + r() * 20, 2 + r() * 10); }
-  }), true));
-}
 
-export function grassTex(): Texture {
-  return cached('grass', () => tex(canvas(256, 256, c => {
-    c.fillStyle = '#4d6b2e'; c.fillRect(0, 0, 256, 256);
-    const r = rng(5);
-    for (let i = 0; i < 5000; i++) {
-      const v = r();
-      c.fillStyle = v < 0.5 ? `rgba(30,55,15,${0.25 + r() * 0.3})` : `rgba(120,150,60,${0.15 + r() * 0.25})`;
-      c.fillRect(r() * 256, r() * 256, 1 + r() * 2, 2 + r() * 3);
-    }
-  }), true));
-}
 
 export function asphaltTex(): Texture {
   return cached('asphalt', () => tex(canvas(256, 256, c => {
@@ -212,4 +136,247 @@ export function targetTex(): Texture {
     }
     c.fillStyle = '#c0392b'; c.beginPath(); c.arc(128, 128, 4, 0, 7); c.fill();
   })));
+}
+
+// ---------------------------------------------------------------- procedural helpers
+/** tileable value noise, several octaves, values 0..1 */
+export function noise2(size: number, base: number, octaves: number, seed: number): Float32Array {
+  const out = new Float32Array(size * size), r = rng(seed);
+  let amp = 1, tot = 0, n = base;
+  for (let o = 0; o < octaves; o++) {
+    const lat = new Float32Array(n * n); for (let i = 0; i < n * n; i++) lat[i] = r();
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const fx = x / size * n, fy = y / size * n, x0 = Math.floor(fx), y0 = Math.floor(fy);
+      const tx = fx - x0, ty = fy - y0, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+      const g = (i: number, j: number) => lat[((j % n + n) % n) * n + ((i % n + n) % n)];
+      out[y * size + x] += amp * ((g(x0, y0) * (1 - sx) + g(x0 + 1, y0) * sx) * (1 - sy) + (g(x0, y0 + 1) * (1 - sx) + g(x0 + 1, y0 + 1) * sx) * sy);
+    }
+    tot += amp; amp *= 0.5; n *= 2;
+  }
+  for (let i = 0; i < out.length; i++) out[i] /= tot;
+  return out;
+}
+/** tangent-space normal map from a height field (wraps at the edges) */
+export function normalTex(h: Float32Array, w: number, hgt: number, strength: number, repeat = true): Texture {
+  const c = document.createElement('canvas'); c.width = w; c.height = hgt;
+  const g = c.getContext('2d')!, img = g.createImageData(w, hgt);
+  const at = (x: number, y: number) => h[((y + hgt) % hgt) * w + ((x + w) % w)];
+  for (let y = 0; y < hgt; y++) for (let x = 0; x < w; x++) {
+    const dx = (at(x + 1, y) - at(x - 1, y)) * strength, dy = (at(x, y + 1) - at(x, y - 1)) * strength;
+    const l = Math.hypot(dx, dy, 1), i = (y * w + x) * 4;
+    img.data[i] = (-dx / l * 0.5 + 0.5) * 255; img.data[i + 1] = (dy / l * 0.5 + 0.5) * 255; img.data[i + 2] = (1 / l * 0.5 + 0.5) * 255; img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new CanvasTexture(c); t.colorSpace = NoColorSpace; t.anisotropy = 4;
+  if (repeat) t.wrapS = t.wrapT = RepeatWrapping;
+  return t;
+}
+const hex = (c: string) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+
+// ---------------------------------------------------------------- uniforms
+/** Malaysian-style digital camouflage: khaki base, light green, olive, brown, black pixels */
+export function camoTex(): Texture {
+  return cached('celoreng', () => {
+    const S = 512, P = 4, N = S / P;
+    const fields = [noise2(N, 6, 3, 11), noise2(N, 6, 3, 23), noise2(N, 8, 3, 37), noise2(N, 9, 3, 51)];
+    const cols = ['#86935c', '#4b5631', '#5f4730', '#1e201a'].map(hex), th = [0.5, 0.54, 0.57, 0.6];
+    const base = hex('#b0a47c'), r = rng(7);
+    const t = tex(canvas(S, S, c => {
+      const img = c.createImageData(S, S);
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        let col = base;
+        for (let k = 0; k < 4; k++) if (fields[k][y * N + x] + (r() - 0.5) * 0.09 > th[k]) col = cols[k];
+        for (let yy = 0; yy < P; yy++) for (let xx = 0; xx < P; xx++) {
+          const i = ((y * P + yy) * S + x * P + xx) * 4;
+          // twill weave: diagonal ribs and a little fibre noise
+          const rib = ((x * P + xx + y * P + yy) % 3 === 0 ? -9 : 0) + (r() - 0.5) * 10;
+          img.data[i] = Math.max(0, col[0] + rib); img.data[i + 1] = Math.max(0, col[1] + rib); img.data[i + 2] = Math.max(0, col[2] + rib); img.data[i + 3] = 255;
+        }
+      }
+      c.putImageData(img, 0, 0);
+    }), true);
+    t.repeat.set(1.3, 1.3);
+    return t;
+  });
+}
+/** cotton twill weave normal map shared by every uniform */
+export function fabricNormal(): Texture {
+  return cached('fabricN', () => {
+    const S = 128, h = new Float32Array(S * S), r = rng(3);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) h[y * S + x] = 0.5 + 0.5 * Math.sin((x + y) * Math.PI / 2) * 0.6 + 0.25 * Math.sin(x * Math.PI) + (r() - 0.5) * 0.3;
+    const t = normalTex(h, S, S, 0.6); t.repeat.set(10, 10); return t;
+  });
+}
+/** plain work dress (baju kerja): olive cotton with fading and a fine weave */
+export function oliveTex(): Texture {
+  return cached('olive', () => {
+    const S = 256, n = noise2(S, 4, 4, 9), r = rng(4), b = hex('#4f5634');
+    return tex(canvas(S, S, c => {
+      const img = c.createImageData(S, S);
+      for (let i = 0; i < S * S; i++) {
+        const x = i % S, y = (i / S) | 0, v = (n[i] - 0.5) * 26 + ((x + y) % 3 === 0 ? -7 : 0) + (r() - 0.5) * 8;
+        img.data[i * 4] = b[0] + v; img.data[i * 4 + 1] = b[1] + v; img.data[i * 4 + 2] = b[2] + v * 0.8; img.data[i * 4 + 3] = 255;
+      }
+      c.putImageData(img, 0, 0);
+    }), true);
+  });
+}
+/** wool felt (beret): grey-scale fibre noise used with the beret colour */
+export function feltTex(): Texture {
+  return cached('felt', () => {
+    const S = 256, n = noise2(S, 16, 4, 77), r = rng(8);
+    return tex(canvas(S, S, c => {
+      const img = c.createImageData(S, S);
+      for (let i = 0; i < S * S; i++) { const v = 205 + (n[i] - 0.5) * 70 + (r() - 0.5) * 40; img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255; }
+      c.putImageData(img, 0, 0);
+    }), true);
+  });
+}
+export function feltNormal(): Texture {
+  return cached('feltN', () => { const S = 128; const t = normalTex(noise2(S, 32, 3, 78), S, S, 3); t.repeat.set(3, 3); return t; });
+}
+/** skin: soft pores and blotches (grey-scale, multiplied by the skin colour) */
+export function skinTex(): Texture {
+  return cached('skin', () => {
+    const S = 256, n = noise2(S, 8, 4, 31), r = rng(12);
+    return tex(canvas(S, S, c => {
+      const img = c.createImageData(S, S);
+      for (let i = 0; i < S * S; i++) {
+        const v = 236 + (n[i] - 0.5) * 34 + (r() < 0.04 ? -18 : 0);
+        img.data[i * 4] = Math.min(255, v + 6); img.data[i * 4 + 1] = v - 2; img.data[i * 4 + 2] = v - 6; img.data[i * 4 + 3] = 255;
+      }
+      c.putImageData(img, 0, 0);
+    }), true);
+  });
+}
+export function skinNormal(): Texture {
+  return cached('skinN', () => { const S = 128, r = rng(13), h = noise2(S, 24, 2, 14); for (let i = 0; i < h.length; i++) if (r() < 0.05) h[i] -= 0.4; const t = normalTex(h, S, S, 1.2); t.repeat.set(2, 2); return t; });
+}
+/** short military haircut: dark scalp showing through cropped hair */
+export function hairTex(): Texture {
+  return cached('hair', () => {
+    const S = 128, r = rng(19);
+    return tex(canvas(S, S, c => {
+      c.fillStyle = '#2a211b'; c.fillRect(0, 0, S, S);
+      for (let i = 0; i < 4000; i++) { c.fillStyle = `rgba(8,6,5,${0.4 + r() * 0.5})`; c.fillRect(r() * S, r() * S, 1, 1 + r() * 2); }
+    }), true);
+  });
+}
+
+// ---------------------------------------------------------------- buildings
+// rendered plaster wall with louvred windows, for camp buildings
+export function wallTex(color: string, trim: string, windows = true): Texture {
+  return cached('wall:' + color + trim + windows, () => {
+    const W = 1024, H = 512, n = noise2(256, 8, 5, 3), r = rng(3);
+    return tex(canvas(W, H, c => {
+      c.fillStyle = color; c.fillRect(0, 0, W, H);
+      // plaster: blotchy tone from noise
+      const img = c.getImageData(0, 0, W, H);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const v = (n[(y % 256) * 256 + (x % 256)] - 0.5) * 30 + (r() - 0.5) * 8, i = (y * W + x) * 4;
+        img.data[i] += v; img.data[i + 1] += v; img.data[i + 2] += v;
+      }
+      c.putImageData(img, 0, 0);
+      // damp and mould creeping up from the ground, above the dado
+      const damp = c.createLinearGradient(0, H - 150, 0, H - 60);
+      damp.addColorStop(0, 'rgba(70,75,50,0)'); damp.addColorStop(1, 'rgba(70,75,50,.35)');
+      c.fillStyle = damp; c.fillRect(0, H - 150, W, 90);
+      c.fillStyle = trim; c.fillRect(0, H - 60, W, 60); // dado band
+      for (let i = 0; i < 300; i++) { c.fillStyle = `rgba(0,0,0,${r() * 0.12})`; c.fillRect(r() * W, H - 60 + r() * 60, 2 + r() * 10, 1 + r() * 4); }
+      c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(0, H - 62, W, 3);
+      if (windows) {
+        for (let k = 0; k < 4; k++) {
+          const x = 48 + k * 256, y0 = 130, ww = 160, wh = 200;
+          // stain streak under each sill
+          const g = c.createLinearGradient(0, y0 + wh, 0, y0 + wh + 120);
+          g.addColorStop(0, 'rgba(50,48,40,.35)'); g.addColorStop(1, 'rgba(50,48,40,0)');
+          c.fillStyle = g; c.fillRect(x + 10, y0 + wh, ww - 20, 120);
+          c.fillStyle = '#1d2226'; c.fillRect(x, y0, ww, wh);
+          // glass louvres catching the sky
+          for (let sl = 0; sl < 13; sl++) {
+            const ly = y0 + 8 + sl * 15, lg = c.createLinearGradient(0, ly, 0, ly + 10);
+            lg.addColorStop(0, 'rgba(210,225,235,.85)'); lg.addColorStop(1, 'rgba(120,140,150,.55)');
+            c.fillStyle = lg; c.fillRect(x + 8, ly, ww - 16, 9);
+          }
+          c.fillStyle = '#efece4'; c.fillRect(x - 8, y0 - 10, ww + 16, 12); c.fillRect(x - 10, y0 + wh, ww + 20, 14); c.fillRect(x + ww / 2 - 3, y0, 6, wh);
+          c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(x - 10, y0 + wh + 14, ww + 20, 4);
+        }
+      }
+      // rain streaks from the eaves
+      for (let i = 0; i < 40; i++) {
+        const g = c.createLinearGradient(0, 0, 0, 140);
+        g.addColorStop(0, 'rgba(60,60,50,.22)'); g.addColorStop(1, 'rgba(60,60,50,0)');
+        c.fillStyle = g; c.fillRect(r() * W, 0, 2 + r() * 10, 60 + r() * 100);
+      }
+    }), true);
+  });
+}
+export function plasterNormal(): Texture {
+  return cached('plasterN', () => { const S = 256; return normalTex(noise2(S, 32, 4, 41), S, S, 2.5); });
+}
+// corrugated zinc roof sheets with rust runs
+export function roofTex(color: string): Texture {
+  return cached('roof:' + color, () => {
+    const S = 512, n = noise2(128, 4, 4, 11), r = rng(11);
+    return tex(canvas(S, S, c => {
+      c.fillStyle = color; c.fillRect(0, 0, S, S);
+      const img = c.getImageData(0, 0, S, S);
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const v = (n[((y >> 2) % 128) * 128 + ((x >> 2) % 128)] - 0.5) * 36, i = (y * S + x) * 4; img.data[i] += v; img.data[i + 1] += v; img.data[i + 2] += v; }
+      c.putImageData(img, 0, 0);
+      for (let i = 0; i < 70; i++) {
+        const x = r() * S, y = r() * S, g = c.createLinearGradient(0, y, 0, y + 60 + r() * 80);
+        g.addColorStop(0, `rgba(120,60,25,${0.15 + r() * 0.25})`); g.addColorStop(1, 'rgba(120,60,25,0)');
+        c.fillStyle = g; c.fillRect(x, y, 2 + r() * 5, 140);
+      }
+      for (let y = 0; y < S; y += 128) { c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(0, y, S, 3); } // sheet overlaps
+    }), true);
+  });
+}
+export function roofNormal(): Texture {
+  return cached('roofN', () => { const W = 256, H = 64, h = new Float32Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) h[y * W + x] = Math.sin(x / W * Math.PI * 2 * 16) * 0.5 + 0.5; return normalTex(h, W, H, 3); });
+}
+
+// ---------------------------------------------------------------- ground
+export function grassTex(): Texture {
+  return cached('grass', () => {
+    const S = 512, n = noise2(S, 4, 5, 5), r = rng(5);
+    return tex(canvas(S, S, c => {
+      const img = c.createImageData(S, S);
+      const a = hex('#3f5c24'), b = hex('#6a8436'), d = hex('#8a8a4a');
+      for (let i = 0; i < S * S; i++) {
+        const v = n[i], dry = Math.max(0, v - 0.62) * 2.4;
+        for (let k = 0; k < 3; k++) img.data[i * 4 + k] = a[k] + (b[k] - a[k]) * v + (d[k] - a[k]) * dry;
+        img.data[i * 4 + 3] = 255;
+      }
+      c.putImageData(img, 0, 0);
+      // individual blades: short strokes in mixed greens with a highlight tip
+      for (let i = 0; i < 26000; i++) {
+        const x = r() * S, y = r() * S, l = 3 + r() * 7, ang = -Math.PI / 2 + (r() - 0.5) * 0.9;
+        const dark = r() < 0.5;
+        c.strokeStyle = dark ? `rgba(28,48,14,${0.35 + r() * 0.3})` : `rgba(${110 + r() * 50},${140 + r() * 40},${50 + r() * 20},${0.3 + r() * 0.3})`;
+        c.lineWidth = 0.8 + r() * 0.8;
+        c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(ang) * l, y + Math.sin(ang) * l); c.stroke();
+      }
+      // clover and bare soil specks
+      for (let i = 0; i < 500; i++) { c.fillStyle = r() < 0.6 ? 'rgba(70,100,40,.6)' : 'rgba(110,90,60,.5)'; c.beginPath(); c.arc(r() * S, r() * S, 1 + r() * 2.5, 0, 7); c.fill(); }
+    }), true);
+  });
+}
+export function grassNormal(): Texture {
+  return cached('grassN', () => { const S = 256, h = noise2(S, 64, 2, 6); return normalTex(h, S, S, 2); });
+}
+/** a grass tuft card: alpha-cut blades for instanced clumps */
+export function tuftTex(): Texture {
+  return cached('tuft', () => {
+    const r = rng(17);
+    const t = tex(canvas(128, 128, c => {
+      for (let i = 0; i < 40; i++) {
+        const x = 20 + r() * 88, h = 50 + r() * 70, lean = (r() - 0.5) * 30;
+        const g = c.createLinearGradient(0, 128, 0, 128 - h);
+        g.addColorStop(0, '#2c4418'); g.addColorStop(1, r() < 0.3 ? '#a3a85a' : '#6f9a3a');
+        c.fillStyle = g; c.beginPath(); c.moveTo(x - 2.5, 128); c.quadraticCurveTo(x + lean * 0.3, 128 - h * 0.6, x + lean, 128 - h); c.quadraticCurveTo(x + lean * 0.3 + 1, 128 - h * 0.6, x + 2.5, 128); c.fill();
+      }
+    }));
+    return t;
+  });
 }

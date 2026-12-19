@@ -1,12 +1,12 @@
 import {
   AdditiveBlending, BackSide, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide,
   DynamicDrawUsage, ExtrudeGeometry, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, PlaneGeometry, PointLight, RingGeometry, Scene, Shape, ShaderMaterial, SphereGeometry, Vector3,
+  MeshStandardMaterial, Object3D, PlaneGeometry, PointLight, RingGeometry, Scene, Shape, ShaderMaterial, SphereGeometry, Vector2, Vector3,
   Fog, BufferAttribute,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
-  asphaltTex, camoTex, dirtTex, flagTex, glowTex, grassTex, rng, roofTex, signTex, targetTex, trackTex, wallTex,
+  asphaltTex, camoTex, dirtTex, flagTex, glowTex, grassNormal, grassTex, plasterNormal, rng, roofNormal, roofTex, signTex, targetTex, trackTex, tuftTex, wallTex,
 } from './Textures';
 import { buildAssets, type AssetInfo } from './Assets';
 
@@ -96,8 +96,21 @@ export function buildCamp(scene: Scene): Camp {
   scene.add(sun, sun.target);
 
   // ---------------- ground ----------------
-  const gt = grassTex(); gt.repeat.set(400, 400);
-  const ground = new Mesh(new PlaneGeometry(3000, 3000), std({ map: gt, roughness: 1, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 8 }));
+  const gt = grassTex(); gt.repeat.set(500, 500);
+  const gn = grassNormal(); gn.repeat.set(1500, 1500);
+  const groundM = std({ map: gt, normalMap: gn, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 8 });
+  // break up the tiling: sample the same grass map at two much larger scales in world space
+  // and use them to tint patches lighter/drier and darker/lusher
+  groundM.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGW;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGW;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float mA = texture2D(map, vGW * 0.0041).g, mB = texture2D(map, vGW * 0.00093 + 0.37).g;
+        float k = smoothstep(0.25, 0.55, mA * 0.6 + mB * 0.6);
+        diffuseColor.rgb *= mix(vec3(0.78, 0.86, 0.74), vec3(1.16, 1.1, 0.92), k);`);
+  };
+  const ground = new Mesh(new PlaneGeometry(3000, 3000), groundM);
   ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; ground.receiveShadow = true;
   scene.add(ground);
 
@@ -137,14 +150,18 @@ export function buildCamp(scene: Scene): Camp {
     const wt = wallTex(wall, trim).clone(); wt.needsUpdate = true;
     const wtD = wt.clone(); wtD.needsUpdate = true;
     wt.repeat.set(w / 12, 1); wtD.repeat.set(d / 12, 1);
-    const mw = std({ map: wt, roughness: 0.9 }), md = std({ map: wtD, roughness: 0.9 });
+    const pn = plasterNormal().clone(); pn.needsUpdate = true; pn.repeat.set(w / 4, h / 4);
+    const pnD = pn.clone(); pnD.needsUpdate = true; pnD.repeat.set(d / 4, h / 4);
+    const nScale = new Vector2(0.6, 0.6);
+    const mw = std({ map: wt, normalMap: pn, normalScale: nScale, roughness: 0.92 }), md = std({ map: wtD, normalMap: pnD, normalScale: nScale, roughness: 0.92 });
     // box faces: +x, -x, +y, -y, +z, -z
     const body = new Mesh(new BoxGeometry(w, h, d), [md, md, std({ color: 0x777777 }), std({ color: 0x777777 }), mw, mw]);
     body.position.y = h / 2; body.castShadow = true; body.receiveShadow = true; g.add(body);
     const rt = roofTex(roof).clone(); rt.needsUpdate = true; rt.repeat.set(1, 1);
     const along = d >= w;
     const rg = along ? roofGeo(w, d, 2.2) : roofGeo(d, w, 2.2);
-    const rf = new Mesh(rg, std({ map: rt, roughness: 0.6, metalness: 0.3, side: DoubleSide }));
+    const rn = roofNormal().clone(); rn.needsUpdate = true; rn.repeat.set(1, 4);
+    const rf = new Mesh(rg, std({ map: rt, normalMap: rn, normalScale: new Vector2(1.2, 1.2), roughness: 0.55, metalness: 0.45, side: DoubleSide }));
     rf.position.y = h; if (!along) rf.rotation.y = Math.PI / 2;
     rf.castShadow = true; g.add(rf);
     // door, canopy and sign
@@ -403,6 +420,23 @@ export function buildCamp(scene: Scene): Camp {
     const fern = new ConeGeometry(0.9, 1.1, 6).translate(0, 0.5, 0);
     const n = 1800, im = new InstancedMesh(fern, std({ color: 0x35541f, roughness: 1 }), n), o = new Object3D();
     for (let i = 0; i < n; i++) { o.position.set(-114 - R() * 300, 0, -220 + R() * 470); o.scale.set(0.6 + R(), 0.5 + R() * 0.8, 0.6 + R()); o.rotation.y = R() * 6; o.updateMatrix(); im.setMatrixAt(i, o.matrix); }
+    scene.add(im);
+  }
+  // grass tufts: crossed alpha cards on open grass in and around camp (HD only)
+  {
+    const card = new PlaneGeometry(0.7, 0.42).translate(0, 0.2, 0);
+    const card2 = card.clone().rotateY(Math.PI / 2);
+    const tuft = mergeGeometries([card, card2])!;
+    const tm = std({ map: tuftTex(), alphaTest: 0.45, side: DoubleSide, roughness: 1 });
+    const pts: [number, number][] = [];
+    for (let i = 0; i < 26000 && pts.length < 6000; i++) {
+      const x = -110 + R() * 230, z = -150 + R() * 400;
+      if (surfaceAt(x, z) !== 'grass' || !clear(x, z) || (z > 124.5 && Math.abs(x) < 9)) continue;
+      pts.push([x, z]);
+    }
+    const im = new InstancedMesh(tuft, tm, pts.length), o = new Object3D();
+    pts.forEach(([x, z], i) => { o.position.set(x, -0.04, z); const sc = 0.6 + R() * 0.9; o.scale.set(sc, 0.6 + R() * 0.8, sc); o.rotation.y = R() * 3; o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
+    im.name = 'tufts'; im.visible = localStorage.getItem('askar_q') !== 'lite';
     scene.add(im);
   }
   for (const t of trunkPos) trees.push({ x: t.x, z: t.z, r: 0.45 * t.s });

@@ -139,6 +139,8 @@ function shield(g: G, w: number, h: number): void {
 
 export function formationCanvas(kor: Kor, size = 256): HTMLCanvasElement {
   const f = FORMATION[kor];
+  const own = custom['f:' + kor];
+  if (own) return cv(size, Math.round(size * 1.2), g => fitImg(g, own, size, size * 1.2));
   return cv(size, Math.round(size * 1.2), g => {
     const w = size, h = size * 1.2;
     shield(g, w, h); g.fillStyle = f.bg; g.fill();
@@ -151,6 +153,7 @@ export function formationCanvas(kor: Kor, size = 256): HTMLCanvasElement {
 
 /** round camp crest: elephant head inside a ring with the camp's name */
 export function campCanvas(size = 512): HTMLCanvasElement {
+  if (custom.kem) return cv(size, size, g => fitImg(g, custom.kem, size, size));
   return cv(size, size, g => {
     const c = size / 2, R = size * 0.47;
     g.fillStyle = '#1d4d2a'; g.beginPath(); g.arc(c, c, R, 0, 7); g.fill();
@@ -196,9 +199,56 @@ export function badgeCanvas(name: string, size = 160, earned = true): HTMLCanvas
 
 // ---------------------------------------------------------------- helpers
 const texCache = new Map<string, Texture>();
+const makers = new Map<string, () => HTMLCanvasElement>();
 export function emblemTex(key: string, make: () => HTMLCanvasElement): Texture {
   let t = texCache.get(key);
-  if (!t) { t = new CanvasTexture(make()); t.colorSpace = SRGBColorSpace; t.anisotropy = 4; texCache.set(key, t); }
+  if (!t) { t = new CanvasTexture(make()); t.colorSpace = SRGBColorSpace; t.anisotropy = 4; texCache.set(key, t); makers.set(key, make); }
   return t;
 }
-export const imgOf = (c: HTMLCanvasElement, cls = '') => `<img class="emb ${cls}" src="${c.toDataURL()}" alt="">`;
+/** HTML <img> of an emblem; `key` ('kem' or 'f:<kor>') lets it be redrawn when the player's own image loads */
+export const imgOf = (c: HTMLCanvasElement, cls = '', key = '') => `<img class="emb ${cls}" src="${c.toDataURL()}" alt=""${key ? ` data-emb="${key}"` : ''}>`;
+
+// ---------------------------------------------------------------- the player's own emblem images
+// Images the player picks on their own device. They are kept in this browser's localStorage only
+// and are never part of the game files.
+const OWN_KEY = 'askar_lambang';
+const custom: Record<string, HTMLImageElement> = {};
+function fitImg(g: CanvasRenderingContext2D, img: HTMLImageElement, w: number, h: number): void {
+  const k = Math.min(w / img.naturalWidth, h / img.naturalHeight);
+  const iw = img.naturalWidth * k, ih = img.naturalHeight * k;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, (w - iw) / 2, (h - ih) / 2, iw, ih);
+}
+function readOwn(): Record<string, string> {
+  try { return JSON.parse(localStorage.getItem(OWN_KEY) ?? '{}') as Record<string, string>; } catch { return {}; }
+}
+export function ownSlots(): string[] { return Object.keys(readOwn()); }
+/** load the stored images, then redraw every emblem texture and <img data-emb> already on screen */
+export async function loadOwn(): Promise<void> {
+  const all = readOwn();
+  for (const k of Object.keys(custom)) if (!all[k]) delete custom[k];
+  await Promise.all(Object.entries(all).map(async ([k, url]) => {
+    const im = new Image(); im.src = url;
+    try { await im.decode(); custom[k] = im; } catch { delete custom[k]; }
+  }));
+  for (const [key, t] of texCache) { const mk = makers.get(key); if (mk && (key === 'camp' || key.startsWith('f:'))) { t.image = mk(); t.needsUpdate = true; } }
+  document.querySelectorAll<HTMLImageElement>('img[data-emb]').forEach(el => {
+    const k = el.dataset.emb!, big = el.naturalWidth || 160;
+    el.src = (k === 'kem' ? campCanvas(big) : formationCanvas(k.slice(2) as Kor, Math.round(big))).toDataURL();
+  });
+}
+/** store a picked file (scaled down to 512 px, PNG keeps transparency) under a slot; null clears it */
+export async function setOwn(slot: string, file: File | null): Promise<void> {
+  const all = readOwn();
+  if (!file) delete all[slot];
+  else {
+    const url = URL.createObjectURL(file), im = new Image(); im.src = url;
+    await im.decode(); URL.revokeObjectURL(url);
+    const k = Math.min(1, 512 / Math.max(im.naturalWidth, im.naturalHeight));
+    const w = Math.round(im.naturalWidth * k), h = Math.round(im.naturalHeight * k);
+    const c = cv(w, h, g => { g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, w, h); });
+    all[slot] = c.toDataURL('image/png');
+  }
+  localStorage.setItem(OWN_KEY, JSON.stringify(all));
+  await loadOwn();
+}

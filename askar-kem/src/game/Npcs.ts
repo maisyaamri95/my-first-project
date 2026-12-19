@@ -55,7 +55,7 @@ export class Npcs {
   reset(): void {
     ROUTES.forEach((r, i) => {
       const s = this.list[i];
-      s.marching = false; s.pose = r.idle ? (i >= 10 ? 'senang' : 'bebas') : 'bebas'; s.setDress('celoreng'); s.rifle.visible = i === 11; this.hold[i] = 0;
+      s.marching = false; s.pose = r.idle ? (i >= 10 ? 'senang' : 'bebas') : 'bebas'; s.setDress(i >= 12 && i <= 14 ? 'kerja' : i % 4 === 3 ? 'kerja' : 'celoreng'); s.rifle.visible = i === 11; this.hold[i] = 0;
       if (r.idle) s.place(r.idle[0], r.idle[1], r.idle[2]); else { s.place(r.pts[0][0], r.pts[0][1], 0); this.legs[i] = 1; }
     });
   }

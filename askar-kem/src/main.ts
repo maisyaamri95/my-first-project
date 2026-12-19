@@ -32,7 +32,7 @@ import { KomandoAct } from './game/acts/Komando';
 import { HalanganAct, buildCourse } from './game/acts/Halangan';
 import { RondaanAct } from './game/acts/Rondaan';
 import { buildBoards } from './world/Boards';
-import { BADGES, badgeCanvas, campCanvas, emblemTex, formationCanvas, imgOf } from './ui/Emblems';
+import { BADGES, badgeCanvas, campCanvas, emblemTex, formationCanvas, imgOf, loadOwn, ownSlots, setOwn } from './ui/Emblems';
 import { ISSUES, rollIssue, hasSquad, squadMoral, squadTitle } from './game/Squad';
 import { EV_INFO, CEDERA_SPOTS, HANTAR_TO, FIRST_AID, ULAR_OPTS, rollEvents, type DayEvent } from './game/Events';
 import { drawInsignia } from './ui/Insignia';
@@ -93,6 +93,7 @@ const world = { colliders: camp.colliders, treeHit: camp.treeHit };
 const town = buildTown(scene, camp.colliders);
 buildCourse(scene);
 const boards = buildBoards(scene);
+void loadOwn(); // the player's own emblem images, if any (redraws emblems once loaded)
 const vehicles = camp.assets.filter(a => SPECS[a.id]).map(a => new Vehicle(a.id, a.name, a.mesh, a.box, SPECS[a.id]));
 let driving: Vehicle | null = null;
 let lastVehicle: Vehicle | null = null;
@@ -217,7 +218,7 @@ function showMenu(): void {
   $('hud').hidden = true;
   const cont = loadSave();
   openModal(`
-    <div class="title-crest">${imgOf(campCanvas(256), 'crest')}<h1>ASKAR <em>HIDUP DI KEM</em></h1></div>
+    <div class="title-crest">${imgOf(campCanvas(256), 'crest', 'kem')}<h1>ASKAR <em>HIDUP DI KEM</em></h1></div>
     <p>Kem Latihan Bukit Gajah. Pilih laluan kerjaya dan kor, ikut jadual harian dari subuh sampai lampu padam, dan naik pangkat ikut prestasi.</p>
     ${cont ? `<button class="go2 wide" id="mCont">Sambung: ${esc(cont.name)} · ${RANKS[cont.path][cont.rank].name} · Hari ${cont.day}</button>` : ''}
     <h3>Rekrut baru</h3>
@@ -227,7 +228,7 @@ function showMenu(): void {
       <button data-p="pegawai"><b>Pegawai</b><small>Mula sebagai Kadet Pegawai. Kepimpinan dan navigasi paling penting. Naik sampai Leftenan Kolonel.</small></button>
     </div>
     <h3>Kor</h3>
-    <div class="kors">${(Object.keys(KOR) as Kor[]).map((k, i) => `<button data-k="${k}" aria-pressed="${i === 0}"><b>${imgOf(formationCanvas(k, 64), 'kpatch')}${KOR[k].name}</b><small>${KOR[k].desc} Beret ${KOR[k].beretName}.</small></button>`).join('')}</div>
+    <div class="kors">${(Object.keys(KOR) as Kor[]).map((k, i) => `<button data-k="${k}" aria-pressed="${i === 0}"><b>${imgOf(formationCanvas(k, 64), 'kpatch', 'f:' + k)}${KOR[k].name}</b><small>${KOR[k].desc} Beret ${KOR[k].beretName}.</small></button>`).join('')}</div>
     <div class="skins">Warna kulit ${SKINS.map((c, i) => `<button data-s="${i}" style="background:#${c.toString(16).padStart(6, '0')}" aria-pressed="${i === 1}" aria-label="Warna kulit ${i + 1}"></button>`).join('')}</div>
     <button class="go2 wide" id="mNew">Daftar masuk kem</button>
     <p class="fine">Kem, unit dan nama dalam game ini rekaan. Bukan simulasi rasmi mana-mana pasukan tentera.</p>
@@ -307,7 +308,7 @@ function startAct(it: SchedItem): void {
   hudAct.innerHTML = ''; pad.innerHTML = '';
   document.body.classList.add('in-act');
   act = makeAct(it.act);
-  const dress: Partial<Record<ActId, Dress>> = { larian: 'pt', navigasi: 'hutan', menembak: 'tempur', panji: 'istiadat', para: 'tempur', komando: 'tempur', halangan: 'pt', rondaan: 'hutan' };
+  const dress: Partial<Record<ActId, Dress>> = { larian: 'pt', navigasi: 'hutan', menembak: 'tempur', panji: 'istiadat', para: 'tempur', komando: 'tempur', halangan: 'pt', rondaan: 'hutan', kelas: 'kerja' };
   player.setDress(dress[it.act] ?? 'celoreng');
   if (it.act === 'larian') npcs.list.slice(0, 5).forEach(n => n.setDress('pt'));
   mode = 'act';
@@ -460,7 +461,7 @@ function openFile(): void {
   const s = save!;
   const best = (Object.entries(s.best) as [ActId, number][]).map(([k, v]) => `<span>${k}</span><b>${v}%</b>`).join('');
   const badges = BADGES.map(b => { const has = s.medals.includes(b.name); return `<div class="bdg ${has ? '' : 'off'}" title="${esc(b.how)}">${imgOf(badgeCanvas(b.name, 120, has))}<small>${esc(b.name.replace('Lencana ', ''))}</small>${has ? '' : `<em>${esc(b.how)}</em>`}</div>`; }).join('');
-  openModal(`<div class="file-head">${imgOf(formationCanvas(s.kor, 160), 'patch')}<div><h2>FAIL PERIBADI</h2><p class="fine">Lencana formasi: ${KOR[s.kor].unit}</p></div>${imgOf(campCanvas(160), 'crest-s')}</div>
+  openModal(`<div class="file-head">${imgOf(formationCanvas(s.kor, 160), 'patch', 'f:' + s.kor)}<div><h2>FAIL PERIBADI</h2><p class="fine">Lencana formasi: ${KOR[s.kor].unit}</p></div>${imgOf(campCanvas(160), 'crest-s', 'kem')}</div>
     <div class="kv"><span>Nama</span><b>${esc(s.name)}</b><span>No. tentera</span><b>${s.noTentera}</b><span>Pangkat</span><b>${rankOf(s).name}</b>
     <span>Laluan</span><b>${s.path === 'pegawai' ? 'Pegawai' : 'Lain-lain Pangkat'}</b><span>Kor</span><b>${KOR[s.kor].name}</b><span>Unit</span><b>${KOR[s.kor].unit}</b>
     <span>Hari berkhidmat</span><b>${s.day}</b><span>Gaji harian</span><b>${rm(rankOf(s).pay)}</b><span>Amaran</span><b>${s.late}</b>${best}</div>
@@ -468,8 +469,25 @@ function openFile(): void {
     <div class="badges">${badges}</div>
     <h3>Rantaian pemerintahan</h3>
     <div class="kv">${CHAIN.map(c => `<span>${c.role}</span><b>${c.rank} ${c.name}</b>`).join('')}</div>
-    <p class="fine">Nama, unit dan semua lambang adalah rekaan.</p>
+    <h3>Lambang sendiri</h3>
+    <p class="fine">Pilih gambar dari peranti awak untuk ganti lambang kem dan lencana formasi kor ${KOR[s.kor].name}. Gambar disimpan dalam pelayar ini sahaja, dan tak dikongsi dengan orang lain.</p>
+    <div class="own-emb">
+      <label class="btn">Lambang kem<input type="file" accept="image/*" data-own="kem" hidden></label>
+      <label class="btn">Lencana formasi<input type="file" accept="image/*" data-own="f:${s.kor}" hidden></label>
+      ${ownSlots().length ? '<button data-own-clear>Guna lambang asal</button>' : ''}
+    </div>
+    <p class="fine">Nama dan unit adalah rekaan.</p>
     <button class="wide" data-close>Tutup</button>`);
+  const box = document.querySelector('.own-emb');
+  box?.querySelectorAll<HTMLInputElement>('input[data-own]').forEach(inp => inp.onchange = async () => {
+    const f = inp.files?.[0]; if (!f) return;
+    try { await setOwn(inp.dataset.own!, f); toast('Lambang dikemas kini.'); applyFormation(); openFile(); }
+    catch { toast('Gambar tak dapat dibaca. Cuba fail PNG atau JPG.'); }
+  });
+  box?.querySelector<HTMLButtonElement>('[data-own-clear]')?.addEventListener('click', async () => {
+    for (const k of ownSlots()) await setOwn(k, null);
+    toast('Lambang asal digunakan semula.'); applyFormation(); openFile();
+  });
 }
 
 function openShop(): void {
@@ -1304,7 +1322,7 @@ $('bHelp').onclick = () => openHelp();
 $('bMute').onclick = () => { sfx.start(); sfx.setMuted(!sfx.muted); $('bMute').textContent = sfx.muted ? 'SENYAP' : 'BUNYI'; };
 const qBtn = $('bQual');
 const setQ = () => { qBtn.textContent = quality === 'hd' ? 'HD' : 'LITE'; try { localStorage.setItem('askar_q', quality); } catch { /* ignore */ } };
-qBtn.onclick = () => { quality = quality === 'hd' ? 'lite' : 'hd'; setQ(); toast(quality === 'hd' ? 'Grafik: HD' : 'Grafik: LITE (lebih laju)'); };
+qBtn.onclick = () => { quality = quality === 'hd' ? 'lite' : 'hd'; setQ(); { const t = scene.getObjectByName('tufts'); if (t) t.visible = quality === 'hd'; } toast(quality === 'hd' ? 'Grafik: HD' : 'Grafik: LITE (lebih laju)'); };
 setQ();
 $('modal').addEventListener('click', e => { if (e.target === $('modal') && mode !== 'menu' && !modalBody.querySelector('[data-lock]')) closeModal(); });
 

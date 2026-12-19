@@ -82,7 +82,7 @@ export function scheduleFor(day: number): SchedItem[] {
       { id: 'larian', act: 'larian', place: 'trek', at: 6 * 60, dur: 30, label: 'Latihan fizikal: larian 2.4 km', dress: 'Baju PT' },
       { id: 'sarapan', meal: true, place: 'dewan', at: 7 * 60, dur: 30, label: 'Sarapan' },
       { id: 'periksa', act: 'periksa', place: 'berek', at: 8 * 60 + 30, dur: 60, label: 'Pemeriksaan berek oleh SMR', dress: 'Celoreng No. 5' },
-      { id: 'kerjaam', chore: true, place: 'padang', at: 10 * 60 + 30, dur: 120, label: 'Kerja am: gotong-royong kawasan kem', dress: 'Celoreng No. 5' },
+      { id: 'kerjaam', chore: true, place: 'padang', at: 10 * 60 + 30, dur: 120, label: 'Kerja am: gotong-royong kawasan kem', dress: 'Baju kerja (No. 4)' },
       { id: 'tghari', meal: true, place: 'dewan', at: 12 * 60 + 30, dur: 30, label: 'Makan tengah hari' },
       { id: 'malam', meal: true, place: 'dewan', at: 19 * 60, dur: 30, label: 'Makan malam' },
       tidur,
@@ -98,7 +98,7 @@ export function scheduleFor(day: number): SchedItem[] {
       ? { id: 'menembak', act: 'menembak', place: 'sasar', at: 10 * 60, dur: 60, label: 'Latihan menembak', dress: 'Celoreng, topi keledar & vest' }
       : { id: 'navigasi', act: 'navigasi', place: 'hutan', at: 10 * 60, dur: 90, label: 'Navigasi hutan', dress: 'Celoreng, topi hutan & webbing' },
     { id: 'tghari', meal: true, place: 'dewan', at: 12 * 60 + 30, dur: 30, label: 'Makan tengah hari' },
-    { id: 'kelas', act: 'kelas', place: 'pejabat', at: 14 * 60, dur: 60, label: 'Kelas kepimpinan', dress: 'Celoreng No. 5' },
+    { id: 'kelas', act: 'kelas', place: 'pejabat', at: 14 * 60, dur: 60, label: 'Kelas kepimpinan', dress: 'Baju kerja (No. 4), beret' },
     { id: 'halangan', act: 'halangan', place: 'halangan', at: 16 * 60, dur: 45, label: 'Latihan halangan (obstacle course)', dress: 'Baju PT' },
     { id: 'malam', meal: true, place: 'dewan', at: 19 * 60, dur: 30, label: isFriday(day) ? 'Malam Mess Rejimen (makan malam rasmi)' : 'Makan malam', dress: isFriday(day) ? 'Pakaian Mess' : undefined },
   ];
