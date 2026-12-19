@@ -117,6 +117,9 @@ export class Soldier {
   private arms: Group[] = [];
   private fore: Group[] = [];
   private torso = new Group();
+  private pelvis = new Group();
+  private jv = new Map<Object3D, { x: number; y: number; z: number }>();
+  private bobY = 0; private bobV = 0;
   private head = new Group();
   rifle: Object3D;
   dress: Dress = 'celoreng';
@@ -214,6 +217,7 @@ export class Soldier {
     this.helmetG.visible = false; this.head.add(this.helmetG);
     this.torso.add(this.head);
     this.root.add(this.torso);
+    this.pelvis.position.y = 0.98; this.root.add(this.pelvis);
 
     const gloveM = skinM;
     for (const s of [-1, 1]) {
@@ -227,7 +231,7 @@ export class Soldier {
       const palm = new Mesh(new RoundedBoxGeometry(0.06, 0.085, 0.032, 2, 0.012), gloveM); palm.position.y = -0.28; fore.add(palm); this.parts.hand.push(palm);
       const thumb = new Mesh(new CapsuleGeometry(0.011, 0.03, 3, 6), gloveM); thumb.position.set(-s * 0.03, -0.27, 0.014); thumb.rotation.z = -s * 0.5; fore.add(thumb); this.parts.hand.push(thumb);
       this.torso.add(arm); this.arms.push(arm); this.fore.push(fore);
-      const leg = new Group(); leg.position.set(s * 0.098, 0.98, 0);
+      const leg = new Group(); leg.position.set(s * 0.098, 0, 0);
       const hip = new Mesh(new SphereGeometry(0.1, 14, 10), camo); hip.scale.set(1, 0.8, 0.95); hip.position.y = -0.02; leg.add(hip); this.parts.thigh.push(hip);
       const thigh = new Mesh(new CylinderGeometry(0.094, 0.074, 0.44, 14), camo); thigh.position.y = -0.24; thigh.castShadow = true; leg.add(thigh); this.parts.thigh.push(thigh);
       // knee joint: everything below hangs from shinG so the leg can bend
@@ -243,7 +247,7 @@ export class Soldier {
       const sole = new Mesh(new RoundedBoxGeometry(0.12, 0.025, 0.28, 2, 0.01), SHARED.sole); sole.position.set(0, -0.09, 0.01); bt.add(sole);
       shaft.castShadow = foot.castShadow = true;
       shinG.add(bt); this.parts.boot.push(shaft, foot);
-      this.root.add(leg); this.legs.push(leg);
+      this.pelvis.add(leg); this.legs.push(leg);
     }
 
     // webbing (belt order with pouches and yoke) for the jungle
@@ -435,60 +439,98 @@ export class Soldier {
     this.stepped = (moving || shuffle > 0) && idx !== this.stepIdx;
     this.stepIdx = idx;
 
-    const k = Math.min(1, dt * 14);
-    const lerp = (o: Object3D, ax: 'x' | 'y' | 'z', val: number) => { o.rotation[ax] += (val - o.rotation[ax]) * k; };
+    // joints follow their targets through damped springs: limbs keep a little momentum and
+    // settle softly instead of snapping, and the arms trail the body (follow-through)
+    const spring = (o: Object3D, ax: 'x' | 'y' | 'z', target: number, w: number, z = 0.8) => {
+      let v = this.jv.get(o); if (!v) { v = { x: 0, y: 0, z: 0 }; this.jv.set(o, v); }
+      const n = Math.max(1, Math.ceil(w * dt / 0.25)), h = dt / n;
+      for (let i = 0; i < n; i++) {
+        v[ax] += (w * w * (target - o.rotation[ax]) - 2 * z * w * v[ax]) * h;
+        o.rotation[ax] += v[ax] * h;
+      }
+    };
     const sn = Math.sin(ph), cs = Math.cos(ph);
-    // legs: hip swing, knee flex in the swing phase, ankle roll (toe up in swing, push off behind)
-    const hipA = this.marching ? 0.5 : (0.42 + r * 0.42) * g;
-    const kneeA = this.marching ? 0.25 : (0.75 + r * 0.95) * g;
+    const smooth = (x: number) => x * x * (3 - 2 * x);
+    // legs: hip swing, knee flex in the swing phase, heel strike with the toe up, roll over the
+    // foot and push off from the toes behind
+    const hipA = this.marching ? 0.5 : (0.4 + r * 0.36) * g;
+    const kneeA = this.marching ? 0.25 : (0.7 + r * 1.0) * g;
     for (let i = 0; i < 2; i++) {
       const sgn = i === 0 ? 1 : -1;
-      const fwd = sn * sgn;                  // +1 = this leg fully forward
-      const swing = Math.max(0, cs * sgn);   // moving forward through the air
+      const fwd = sn * sgn;                        // +1 = this leg fully forward
+      const swing = Math.max(0, cs * sgn);         // travelling forward through the air
+      const stance = 1 - swing;
       const behind = Math.max(0, -fwd);
-      lerp(this.legs[i], 'x', -fwd * hipA - r * 0.12 * g);
-      const knee = 0.05 * g + Math.pow(swing, 1.4) * kneeA + r * 0.25 * g * (1 - swing);
-      lerp(this.shins[i], 'x', knee);
-      lerp(this.feet[i], 'x', -knee * 0.55 + behind * (0.35 + r * 0.3) * g * (1 - swing));
+      // the thigh comes through faster than it goes back (a slightly skewed swing)
+      const hip = -(fwd + 0.18 * Math.sin(2 * ph) * sgn * g) * hipA - r * 0.12 * g;
+      spring(this.legs[i], 'x', hip, 26);
+      // small knee give just after the heel lands (loading), then the big swing-phase bend
+      const load = Math.max(0, fwd) * stance * (0.12 + r * 0.2) * g;
+      const knee = 0.05 * g + smooth(Math.pow(swing, 1.2)) * kneeA + load + r * 0.18 * g * stance;
+      spring(this.shins[i], 'x', knee, 30);
+      const heel = Math.max(0, fwd) * Math.max(0, cs * -sgn + 0.4) * (0.28 - r * 0.12) * g;   // toe up at contact
+      const push = behind * (0.38 + r * 0.32) * g * stance;                                 // toe-off behind
+      spring(this.feet[i], 'x', -knee * 0.5 - heel + push, 32);
+      // knees track a touch inward/outward with the hip drop
+      spring(this.legs[i], 'z', sgn * 0.015 * g * (1 - r) * sn, 18);
     }
-    // arms swing against the legs; elbows bend more when running
-    const armA = this.marching ? 0.75 : (0.3 + r * 0.55) * g;
-    let aR = sn * armA, aL = -sn * armA;
-    let fR = this.marching ? 0 : -(0.18 + r * 1.3) * g - 0.08, fL = fR;
-    let zL = 0.07 + r * 0.06, zR = 0.07 + r * 0.06, yA = 0, yB = 0;
+    // pelvis: turns with the forward leg, drops on the swinging side, tilts forward when running
+    const pelYaw = this.marching ? 0 : -sn * (0.1 + r * 0.06) * g;
+    spring(this.pelvis, 'y', pelYaw, 16);
+    spring(this.pelvis, 'z', this.marching ? 0 : sn * 0.045 * g * (1 - r * 0.5), 16);
+    // arms swing against the legs, lagging the shoulders a little; the elbow bends more as the
+    // arm comes forward, and the hands drift toward the midline when running
+    const armA = this.marching ? 0.75 : (0.28 + r * 0.6) * g;
+    const lag = 0.35 * g;
+    const asn = Math.sin(ph - lag);
+    let aR = asn * armA, aL = -asn * armA;
+    const elbowBase = this.marching ? 0 : -(0.2 + r * 1.25) * g - 0.1;
+    let fR = elbowBase - Math.max(0, -aR) * 0.35 * (1 - r * 0.5), fL = elbowBase - Math.max(0, -aL) * 0.35 * (1 - r * 0.5);
+    let zL = 0.08 + r * 0.05, zR = 0.08 + r * 0.05, yA = -r * 0.18 * g, yB = r * 0.18 * g;
+    let wArm = 13, wFore = 11;
     if (!moving) {
-      if (this.pose === 'sedia') { aL = aR = 0; zL = zR = 0.04; fL = fR = 0; }
+      wArm = 16; wFore = 14;
+      if (this.pose === 'sedia') { aL = aR = 0; zL = zR = 0.04; fL = fR = 0; yA = yB = 0; }
       if (this.pose === 'senang') { aL = aR = 0.25; yA = 2.2; yB = -2.2; fL = fR = -1.4; zL = zR = 0; } // hands clasped behind the back
-      if (this.pose === 'hormat') { aL = 0; zL = 0.04; fL = 0; aR = -2.3; zR = -0.55; fR = -2.0; } // right-hand salute
-      if (this.pose === 'bebas') { const b = Math.sin(this.idleT * 0.9) * 0.03; aL = 0.05 + b; aR = 0.05 - b; zL = zR = 0.08; fL = fR = -0.12; }
-      if (this.pose === 'naik') { aL = aR = -2.75; zL = zR = -0.25; fL = fR = -0.3; } // both hands up
+      if (this.pose === 'hormat') { aL = 0; zL = 0.04; fL = 0; aR = -2.3; zR = -0.55; fR = -2.0; yA = yB = 0; wArm = 20; wFore = 20; } // right-hand salute
+      if (this.pose === 'bebas') { const b = Math.sin(this.idleT * 0.9) * 0.03; aL = 0.05 + b; aR = 0.05 - b; zL = zR = 0.09; fL = fR = -0.14; yA = yB = 0; }
+      if (this.pose === 'naik') { aL = aR = -2.75; zL = zR = -0.25; fL = fR = -0.3; yA = yB = 0; } // both hands up
     }
     // arms[0] is at -x (the soldier's right, since forward is +z and left is +x)
-    lerp(this.arms[0], 'x', aR); lerp(this.arms[1], 'x', aL);
-    lerp(this.arms[0], 'z', -zR); lerp(this.arms[1], 'z', zL);
-    lerp(this.arms[0], 'y', yA); lerp(this.arms[1], 'y', yB);
-    lerp(this.fore[0], 'x', fR); lerp(this.fore[1], 'x', fL);
-    // torso: lean forward with speed and acceleration, shoulders twist against the hips
-    const wantLean = moving ? 0.04 + r * 0.2 + Math.max(-0.1, Math.min(0.12, accel * 0.025)) : 0;
-    this.lean += (wantLean - this.lean) * Math.min(1, dt * 5);
-    this.torso.rotation.x = this.marching ? 0 : this.lean;
-    this.torso.rotation.y = this.marching ? 0 : sn * (0.07 + r * 0.08) * g;
-    this.torso.rotation.z = -sn * 0.03 * g * (1 - r);
-    // head stays level and looks where it is going
-    this.head.rotation.x = -this.lean * 0.7;
-    this.head.rotation.y = -this.torso.rotation.y * 0.8;
-    // idle breathing
-    this.idleT += dt;
-    this.torso.position.y = 0.98 + (moving ? 0 : Math.sin(this.idleT * 1.7) * 0.004);
-    // vertical motion: a walk rises over the planted leg, a run lifts off between steps
+    spring(this.arms[0], 'x', aR, wArm); spring(this.arms[1], 'x', aL, wArm);
+    spring(this.arms[0], 'z', -zR, wArm); spring(this.arms[1], 'z', zL, wArm);
+    spring(this.arms[0], 'y', yA, wArm); spring(this.arms[1], 'y', yB, wArm);
+    spring(this.fore[0], 'x', fR, wFore, 0.7); spring(this.fore[1], 'x', fL, wFore, 0.7);
+    // torso: lean with speed and acceleration, shoulders counter-rotate against the pelvis,
+    // a slight dip and lift of the chest with each footfall
+    const wantLean = moving ? 0.03 + r * 0.19 + Math.max(-0.1, Math.min(0.12, accel * 0.025)) : 0;
+    this.lean += (wantLean - this.lean) * Math.min(1, dt * 4);
     const c2 = Math.cos(2 * ph);
-    const bob = g * ((1 - r) * (0.012 + 0.022 * c2) + r * (0.05 * -c2 - 0.03));
+    spring(this.torso, 'x', this.marching ? 0 : this.lean + c2 * 0.018 * g, 14);
+    spring(this.torso, 'y', this.marching ? 0 : sn * (0.08 + r * 0.09) * g, 14);
+    spring(this.torso, 'z', this.marching ? 0 : -sn * 0.035 * g * (1 - r * 0.6), 12);
+    // head stays level, damps the body's motion and glances into turns
+    const look = moving ? Math.max(-0.35, Math.min(0.35, turn * 0.12)) : 0;
+    spring(this.head, 'x', -this.torso.rotation.x * 0.75, 12);
+    spring(this.head, 'y', -this.torso.rotation.y * 0.85 - this.pelvis.rotation.y * 0.3 + look, 9);
+    spring(this.head, 'z', -this.torso.rotation.z * 0.6, 10);
+    // idle breathing: chest rises, shoulders follow
+    this.idleT += dt;
+    const breathe = moving ? 0 : Math.sin(this.idleT * 1.7);
+    this.torso.position.y = 0.98 + breathe * 0.005;
+    this.torso.scale.set(1, 1, 1 + breathe * 0.012);
+    // vertical motion through a soft spring: a walk rises over the planted leg, a run lifts off
+    // between steps; the pelvis carries the same bob so hips and chest move together
+    const bobT = g * ((1 - r) * (0.011 + 0.02 * c2) + r * (0.045 * -c2 - 0.028));
+    const wb = 34, zb = 0.7;
+    const nb = Math.max(1, Math.ceil(wb * dt / 0.25)), hb = dt / nb;
+    for (let i = 0; i < nb; i++) { this.bobV += (wb * wb * (bobT - this.bobY) - 2 * zb * wb * this.bobV) * hb; this.bobY += this.bobV * hb; }
     // weight shifts over the standing foot; lean into corners
-    const sway = sn * 0.022 * g * (1 - r * 0.7);
+    const sway = sn * 0.024 * g * (1 - r * 0.7);
     const wantRoll = moving ? Math.max(-0.22, Math.min(0.22, -turn * v * 0.035)) : 0;
-    this.roll += (wantRoll - this.roll) * Math.min(1, dt * 6);
+    this.roll += (wantRoll - this.roll) * Math.min(1, dt * 5);
     const cx = Math.cos(this.heading), sx = Math.sin(this.heading);
-    this.root.position.set(this.pos.x - cx * sway, Math.max(-0.04, bob), this.pos.z + sx * sway);
+    this.root.position.set(this.pos.x - cx * sway, Math.max(-0.04, this.bobY), this.pos.z + sx * sway);
     this.root.rotation.y = this.heading;
     this.root.rotation.z = this.roll;
   }

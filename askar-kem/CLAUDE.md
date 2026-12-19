@@ -216,3 +216,10 @@ The camp, units and names are fictional, with no official crests. The UI languag
 - **Pejabat Kompeni E:** shortcuts to Perintah Harian, Fail Peribadi, anak buah.
 - **Beautification (`beautify()` in Camp.ts):** black/white painted kerbs along both roads (instanced), lime-washed lower tree trunks, brick flower beds with instanced blooms (colliders), trimmed hedges along the parade ground and the mosque path (z 84/88 with gaps), regimental notice boards. Path z=86 from the main road to the mosque counts as `hard` in `surfaceAt`.
 - `signTex` shrinks long titles/subtitles to fit. Event slots moved off 1730 (now 1820).
+
+## Phase 13: soft, human-like body motion (`Soldier.sync`)
+- Every joint follows its target through a damped spring (`spring(o, axis, target, ω, ζ)` with per-object velocities in `jv`, sub-stepped so large dt stays stable). Legs ω 26–32, arms 13, forearms 11 (ζ 0.7) so the arms trail the body; poses (hormat etc.) use stiffer springs.
+- New `pelvis` group (root, y 0.98) holds the legs: it turns with the forward leg and drops on the swinging side; the torso counter-rotates against it.
+- Gait details: skewed hip swing (thigh comes through faster), knee give after heel strike, toe up at heel strike, toe-off behind, arm swing lags the legs by ~0.35 rad with the elbow bending as the arm comes forward, hands drift to the midline when running, chest dips with each footfall, head damps body motion and glances into turns, breathing expands the chest.
+- Vertical bob runs through its own spring (`bobY`, `bobV`).
+- A side-view strip test lived in a temporary `gait.html` (not committed): step `move`/`sync` at 1/60 s and render frames side by side.
