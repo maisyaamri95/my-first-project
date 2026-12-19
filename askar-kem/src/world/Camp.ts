@@ -422,23 +422,69 @@ export function buildCamp(scene: Scene): Camp {
     for (let i = 0; i < n; i++) { o.position.set(-114 - R() * 300, 0, -220 + R() * 470); o.scale.set(0.6 + R(), 0.5 + R() * 0.8, 0.6 + R()); o.rotation.y = R() * 6; o.updateMatrix(); im.setMatrixAt(i, o.matrix); }
     scene.add(im);
   }
-  // grass tufts: crossed alpha cards on open grass in and around camp (HD only)
-  {
-    const card = new PlaneGeometry(0.7, 0.42).translate(0, 0.2, 0);
-    const card2 = card.clone().rotateY(Math.PI / 2);
-    const tuft = mergeGeometries([card, card2])!;
-    const tm = std({ map: tuftTex(), alphaTest: 0.45, side: DoubleSide, roughness: 1 });
-    const pts: [number, number][] = [];
-    for (let i = 0; i < 26000 && pts.length < 6000; i++) {
-      const x = -110 + R() * 230, z = -150 + R() * 400;
-      if (surfaceAt(x, z) !== 'grass' || !clear(x, z) || (z > 124.5 && Math.abs(x) < 9)) continue;
-      pts.push([x, z]);
-    }
-    const im = new InstancedMesh(tuft, tm, pts.length), o = new Object3D();
-    pts.forEach(([x, z], i) => { o.position.set(x, -0.04, z); const sc = 0.6 + R() * 0.9; o.scale.set(sc, 0.6 + R() * 0.8, sc); o.rotation.y = R() * 3; o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
-    im.name = 'tufts'; im.visible = localStorage.getItem('askar_q') !== 'lite';
+  // ---------------- real grass: dense blade clumps around the camera, swaying in the wind ----------------
+  // Clumps sit on a fixed world grid (hashed jitter), so they don't shift when the window is rebuilt as you move.
+  const lite = localStorage.getItem('askar_q') === 'lite';
+  const grassField = (() => {
+    const W = 0.7, Hh = 0.32;
+    const cards = [0, 1, 2].map(k => new PlaneGeometry(W, Hh, 1, 3).translate(0, Hh / 2, 0).rotateY(k * Math.PI / 3));
+    const clump = mergeGeometries(cards)!;
+    const gm = std({ map: tuftTex(), alphaTest: 0.5, side: DoubleSide, roughness: 0.95 });
+    const wind = { value: 0 };
+    gm.onBeforeCompile = sh => {
+      sh.uniforms.uWind = wind;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          vec4 wp = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          float bend = position.y * position.y * 2.2;
+          float gust = sin(uWind * 1.7 + wp.x * 0.35 + wp.z * 0.21) * 0.6 + sin(uWind * 3.1 + wp.x * 1.3) * 0.25;
+          transformed.x += bend * (0.06 + 0.05 * gust);
+          transformed.z += bend * 0.03 * sin(uWind * 2.3 + wp.z * 0.9);`);
+      // blades get lighter toward the tips (cheap fake translucency)
+      sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nvColor.xyz *= 0.8 + 0.45 * clamp(position.y / 0.32, 0.0, 1.0);\n#endif');
+    };
+    const RADIUS = lite ? 16 : 30, STEP = lite ? 0.7 : 0.5;
+    const cap = Math.ceil((2 * RADIUS / STEP) ** 2 * 0.8);
+    const im = new InstancedMesh(clump, gm, cap);
+    im.frustumCulled = false; im.receiveShadow = true; im.count = 0; im.name = 'grass';
     scene.add(im);
-  }
+    const o = new Object3D(), col = new Color();
+    const hash = (x: number, z: number, k: number) => { const h = Math.sin(x * 127.1 + z * 311.7 + k * 74.7) * 43758.5453; return h - Math.floor(h); };
+    let cx = 1e9, cz = 1e9;
+    const rebuild = (px: number, pz: number) => {
+      cx = px; cz = pz;
+      let n = 0;
+      const i0 = Math.floor((px - RADIUS) / STEP), i1 = Math.ceil((px + RADIUS) / STEP);
+      const j0 = Math.floor((pz - RADIUS) / STEP), j1 = Math.ceil((pz + RADIUS) / STEP);
+      for (let i = i0; i <= i1 && n < cap; i++) for (let j = j0; j <= j1 && n < cap; j++) {
+        const x = i * STEP + (hash(i, j, 1) - 0.5) * STEP * 0.9, z = j * STEP + (hash(i, j, 2) - 0.5) * STEP * 0.9;
+        const d = Math.hypot(x - px, z - pz); if (d > RADIUS) continue;
+        if (surfaceAt(x, z) !== 'grass' || !clear(x, z) || (z > 124.5 && Math.abs(x) < 9) || x < -112) continue;
+        // patchy density: skip some clumps where a slow noise is low (worn patches)
+        const patch = Math.sin(x * 0.11) * Math.cos(z * 0.13) + Math.sin(x * 0.031 + z * 0.027);
+        if (hash(i, j, 3) > 0.62 + patch * 0.3) continue;
+        const fade = Math.min(1, (RADIUS - d) / 6); // shrink toward the edge so the window has no hard line
+        const sc = (0.7 + hash(i, j, 4) * 0.6) * fade;
+        // mown lawn inside the camp, longer grass outside the fence
+        const tall = inCamp(x, z) ? 0.55 + hash(i, j, 6) * 0.35 : 0.85 + hash(i, j, 6) * 0.6;
+        o.position.set(x, -0.07, z); o.rotation.set(0, hash(i, j, 5) * 6.28, 0);
+        o.scale.set(sc, sc * tall, sc); o.updateMatrix(); im.setMatrixAt(n, o.matrix);
+        const dry = hash(i, j, 7);
+        col.setRGB(0.85 + dry * 0.3, 0.9 + dry * 0.15, 0.75 + dry * 0.2 * (dry > 0.8 ? 2 : 0.4));
+        im.setColorAt(n, col);
+        n++;
+      }
+      im.count = n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    };
+    return {
+      update(t: number, cam: Vector3) {
+        wind.value = t;
+        if (!im.visible) return;
+        if (Math.hypot(cam.x - cx, cam.z - cz) > RADIUS * 0.25) rebuild(cam.x, cam.z);
+      },
+      mesh: im,
+    };
+  })();
   for (const t of trunkPos) trees.push({ x: t.x, z: t.z, r: 0.45 * t.s });
   // spatial grid for tree lookups
   const GRID = 10, grid = new Map<string, Circle[]>();
@@ -544,6 +590,7 @@ export function buildCamp(scene: Scene): Camp {
     flagRaise(k: number) { flag.position.y = 1.6 + k * 11.2; flag.visible = k > 0.02; },
     update(_dt, t, cam) {
       sky.position.copy(cam);
+      grassField.update(t, cam);
       const a = flagGeo.attributes.position as BufferAttribute;
       a.setUsage(DynamicDrawUsage);
       for (let v = 0; v < a.count; v++) {

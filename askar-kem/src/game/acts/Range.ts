@@ -169,6 +169,7 @@ export class RangeAct implements Activity {
     (this.flash.material as SpriteMaterial).opacity = 1; this.flash.material.rotation = Math.random() * 6;
     this.flashLight.intensity = 6;
     this.gun.position.z += 0.06;
+    c.camera.updateMatrixWorld(); // the aim set this frame, not last frame's
     this.ray.setFromCamera(new Vector2(0, 0), c.camera);
     const dist = RANGE.dists[this.stage];
     const tg = c.camp.targets.filter(t => t.dist === dist);

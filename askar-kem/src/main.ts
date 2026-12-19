@@ -1322,7 +1322,7 @@ $('bHelp').onclick = () => openHelp();
 $('bMute').onclick = () => { sfx.start(); sfx.setMuted(!sfx.muted); $('bMute').textContent = sfx.muted ? 'SENYAP' : 'BUNYI'; };
 const qBtn = $('bQual');
 const setQ = () => { qBtn.textContent = quality === 'hd' ? 'HD' : 'LITE'; try { localStorage.setItem('askar_q', quality); } catch { /* ignore */ } };
-qBtn.onclick = () => { quality = quality === 'hd' ? 'lite' : 'hd'; setQ(); { const t = scene.getObjectByName('tufts'); if (t) t.visible = quality === 'hd'; } toast(quality === 'hd' ? 'Grafik: HD' : 'Grafik: LITE (lebih laju)'); };
+qBtn.onclick = () => { quality = quality === 'hd' ? 'lite' : 'hd'; setQ();  toast(quality === 'hd' ? 'Grafik: HD' : 'Grafik: LITE (lebih laju)'); };
 setQ();
 $('modal').addEventListener('click', e => { if (e.target === $('modal') && mode !== 'menu' && !modalBody.querySelector('[data-lock]')) closeModal(); });
 

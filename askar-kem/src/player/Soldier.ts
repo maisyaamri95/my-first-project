@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, LatheGeometry, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, Scene, SphereGeometry, Texture, TorusGeometry, Vector2, Vector3,
+  BoxGeometry, BufferGeometry, CapsuleGeometry, CircleGeometry, Float32BufferAttribute, CylinderGeometry, Group, LatheGeometry, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, Scene, SphereGeometry, Texture, TorusGeometry, Vector2, Vector3,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -24,11 +24,11 @@ const M = (o: ConstructorParameters<typeof MeshStandardMaterial>[0]) => new Mesh
 const SHARED = {
   green: M({ color: 0x34402a, roughness: 0.7, normalMap: fabricNormal(), normalScale: new Vector2(0.3, 0.3) }),
   olive: M({ map: oliveTex(), normalMap: fabricNormal(), normalScale: FN, roughness: 0.9 }),
-  iris: M({ color: 0x3b2414, roughness: 0.25 }),
+  iris: M({ color: 0x3b2414, roughness: 0.7 }),
   lid: M({ color: 0x1a1210, roughness: 0.8 }),
   glove: M({ color: 0xf2f0ea, roughness: 0.8 }),
-  eyeW: M({ color: 0xe9e4da, roughness: 0.3 }),
-  pupil: M({ color: 0x1a120c, roughness: 0.2 }),
+  eyeW: M({ color: 0xe2dccf, roughness: 0.45 }),
+  pupil: M({ color: 0x0d0907, roughness: 0.6 }),
   brow: M({ color: 0x15100c, roughness: 0.9 }),
   lip: M({ color: 0x5a3328, roughness: 0.6 }),
   hair: M({ map: hairTex(), color: 0x9a9a9a, roughness: 0.95 }),
@@ -38,6 +38,62 @@ const SHARED = {
   tape: M({ color: 0x23281b, roughness: 0.9 }),
   buckle: M({ color: 0x9a8f6a, metalness: 0.8, roughness: 0.35 }),
 };
+
+// ---------------------------------------------------------------- the sculpted head
+// A sphere pushed into a head shape: smooth gaussian bumps along the surface normal for the brow,
+// nose, cheekbones, lips and chin, and dips for the eye sockets. One mesh, so no seams or balls.
+const HEAD = (() => {
+  const R = 0.105;
+  const G = (x: number, y: number, cx: number, cy: number, sx: number, sy: number) => Math.exp(-((x - cx) ** 2 / (sx * sx) + (y - cy) ** 2 / (sy * sy)));
+  const shape = (d: Vector3): Vector3 => {
+    // base: narrower side to side, taller, the jaw tapering toward the chin
+    let x = d.x * R * 0.86, y = d.y * R * 1.1, z = d.z * R * 0.97;
+    if (y < 0) { const t = Math.min(1, -y / (R * 1.1)); x *= 1 - 0.3 * t * t; z *= 1 - 0.12 * t * t * (d.z < 0 ? 1.6 : 1); }
+    if (d.z < 0) z *= 1.04; // fuller back of the skull
+    const front = Math.min(1, Math.max(0, (d.z - 0.25) / 0.5));
+    const ax = Math.abs(x);
+    let k = 0;
+    // nose: a ridge down the middle that grows toward the tip, with soft wings beside the tip
+    k += 0.021 * G(x, y, 0, -0.026, 0.0085, 0.024) * (0.35 + 0.65 * Math.min(1, Math.max(0, (0.01 - y) / 0.05)));
+    k += 0.006 * G(ax, y, 0.011, -0.043, 0.007, 0.006);
+    k -= 0.004 * G(x, y, 0, -0.052, 0.007, 0.004); // under the nose
+    k += 0.006 * G(ax, y, 0.03, 0.03, 0.026, 0.008); // brow ridge
+    k -= 0.009 * G(ax, y, 0.031, 0.012, 0.014, 0.0095); // eye sockets
+    k += 0.005 * G(ax, y, 0.047, -0.02, 0.022, 0.018); // cheekbones
+    k += 0.004 * G(x, y, 0, -0.06, 0.017, 0.007); // lips
+    k -= 0.0025 * G(x, y, 0, -0.072, 0.014, 0.004); // groove under the lower lip
+    k += 0.006 * G(x, y, 0, -0.093, 0.02, 0.012); // chin
+    const n = new Vector3(x, y, z).normalize();
+    return new Vector3(x, y, z).addScaledVector(n, k * front);
+  };
+  const geo = new SphereGeometry(1, 56, 42);
+  const p = geo.attributes.position, v = new Vector3();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); const o = shape(v); p.setXYZ(i, o.x, o.y, o.z); }
+  geo.computeVertexNormals();
+  // hair cap: same shape, a little larger, only above a hairline that is high at the front and low at the back
+  const hairSrc = new SphereGeometry(1, 40, 30).toNonIndexed();
+  const hp = hairSrc.attributes.position, keep: number[] = [];
+  for (let i = 0; i < hp.count; i += 3) {
+    let ok = true; const tri: number[] = [];
+    for (let j = 0; j < 3; j++) {
+      v.fromBufferAttribute(hp, i + j).normalize();
+      const line = -0.25 + 0.72 * Math.min(1, Math.max(0, (v.z + 0.05) / 0.7)) - 0.06 * Math.max(0, Math.abs(v.x) - 0.6); // y threshold on the unit sphere
+      if (v.y < line) ok = false;
+      const o = shape(v).multiplyScalar(1.035); tri.push(o.x, o.y + 0.002, o.z);
+    }
+    if (ok) keep.push(...tri);
+  }
+  const hair = new BufferGeometry(); hair.setAttribute('position', new Float32BufferAttribute(keep, 3));
+  const huv: number[] = []; for (let i = 0; i < keep.length; i += 3) huv.push(keep[i] * 6 + 0.5, keep[i + 1] * 6 + keep[i + 2] * 3);
+  hair.setAttribute('uv', new Float32BufferAttribute(huv, 2)); hair.computeVertexNormals();
+  /** z of the face surface at (x, y) relative to the skull centre */
+  const front = (x: number, y: number): number => {
+    let best = 0, bd = 1e9;
+    for (let i = 0; i < p.count; i++) { const z = p.getZ(i); if (z <= 0) continue; const dd = (p.getX(i) - x) ** 2 + (p.getY(i) - y) ** 2; if (dd < bd) { bd = dd; best = z; } }
+    return best;
+  };
+  return { geo, hair, front };
+})();
 
 /** A soldier in field uniform: camo shirt and trousers, beret, black boots. */
 export class Soldier {
@@ -116,38 +172,28 @@ export class Soldier {
     this.tab = new Mesh(new BoxGeometry(0.05, 0.075, 0.015), new MeshStandardMaterial({ color: 0x2a3020, roughness: 0.8 }));
     this.tab.position.set(0, 0.42, 0.158); this.tab.visible = false; this.torso.add(this.tab);
 
-    // head: skull, cheekbones, jaw and chin, sculpted nose, lips, lidded eyes, ears, cropped hair
+    // head: one smooth sculpted mesh (brow, eye sockets, nose, cheekbones, lips, chin), then eyes, brows, ears and hair
     this.head.position.y = 0.62;
-    const neck = new Mesh(new CylinderGeometry(0.05, 0.06, 0.13, 14), skinM); neck.position.y = 0.03; this.head.add(neck);
-    const skull = new Mesh(new SphereGeometry(0.106, 28, 20), skinM); skull.scale.set(0.9, 1.06, 0.96); skull.position.y = 0.185; skull.castShadow = true; this.head.add(skull);
-    // lower face: jaw narrows to a chin
-    const jawProf = [[0.0, -0.06], [0.03, -0.058], [0.05, -0.045], [0.07, -0.015], [0.082, 0.02], [0.085, 0.06], [0.0, 0.07]].map(([r, y]) => new Vector2(r, y));
-    const jaw = new Mesh(new LatheGeometry(jawProf, 20), skinM); jaw.scale.set(1, 1, 0.98); jaw.position.set(0, 0.13, 0.012); this.head.add(jaw);
-    const chin = new Mesh(new SphereGeometry(0.03, 12, 10), skinM); chin.scale.set(1.15, 0.7, 0.5); chin.position.set(0, 0.088, 0.052); this.head.add(chin);
-    // brow ridge and cheekbones
-    const ridge = new Mesh(new CapsuleGeometry(0.016, 0.07, 4, 10).rotateZ(Math.PI / 2), skinM); ridge.scale.set(1, 0.7, 0.6); ridge.position.set(0, 0.212, 0.086); this.head.add(ridge);
-    // nose: bridge, rounded tip and nostril wings
-    const bridge = new Mesh(new BoxGeometry(0.018, 0.05, 0.02), skinM); bridge.position.set(0, 0.178, 0.098); bridge.rotation.x = -0.32; this.head.add(bridge);
-    const tip = new Mesh(new SphereGeometry(0.0115, 12, 10), skinM); tip.scale.set(1.1, 0.9, 0.85); tip.position.set(0, 0.157, 0.108); this.head.add(tip);
-    // upper and lower lip
-    const lipU = new Mesh(new CapsuleGeometry(0.0065, 0.028, 3, 8).rotateZ(Math.PI / 2), SHARED.lip); lipU.scale.set(1, 0.6, 0.6); lipU.position.set(0, 0.123, 0.094); this.head.add(lipU);
-    const lipL = new Mesh(new CapsuleGeometry(0.0075, 0.024, 3, 8).rotateZ(Math.PI / 2), SHARED.lip); lipL.scale.set(1, 0.7, 0.6); lipL.position.set(0, 0.114, 0.092); this.head.add(lipL);
+    const neck = new Mesh(new CylinderGeometry(0.05, 0.058, 0.13, 16), skinM); neck.position.y = 0.04; this.head.add(neck);
+    const HY = 0.18; // skull centre height inside the head group
+    const skull = new Mesh(HEAD.geo, skinM); skull.position.y = HY; skull.castShadow = true; this.head.add(skull);
     for (const sx of [-1, 1]) {
-      const cheek = new Mesh(new SphereGeometry(0.028, 12, 10), skinM); cheek.scale.set(1.2, 0.7, 0.45); cheek.position.set(sx * 0.05, 0.168, 0.066); this.head.add(cheek);
-      const wing = new Mesh(new SphereGeometry(0.009, 8, 6), skinM); wing.scale.set(1, 0.8, 1); wing.position.set(sx * 0.012, 0.151, 0.1); this.head.add(wing);
-      const ear = new Mesh(new SphereGeometry(0.027, 12, 10), skinM); ear.scale.set(0.42, 1, 0.72); ear.position.set(sx * 0.097, 0.175, -0.008); ear.rotation.y = sx * 0.3; this.head.add(ear);
-      // eye: white, brown iris, pupil, then a skin upper lid and a dark lash line
-      const ex = sx * 0.033, ey = 0.193;
-      const eyeW = new Mesh(new SphereGeometry(0.0135, 12, 10), SHARED.eyeW); eyeW.scale.set(1.35, 0.72, 0.6); eyeW.position.set(ex, ey, 0.091); this.head.add(eyeW);
-      const iris = new Mesh(new SphereGeometry(0.0072, 10, 8), SHARED.iris); iris.scale.set(1, 1, 0.5); iris.position.set(ex, ey, 0.0985); this.head.add(iris);
-      const pupil = new Mesh(new SphereGeometry(0.0034, 8, 6), SHARED.pupil); pupil.position.set(ex, ey, 0.1012); this.head.add(pupil);
-      const lid = new Mesh(new SphereGeometry(0.0155, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.42), skinM); lid.scale.set(1.3, 0.75, 0.7); lid.position.set(ex, ey + 0.0035, 0.0905); lid.rotation.x = 0.55; this.head.add(lid);
-      const lash = new Mesh(new TorusGeometry(0.0145, 0.0016, 4, 12, Math.PI), SHARED.lid); lash.scale.set(1.3, 0.55, 1); lash.position.set(ex, ey + 0.001, 0.0985); this.head.add(lash);
-      const brow = new Mesh(new CapsuleGeometry(0.0045, 0.03, 3, 6).rotateZ(Math.PI / 2), SHARED.brow); brow.position.set(sx * 0.036, 0.218, 0.095); brow.rotation.z = sx * -0.14; this.head.add(brow);
+      // ears: flattened, set against the side of the skull
+      const ear = new Mesh(new SphereGeometry(0.027, 16, 12), skinM); ear.scale.set(0.16, 1, 0.62); ear.position.set(sx * 0.088, HY - 0.006, -0.012); ear.rotation.set(0.12, sx * 0.35, 0); this.head.add(ear);
+      // eye: white set into the socket, iris and pupil just proud of it, a thin dark lash line along the top
+      const ex = sx * 0.031, ey = HY + 0.012, ez = HEAD.front(ex, 0.012);
+      const eyeW = new Mesh(new SphereGeometry(0.012, 14, 10), SHARED.eyeW); eyeW.scale.set(1.25, 0.62, 0.5); eyeW.position.set(ex, ey, ez - 0.004); this.head.add(eyeW);
+      const iris = new Mesh(new CircleGeometry(0.0062, 16), SHARED.iris); iris.position.set(ex, ey, ez + 0.0034); this.head.add(iris);
+      const pupil = new Mesh(new CircleGeometry(0.0028, 12), SHARED.pupil); pupil.position.set(ex, ey, ez + 0.0038); this.head.add(pupil);
+      const lash = new Mesh(new TorusGeometry(0.0145, 0.0012, 4, 14, Math.PI), SHARED.lid); lash.scale.set(1.05, 0.42, 1); lash.position.set(ex, ey - 0.0005, ez + 0.0026); this.head.add(lash);
+      // brows: flat strips lying on the brow ridge
+      const brow = new Mesh(new BoxGeometry(0.03, 0.0055, 0.004), SHARED.brow);
+      brow.position.set(sx * 0.033, HY + 0.03, HEAD.front(sx * 0.033, 0.03) + 0.001); brow.rotation.set(-0.25, sx * -0.35, sx * -0.1); this.head.add(brow);
     }
-    // cropped hair: a cap over the crown, faded sides
-    const hair = new Mesh(new SphereGeometry(0.109, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), SHARED.hair);
-    hair.scale.set(0.93, 1.03, 1.05); hair.position.set(0, 0.19, -0.008); hair.rotation.x = -0.42; this.head.add(hair);
+    // lips: a slightly darker band, flat on the face
+    const lip = new Mesh(new BoxGeometry(0.03, 0.006, 0.003), SHARED.lip); lip.position.set(0, HY - 0.06, HEAD.front(0, -0.06) + 0.0005); lip.rotation.x = 0.25; this.head.add(lip);
+    // cropped hair: the top and back of the skull, slightly larger than the head
+    const hair = new Mesh(HEAD.hair, SHARED.hair); hair.position.y = HY; this.head.add(hair);
     // beret: soft crown pulled down to the right, leather band, badge over the left eye
     const berProf = [[0.106, 0], [0.118, 0.009], [0.137, 0.022], [0.147, 0.038], [0.143, 0.053], [0.122, 0.065], [0.07, 0.072], [0, 0.074]].map(([r, y]) => new Vector2(r, y));
     const ber = new Mesh(new LatheGeometry(berProf, 28), beretM);

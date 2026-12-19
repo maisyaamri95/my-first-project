@@ -368,13 +368,20 @@ export function grassNormal(): Texture {
 /** a grass tuft card: alpha-cut blades for instanced clumps */
 export function tuftTex(): Texture {
   return cached('tuft', () => {
-    const r = rng(17);
-    const t = tex(canvas(128, 128, c => {
-      for (let i = 0; i < 40; i++) {
-        const x = 20 + r() * 88, h = 50 + r() * 70, lean = (r() - 0.5) * 30;
-        const g = c.createLinearGradient(0, 128, 0, 128 - h);
-        g.addColorStop(0, '#2c4418'); g.addColorStop(1, r() < 0.3 ? '#a3a85a' : '#6f9a3a');
-        c.fillStyle = g; c.beginPath(); c.moveTo(x - 2.5, 128); c.quadraticCurveTo(x + lean * 0.3, 128 - h * 0.6, x + lean, 128 - h); c.quadraticCurveTo(x + lean * 0.3 + 1, 128 - h * 0.6, x + 2.5, 128); c.fill();
+    const r = rng(17), W = 256, H = 256;
+    const t = tex(canvas(W, H, c => {
+      // thin tapering blades, darker and denser at the root, some bent over, a few dry ones
+      // blades bunch toward the middle of the card and fan outward, so no card edge or solid root strip shows
+      for (let i = 0; i < 110; i++) {
+        const off = ((r() + r() + r()) / 3 - 0.5) * 2; // -1..1, peaked at 0
+        const x = W / 2 + off * W * 0.36, h = 70 + r() * 180, lean = off * 60 * (h / 250) + (r() - 0.5) * 30, w = 1.1 + r() * 1.8;
+        const dry = r() < 0.12, g = c.createLinearGradient(0, H, 0, H - h);
+        g.addColorStop(0, '#3d5a22'); g.addColorStop(0.45, dry ? '#7d7a3e' : '#46702a'); g.addColorStop(1, dry ? '#b8ad6a' : r() < 0.5 ? '#7fae45' : '#62913a');
+        c.fillStyle = g; c.beginPath();
+        c.moveTo(x - w, H);
+        c.quadraticCurveTo(x - w * 0.5 + lean * 0.35, H - h * 0.55, x + lean, H - h);
+        c.quadraticCurveTo(x + w * 0.5 + lean * 0.35, H - h * 0.55, x + w, H);
+        c.fill();
       }
     }));
     return t;

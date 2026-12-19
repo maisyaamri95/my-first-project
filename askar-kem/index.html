@@ -85,10 +85,10 @@ body.in-act:not(.act-free) #tr #mini{display:none}
 .act-range .bar-l{position:absolute;top:80px;left:50%;transform:translateX(-50%)}
 .act-range .hint{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);width:90vw}
 #rgSpot{position:absolute;right:12px;bottom:12px;width:150px;height:150px;border-radius:12px;border:3px solid rgba(12,14,10,.8)}
-.xhair{position:absolute;left:50%;top:50%;width:26px;height:26px;transform:translate(-50%,-50%);opacity:0}
+.xhair{position:fixed;left:50%;top:50%;width:26px;height:26px;transform:translate(-50%,-50%);opacity:0;pointer-events:none}
 .xhair.on{opacity:1}.xhair::before,.xhair::after{content:"";position:absolute;background:rgba(255,255,255,.85)}
 .xhair::before{left:12px;top:0;width:2px;height:26px}.xhair::after{top:12px;left:0;height:2px;width:26px}
-.scope{position:absolute;inset:0;opacity:0;transition:opacity .15s;background:radial-gradient(circle at 50% 50%,transparent 0 23vmin,rgba(0,0,0,.92) 24vmin)}
+.scope{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .15s;background:radial-gradient(circle at 50% 50%,#e8352a 0 2px,transparent 2.5px),linear-gradient(#111,#111) 50% 50%/1.5px 22vmin no-repeat,linear-gradient(#111,#111) 50% 50%/22vmin 1.5px no-repeat,radial-gradient(circle at 50% 50%,transparent 0 23vmin,rgba(0,0,0,.92) 24vmin)}
 .scope.on{opacity:1}
 .scope::before{content:"";position:absolute;left:50%;top:50%;width:7vmin;height:7vmin;border-radius:50%;border:3px solid #111;transform:translate(-50%,-50%);box-shadow:0 0 0 1px rgba(255,255,255,.15)}
 .scope::after{content:"";position:absolute;left:50%;top:50%;width:46vmin;height:46vmin;border-radius:50%;border:2px solid rgba(0,0,0,.6);transform:translate(-50%,-50%)}
@@ -137,6 +137,13 @@ body.touch #speedo{position:static;padding:6px 12px;min-width:110px}body.touch #
 body:not(.touch) #joy,body:not(.touch) #tRun,body:not(.touch) #tAct{display:none!important}
 body.in-act:not(.act-free) #joy,body.in-act #tRun,body.in-act #tAct{display:none!important}
 body.touch.in-act.act-free #tRun{display:block!important}
+/* touch: keep the action prompt above the HORMAT / LARI buttons, and the act pad above LARI when free movement is on */
+body.touch #prompt{bottom:178px;max-width:calc(100vw - 32px)}
+body.touch.in-act.act-free #pad{bottom:112px;max-width:calc(100vw - 180px)}
+@media (max-width:700px),(max-height:460px){body.in-act.act-free #tr #mini{display:none}}
+body.touch.in-act.act-free #actHud .hint{max-width:calc(100vw - 340px);margin-left:auto;margin-right:auto}
+@media (max-width:700px){body.touch.in-act.act-free #actHud .hint{max-width:none}}
+@media (max-height:460px){body.touch #prompt{bottom:150px;max-width:calc(100vw - 300px)}body.touch.in-act.act-free #pad{bottom:96px}}
 body.touch #lcol{width:190px}
 body.touch #hStats{display:none}
 body.touch #mini{width:104px;height:104px}

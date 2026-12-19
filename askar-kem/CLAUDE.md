@@ -193,8 +193,12 @@ The camp, units and names are fictional, with no official crests. The UI languag
 
 ## Phase 10: realism pass + the player's own emblems
 - `Textures.ts` helpers: `noise2(size, base, octaves, seed)` (tileable value noise) and `normalTex(height, w, h, strength)` (normal map, NoColorSpace).
-- Ground: 512 px grass with blades + `grassNormal`; `onBeforeCompile` samples the grass map at two large world scales to tint patches (hides tiling). Instanced grass tufts (`tufts`, crossed alpha cards, ~6000 on open grass); hidden in LITE.
+- Ground: 512 px grass with blades + `grassNormal`; `onBeforeCompile` samples the grass map at two large world scales to tint patches (hides tiling).
+- 3D grass (`grassField` in Camp.ts, mesh `grass`): clumps of 3 crossed alpha cards (`tuftTex`) on a hashed world grid within 30 m of the camera (16 m in LITE, chosen at load), rebuilt when the camera moves a quarter radius. Wind sway in the vertex shader (`uWind`), lighter tips via instance colour, mown lawn inside camp and longer grass outside, patchy density, edge fade.
 - Buildings: 1024×512 plaster walls (damp band, sill streaks, glass louvres) + `plasterNormal`; zinc roofs with rust runs + `roofNormal` corrugation.
 - Uniform: 512 px digital celoreng with twill ribs + shared `fabricNormal`. New dress `kerja` (olive work dress, `oliveTex`, beret) for kelas and some NPCs (officers 12–14 and every 4th).
-- Beret: lathe-shaped wool crown with `feltTex`/`feltNormal`. Skin: `skinTex` + `skinNormal`. Face: lathe jaw, chin, brow ridge, nose bridge/tip/wings, two lips, eyes with iris, pupil, lid and lash line, cropped hair texture.
+- Beret: lathe-shaped wool crown with `feltTex`/`feltNormal`. Skin: `skinTex` + `skinNormal`.
+- Face: `HEAD` in Soldier.ts is one sculpted sphere (gaussian bumps along the normal for brow, nose, cheekbones, lips and chin; dips for eye sockets; tapered jaw), shared by all soldiers. `HEAD.front(x, y)` gives the face surface z for placing eyes (white + flat iris/pupil discs + lash line), brows and the lip band. `HEAD.hair` is a cap cut from the same shape above a hairline. No separate balls on the face.
+- Range fix: `.xhair` and `.scope` are `position:fixed` (the act HUD is offset below the menu bar, which put the reticle 33 px below the real aim point); the scope has a red centre dot and fine cross; `fire()` calls `camera.updateMatrixWorld()` before raycasting.
+- Touch layout: `#prompt` sits above HORMAT/LARI; in act-free acts (rondaan) the pad sits above LARI and the minimap is hidden on small screens.
 - **Own emblems** (`Emblems.ts`: `setOwn`, `loadOwn`, `ownSlots`): Fail Peribadi lets the player pick images from their own device for the camp crest (`kem`) and the current kor's formation patch (`f:<kor>`). They are scaled to 512 px and stored in localStorage `askar_lambang` only; never shipped in the game files. `loadOwn()` redraws cached textures and `<img data-emb>` elements. The built-in emblems stay fictional.
