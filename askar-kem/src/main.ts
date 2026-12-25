@@ -1902,6 +1902,7 @@ function frame(now: number): void {
   }
   toastT -= dt; if (toastT <= 0) toastEl.classList.remove('on');
 
+  Soldier.eye.copy(camera.position);
   if (quality === 'hd') composer.render(dt); else renderer.render(scene, camera);
   input.endFrame();
 }
@@ -1917,7 +1918,7 @@ function frame(now: number): void {
   setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; },
   vehicles, town, enterVehicle, exitVehicle, get driving() { return driving; }, get mission() { return mission; }, startMission: (id: string) => startMission(MISSIONS.find(m => m.id === id)!), openHQ, openCareer, openOps,
   doSalute, get salutePrompt() { return salutePrompt; }, get cer() { return cer; }, openSchedule, openFile,
-  findAction: () => action?.text,
+  findAction: () => action?.text, Soldier,
 };
 
 $('loading').hidden = true;

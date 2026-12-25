@@ -1,7 +1,8 @@
 // The Blender-made models (blender/*.py). They ship inside the script as base64, so nothing extra is fetched at run time.
 import { Color, Group, Mesh, MeshStandardMaterial, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { vehCamoTex } from './Textures';
+import { loadTekstur, vehCamoTex } from './Textures';
+import { loadOrang } from '../player/Orang';
 
 const store = new Map<string, Group>();
 export type ModelId = 'ambulans' | 'bot' | 'grenad' | 'heli' | 'kebal' | 'lori' | 'menara' | 'meriam' | 'mortar' | 'roket' | 'senapang' | 'trek' | 'x4' | 'x8' | 'kapcai' | 'skuter' | 'kereta';
@@ -23,8 +24,12 @@ const paintOf = (c: number) => { let m = paints.get(c); if (!m) paints.set(c, m 
 
 /** decode and parse every model; progress goes 0..1 */
 export async function loadModels(progress: (k: number) => void): Promise<void> {
-  const FILES = (await import('./ModelData')).default;
-  const loader = new GLTFLoader(), all = Object.entries(FILES); let n = 0;
+  const data = await import('./ModelData'); progress(0.15);
+  let a = 0, b = 0, c = 0; const step = () => progress(0.15 + 0.35 * a + 0.3 * b + 0.2 * c);
+  await Promise.all([loadModelsFrom(data.MODELS, k => { a = k; step(); }), loadOrang(data.ORANG, k => { b = k; step(); }), loadTekstur(data.TEKSTUR, k => { c = k; step(); })]);
+}
+async function loadModelsFrom(files: Record<string, string>, progress: (k: number) => void): Promise<void> {
+  const loader = new GLTFLoader(), all = Object.entries(files); let n = 0;
   await Promise.all(all.map(async ([path, url]) => {
     const bin = atob(url.slice(url.indexOf(',') + 1)), buf = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);

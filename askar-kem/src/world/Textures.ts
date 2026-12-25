@@ -463,3 +463,15 @@ export function litterTex(): Texture {
     return t;
   });
 }
+
+// ------------------------------------------------------------------ textures baked in Blender (src/assets/tekstur)
+const baked = new Map<string, Texture>();
+export async function loadTekstur(files: Record<string, string>, progress: (k: number) => void): Promise<void> {
+  const all = Object.entries(files); let n = 0; if (!all.length) progress(1);
+  await Promise.all(all.map(async ([k, url]) => {
+    const name = k.split('/').pop()!.replace(/\.\w+$/, ''), im = new Image(); im.src = url; await im.decode();
+    const t = new Texture(im); t.wrapS = t.wrapT = RepeatWrapping; t.colorSpace = /_(n|r|ao)$/.test(name) ? '' : SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; baked.set(name, t); progress(++n / all.length);
+  }));
+}
+/** a baked texture; repeat makes an own copy that shares the image */
+export function tekstur(name: string, repeat?: [number, number]): Texture { const t = baked.get(name); if (!t) throw new Error('tekstur ' + name); if (!repeat) return t; const c = t.clone(); c.repeat.set(...repeat); c.needsUpdate = true; return c; }
