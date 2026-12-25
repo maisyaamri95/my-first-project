@@ -32,10 +32,19 @@ export function drawInsignia(cv: HTMLCanvasElement, path: Path, rank: number): v
   if (path === 'pegawai') {
     if (rank === 0) { g.fillStyle = '#f2f0e8'; g.fillRect(W * 0.22, H * 0.72, W * 0.56, H * 0.1); return; }
     if (rank <= 3) for (let i = 0; i < rank; i++) star(g, cx, H * 0.78 - i * H * 0.26, W * 0.13);
-    else { emblem(g, cx, H * 0.62, W * 0.15); if (rank === 5) star(g, cx, H * 0.24, W * 0.12); }
+    else if (rank <= 6) { emblem(g, cx, H * 0.7, W * 0.14); for (let i = 0; i < rank - 4; i++) star(g, cx, H * 0.4 - i * H * 0.24, W * 0.11); }
+    else {
+      // generals: a red slide, crossed sword and baton, and one to four stars
+      g.fillStyle = '#6a1a1e'; g.beginPath(); g.roundRect(W * 0.22, 2, W * 0.56, H - 4, 8); g.fill();
+      g.strokeStyle = '#e8c547'; g.lineWidth = W * 0.035; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(cx - W * 0.13, H * 0.92); g.lineTo(cx + W * 0.13, H * 0.66); g.moveTo(cx + W * 0.13, H * 0.92); g.lineTo(cx - W * 0.13, H * 0.66); g.stroke();
+      g.fillStyle = '#e8c547';
+      for (let i = 0; i < rank - 6; i++) star(g, cx, H * 0.54 - i * H * 0.15, W * 0.085);
+    }
   } else {
     if (rank <= 1) { g.fillStyle = '#c9ccd4'; g.font = `700 ${Math.round(W * 0.14)}px Chakra Petch`; g.textAlign = 'center'; g.fillText(rank ? 'PBT' : 'RKT', cx, H * 0.56); return; }
     if (rank === 6) { emblem(g, cx, H * 0.48, W * 0.16); return; }
+    if (rank === 7) { g.strokeStyle = '#e8c547'; g.lineWidth = W * 0.03; g.beginPath(); g.arc(cx, H * 0.5, W * 0.2, 0, Math.PI * 2); g.stroke(); emblem(g, cx, H * 0.5, W * 0.12); return; }
     const n = Math.min(3, rank - 1);
     for (let i = 0; i < n; i++) chevron(g, cx, H * 0.3 + i * H * 0.2, W * 0.22);
     if (rank === 5) emblem(g, cx, H * 0.13, W * 0.08);
