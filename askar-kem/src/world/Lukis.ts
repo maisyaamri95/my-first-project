@@ -1,0 +1,9 @@
+// Small helpers for drawn pictures: cached canvases as textures, and slides with a title.
+import { CanvasTexture, SRGBColorSpace, type Texture } from 'three';
+export const canvas = (w: number, h: number): HTMLCanvasElement => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const simpan = new Map<string, Texture>();
+export function tex(key: string, buat: () => HTMLCanvasElement): Texture { let t = simpan.get(key); if (!t) { t = new CanvasTexture(buat()); t.colorSpace = SRGBColorSpace; t.anisotropy = 4; simpan.set(key, t); } return t; }
+/** a screen, banner or board with a title and a line under it */
+export function teksCanvas(tajuk: string, sub = '', bg = '#1c3a2c', fg = '#f2efe2'): Texture {
+  return tex(`slaid|${tajuk}|${sub}|${bg}`, () => { const c = canvas(768, 432), g = c.getContext('2d')!; g.fillStyle = bg; g.fillRect(0, 0, 768, 432); g.strokeStyle = fg; g.globalAlpha = 0.5; g.lineWidth = 6; g.strokeRect(16, 16, 736, 400); g.globalAlpha = 1; g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; const w = tajuk.split(' '), baris: string[] = ['']; let s = 84; g.font = `700 ${s}px "Barlow Semi Condensed", "Arial Narrow", sans-serif`; for (const k of w) { const u = (baris[baris.length - 1] + ' ' + k).trim(); if (g.measureText(u).width > 660 && baris[baris.length - 1]) baris.push(k); else baris[baris.length - 1] = u; } while (s > 30 && (Math.max(...baris.map(b => g.measureText(b).width)) > 680 || baris.length * s * 1.08 > 270)) { s -= 4; g.font = `700 ${s}px "Barlow Semi Condensed", "Arial Narrow", sans-serif`; } baris.forEach((b, i) => g.fillText(b, 384, 190 + (i - (baris.length - 1) / 2) * s * 1.08)); if (sub) { let q = 38; g.font = `500 ${q}px "Barlow Semi Condensed", sans-serif`; while (q > 16 && g.measureText(sub).width > 680) { q -= 2; g.font = `500 ${q}px "Barlow Semi Condensed", sans-serif`; } g.globalAlpha = 0.85; g.fillText(sub, 384, 368); } return c; });
+}

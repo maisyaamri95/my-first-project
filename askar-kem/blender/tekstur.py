@@ -43,8 +43,12 @@ save('zink', mix(np.array([.86, .88, .89]) * (.9 + .12 * w)[..., None], rgb(0x8a
 b, i, *_ = bond(4, 4, .006, 0)
 save('jubin', mix(np.array([.55, .53, .5]), ones * (.86 + .06 * i + .07 * mid)[..., None] * [1, .985, .955], b), b, 2, .62 - .36 * b + .08 * mid)
 # timber planks, neutral brown
-b, i, u, v = bond(1, 6, .004, .37); grain = fbm(11, 1.4, 2, 999, 1, 14)
-save('kayu', mix(rgb(0x2a1a10), mix(rgb(0x7d5433), rgb(0xa97a4c), st(grain * .7 + i * .4, .2, .9)), b) * (.9 + .16 * fine)[..., None], b * 1.2 + grain * .5, 2.6, .6 + .22 * grain)
+r = np.floor(Y * 5); i = np.random.default_rng(9).random(5)[r.astype(int)]; v = (Y * 5) % 1; b = st(np.minimum(v, 1 - v) / 5, .0008, .0032); u = (X + np.random.default_rng(4).random(5)[r.astype(int)]) % 1; b = b * (.55 + .45 * st(np.minimum(u, 1 - u), .0006, .002)); grain = fbm(11, 1.1, 2, 999, 1, 22); knot = fbm(15, 2.0, 2, 60, 1, 5)
+save('kayu', mix(rgb(0x4a3322), mix(rgb(0x8d6a49), rgb(0xb89469), st(grain * .62 + knot * .3 + i * .22, .25, .9)), b) * (.93 + .12 * fine)[..., None], b * .7 + grain * .35, 1.8, .5 + .2 * grain)
+# smooth painted wall for clean rooms, and beach sand
+save('cat', ones * (.955 + .03 * (fine - .5) + .02 * (big - .5))[..., None], fine * .5 + mid * .15, .7, .62 + .08 * mid)
+rip = np.sin((Y + .035 * (fbm(41, 2.2, 1, 30) - .5) * 4) * math.tau * 11 + fbm(42, 2.0, 2) * 5) * .5 + .5; grit = fbm(43, .1, 80)
+save('pasir', mix(rgb(0xb9a67f), rgb(0xe2d3ae), st(rip * .35 + mid * .45 + big * .3, .2, .9)) * (.86 + .24 * grit)[..., None], rip * .55 + grit * .3 + mid * .4, 2.6, .94 - .06 * mid)
 # asphalt: aggregate, worn patches, tar lines
 agg = fbm(12, .05, 90); wear = .25 + .3 * st(big * .3 + mid * .7, .3, .8); tar = st(1 - abs(fbm(13, 2.6, 2) - .5) * 80, .3, 1) * st(fbm(14, 2.4, 1), .55, .7)
 save('asfalt', (mix([.255, .255, .26], [.40, .395, .38], wear * .7) * (.72 + .56 * agg)[..., None]) * (1 - .55 * tar)[..., None], agg * .8 + mid * .3 - tar * .4, 2.6, .92 - .18 * wear - .3 * tar)
@@ -65,8 +69,8 @@ def strokes(n, l, wd, cols, seed, base, blur=0, curl=0):
 g, gh = strokes(26000, 13, 1.3, [(92, 128, 48), (108, 140, 54), (78, 112, 42), (128, 146, 66), (150, 146, 84)], 5, (48, 62, 26), curl=.4)
 save('rumput', g * (.86 + .28 * big)[..., None], gh, 3.4, .9 + 0 * mid)
 clod = fbm(20, 1.9, 5); peb = st(fbm(21, .9, 14), .7, .78)
-save('tanah', mix(mix(rgb(0x7a5234), rgb(0x9a6f49), st(clod, .3, .8)), rgb(0xa89c8a), peb * .6) * (.86 + .26 * fine)[..., None], clod * 1.4 + peb * .7 + fine * .2, 5, .95 - .25 * st(1 - clod, .55, .8))
-f, fh = strokes(5200, 24, 7, [(112, 78, 44), (134, 96, 54), (88, 60, 36), (150, 112, 62), (74, 78, 38), (96, 66, 38)], 8, (44, 32, 20), curl=.7)
+save('tanah', mix(mix(rgb(0x67503c), rgb(0x8f755a), st(clod, .3, .8)), rgb(0xa39a8b), peb * .6) * (.86 + .26 * fine)[..., None], clod * 1.4 + peb * .7 + fine * .2, 5, .95 - .25 * st(1 - clod, .55, .8))
+f, fh = strokes(5200, 24, 7, [(104, 80, 50), (122, 96, 60), (80, 60, 41), (136, 110, 70), (80, 78, 44), (92, 70, 46), (98, 82, 58)], 8, (42, 33, 22), curl=.7)
 save('hutan', f * (.8 + .35 * mid)[..., None], fh, 4.6, .88 + .1 * mid)
 ridge = fbm(33, 1.3, 3, 999, 1, 5); lich = st(fbm(34, 2.2, 3), .62, .8)
 save('kulit', mix(ones * (.42 + .75 * st(ridge, .25, .8))[..., None], np.array([.82, .9, .74]), lich * .45) * (.9 + .2 * fine)[..., None], ridge * 1.5 + fine * .15, 4.5, .95 + 0 * mid)

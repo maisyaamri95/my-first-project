@@ -1,5 +1,5 @@
 // Trees with two levels of detail: full Blender models near the camera, pictures of the same trees further away.
-import { BufferAttribute, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Scene, Vector3, BufferGeometry, type WebGLProgramParametersWithUniforms } from 'three';
+import { BackSide, BufferAttribute, ClampToEdgeWrapping, Color, CylinderGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Scene, Vector3, BufferGeometry, type WebGLProgramParametersWithUniforms } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mentah } from './Models';
 import { tekstur } from './Textures';
@@ -28,19 +28,35 @@ function apung(g: BufferGeometry): BufferGeometry { const r = g.clone(); for (co
 let daunM: MeshStandardMaterial | null = null;
 /** the shared leaf material (atlas 2x2: rain tree spray, broadleaf, palm frond, banana) */
 export function daunMat(): MeshStandardMaterial { if (!daunM) { daunM = new MeshStandardMaterial({ map: tekstur('daun'), alphaTest: 0.42, vertexColors: true, side: DoubleSide, roughness: 0.8, color: 0xc4d0b0 }); leafy(daunM, true, 'daun'); } return daunM; }
-/** clipped hedges and shrubs: many small leaf cards standing out of boxes [x, y, z, w, h, d] */
+/** clipped hedges (boxes [x, y, z, w, h, d]) or, with a 7th value, natural round shrubs of that size: many small leaf cards */
 export function semak(boxes: number[][], density = 26, size = 0.34, tint = 0x9fc070): Mesh {
   let seed = 11; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; const P: number[] = [], N: number[] = [], U: number[] = [], C: number[] = [], I: number[] = [], base = new Color(tint), n = new Vector3(), t = new Vector3(), b = new Vector3(), c = new Vector3();
-  for (const [x, y, z, w, h, d] of boxes) {
-    const faces: [number, number, number, number][] = [[w * d, 0, 1, 0], [w * h, 0, 0, 1], [w * h, 0, 0, -1], [h * d, 1, 0, 0], [h * d, -1, 0, 0]];
-    for (const [area, nx, ny, nz] of faces) for (let i = 0; i < area * density; i++) {
-      c.set(x + (nx ? nx * w / 2 : (r() - 0.5) * w), y + (ny ? h : r() * h), z + (nz ? nz * d / 2 : (r() - 0.5) * d)); n.set(nx + (r() - 0.5) * 1.3, ny + (r() - 0.2) * 0.9, nz + (r() - 0.5) * 1.3).normalize(); t.set(r() - 0.5, r() - 0.5, r() - 0.5).cross(n).normalize(); b.crossVectors(n, t);
+  const kad = (nx: number, ny: number, nz: number, y: number, h: number) => {
+      n.set(nx + (r() - 0.5) * 1.3, ny + (r() - 0.2) * 0.9, nz + (r() - 0.5) * 1.3).normalize(); t.set(r() - 0.5, r() - 0.5, r() - 0.5).cross(n).normalize(); b.crossVectors(n, t);
       const q = size * (0.7 + r() * 0.7), k = P.length / 3, lit = 0.62 + r() * 0.5, low = 0.6 + 0.4 * (c.y - y) / h;
       for (const [u, v] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) { P.push(c.x + (t.x * u + b.x * (v - 0.5)) * q, c.y + (t.y * u + b.y * (v - 0.5)) * q, c.z + (t.z * u + b.z * (v - 0.5)) * q); N.push(nx * 0.7 + n.x * 0.3, ny * 0.7 + 0.3, nz * 0.7 + n.z * 0.3); U.push(0.5 + (u + 0.5) * 0.5, 0.5 + v * 0.5); C.push(base.r * lit * low, base.g * lit * low, base.b * lit * low); } I.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  };
+  for (const [x, y, z, w, h, d, bulat] of boxes) {
+    if (bulat) { const luas = 1.1 * (w * h + w * d + h * d); for (let i = 0; i < luas * density; i++) { const a = r() * 6.2832, el = Math.asin(Math.min(1, r() * 1.05)), k = 0.72 + r() * 0.34 + Math.sin(a * 3 + x) * 0.1, nx = Math.cos(a) * Math.cos(el), ny = Math.sin(el), nz = Math.sin(a) * Math.cos(el); c.set(x + nx * w / 2 * k, Math.max(0.05, y + ny * h * k), z + nz * d / 2 * k); kad(nx, ny, nz, y, h); } continue; }
+    const faces: [number, number, number, number][] = [[w * d, 0, 1, 0], [w * h, 0, 0, 1], [w * h, 0, 0, -1], [h * d, 1, 0, 0], [h * d, -1, 0, 0]];
+    for (const [area, nx, ny, nz] of faces) for (let i = 0; i < area * density; i++) {
+      c.set(x + (nx ? nx * w / 2 : (r() - 0.5) * w), y + (ny ? h : r() * h), z + (nz ? nz * d / 2 : (r() - 0.5) * d)); kad(nx, ny, nz, y, h);
     }
   }
   const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(N), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(U), 2)); g.setAttribute('color', new BufferAttribute(new Float32Array(C), 3)); g.setIndex(I);
   const m = new Mesh(g, daunMat()); m.castShadow = true; m.receiveShadow = true; return m;
+}
+/** ferns: fans of arching fronds [x, z, size] */
+export function paku(at: number[][], tint = 0x86a854): Mesh {
+  const P: number[] = [], N: number[] = [], U: number[] = [], C: number[] = [], I: number[] = [], base = new Color(tint); let seed = 5; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (const [x, z, s] of at) { const n = 7 + Math.floor(r() * 3), a0 = r() * 6; for (let i = 0; i < n; i++) { const a = a0 + i / n * 6.283 + r() * 0.3, L = s * (0.75 + r() * 0.5), w = L * 0.24, ca = Math.cos(a), sa = Math.sin(a), lit = 0.6 + r() * 0.5, up = 0.55 + r() * 0.4; const k = P.length / 3; for (let j = 0; j < 4; j++) { const f = j / 3, d = f * L, y = 0.03 + L * (up * f - (up + 0.12) * f * f * 0.86); for (const q of [-1, 1]) { P.push(x + ca * d - sa * w * q, y, z + sa * d + ca * w * q); N.push(ca * f * 0.6, 1, sa * f * 0.6); U.push(0.25 + q * 0.24, 0.01 + f * 0.48); const c = lit * (0.55 + 0.45 * f); C.push(base.r * c, base.g * c, base.b * c); } if (j) I.push(k + j * 2 - 2, k + j * 2 - 1, k + j * 2 + 1, k + j * 2 - 2, k + j * 2 + 1, k + j * 2); } } }
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(N), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(U), 2)); g.setAttribute('color', new BufferAttribute(new Float32Array(C), 3)); g.setIndex(I);
+  const m = new Mesh(g, daunMat()); m.receiveShadow = true; return m;
+}
+/** a ring of distant rainforest edge that closes the horizon */
+export function ufuk(r: number, h: number, warna = 0xffffff): Mesh {
+  const g = new CylinderGeometry(r, r, h, 56, 1, true), n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, -1, 0); g.translate(0, h / 2 - h * 0.03, 0); const map = tekstur('ufuk', [Math.max(3, Math.round(r * 6.283 / (h * 8))), 1]); map.wrapT = ClampToEdgeWrapping; map.needsUpdate = true;
+  const m = new Mesh(g, new MeshStandardMaterial({ map, alphaTest: 0.45, side: BackSide, roughness: 1, color: warna, envMapIntensity: 0.6 })); m.name = 'ufuk'; return m;
 }
 export class Hutan {
   readonly root = new Group();

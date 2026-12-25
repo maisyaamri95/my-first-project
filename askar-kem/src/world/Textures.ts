@@ -182,8 +182,10 @@ const hex = (c: string) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5),
 // ---------------------------------------------------------------- uniforms
 /** digital celoreng matched to the fabric photo the player sent: green ground, sand, brown and a few
  *  navy pixels in ragged clusters, with the ripstop grid of the cloth */
-export function camoTex(): Texture {
-  return cached('celoreng', () => {
+export const camoTex = (): Texture => lorengTex('celoreng', ['#3d7448', '#cbbb98', '#654537', '#1e2342']);
+/** the digital cloth pattern in any four colours: [ground, light, dark, accent] */
+export function lorengTex(key: string, c4: [string, string, string, string]): Texture {
+  return cached(key, () => {
     const S = 512, P = 4, N = S / P;
     const r = rng(7);
     // one field per colour; the fine octaves make the stepped, ragged digital edges
@@ -191,7 +193,7 @@ export function camoTex(): Texture {
     const cut = (a: Float32Array | number[], share: number) => { const v = Array.from(a).sort((x, y) => x - y); return v[Math.floor(v.length * (1 - share))]; };
     // shares measured from the photo: sand ~40 %, brown ~20 %, navy ~4 %, green the rest
     const th = [cut(f[0], 0.4), cut(f[1], 0.24), cut(f[2], 0.05)];
-    const green = hex('#3d7448'), sand = hex('#cbbb98'), brown = hex('#654537'), navy = hex('#1e2342');
+    const [green, sand, brown, navy] = c4.map(hex);
     const cell: number[][] = [];
     for (let i = 0; i < N * N; i++) {
       const j = () => (r() - 0.5) * 0.1;

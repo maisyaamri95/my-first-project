@@ -4,7 +4,7 @@ import {
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { model } from '../world/Models';
-import { camoTex, fabricNormal, feltNormal, feltTex, oliveTex } from '../world/Textures';
+import { camoTex, fabricNormal, feltNormal, feltTex, lorengTex, oliveTex } from '../world/Textures';
 import { butM, kainM, kasutM, kulit, Orang, WAJAH, type Pakai } from './Orang';
 
 const TMP = new Vector3();
@@ -68,6 +68,23 @@ const topiGear = (g: Group) => { // open-face motorcycle helmet with a visor
   put(g, new SphereGeometry(0.132, 30, 18, 0, Math.PI * 2, 0, Math.PI * 0.56), G.helm, 0, -0.098, -0.008).scale.set(0.95, 1, 1.1); put(g, new SphereGeometry(0.133, 24, 10, Math.PI + 0.55, Math.PI - 1.1, Math.PI * 0.5, Math.PI * 0.2), G.helm, 0, -0.098, -0.008).scale.set(0.95, 1, 1.1);
   put(g, new SphereGeometry(0.137, 24, 10, 0.5, Math.PI - 1, Math.PI * 0.38, Math.PI * 0.26), G.visor, 0, -0.098, -0.004).scale.set(0.95, 1, 1.1);
 };
+// headgear in any colour: caps, hard hats, peaked caps and festival headdresses (illustrations, simplified)
+const warnaM = new Map<string, MeshStandardMaterial>();
+const cat = (c: number, rough = 0.8, metal = 0): MeshStandardMaterial => { const k = c + '|' + rough + '|' + metal; let m = warnaM.get(k); if (!m) warnaM.set(k, m = M({ color: c, roughness: rough, metalness: metal, side: DoubleSide })); return m; };
+export type Topi = 'beret' | 'hat' | 'helm' | 'songkok' | 'topi' | 'cap' | 'keras' | 'peak' | 'tanjak' | 'ketapu' | 'sugu' | 'siga' | 'serban' | 'bunga' | '';
+const TOPI: Record<string, (g: Group, c: number) => void> = {
+  cap: (g, c) => { const m = cat(c); put(g, new SphereGeometry(0.1, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), m, 0, -0.072, 0).scale.set(0.9, 0.86, 1.14); const b = put(g, new CylinderGeometry(0.075, 0.08, 0.008, 24, 1, false, -Math.PI / 2, Math.PI), m, 0, -0.066, 0.085, 0.1); b.scale.set(1.02, 1, 1.05); put(g, new SphereGeometry(0.008, 8, 6), m, 0, 0.014, 0); },
+  keras: (g, c) => { const m = cat(c, 0.35); put(g, new SphereGeometry(0.125, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), m, 0, -0.068, 0).scale.set(0.92, 0.82, 1.12); put(g, new CylinderGeometry(0.128, 0.142, 0.012, 32), m, 0, -0.07, 0.008).scale.set(0.93, 1, 1.12); put(g, rb(0.02, 0.012, 0.22), m, 0, 0.034, 0); put(g, new CylinderGeometry(0.004, 0.004, 0.16, 6), G.strap, 0.08, -0.15, 0.03, 0.3); put(g, new CylinderGeometry(0.004, 0.004, 0.16, 6), G.strap, -0.08, -0.15, 0.03, 0.3); },
+  peak: (g, c) => { const m = cat(c, 0.85); put(g, new CylinderGeometry(0.1, 0.1, 0.05, 32), cat(0x14161c, 0.7), 0, -0.05, 0).scale.set(0.88, 1, 1.14); put(g, new CylinderGeometry(0.135, 0.104, 0.045, 32), m, 0, -0.008, -0.002).scale.set(0.9, 1, 1.1); put(g, new CylinderGeometry(0.13, 0.135, 0.012, 32), m, 0, 0.02, -0.002).scale.set(0.9, 1, 1.1); const v = put(g, new CylinderGeometry(0.078, 0.086, 0.006, 24, 1, false, -Math.PI / 2, Math.PI), cat(0x0b0b0d, 0.15), 0, -0.076, 0.082, 0.42); v.scale.set(1.02, 1, 0.8); put(g, new CylinderGeometry(0.018, 0.02, 0.006, 10), SHARED.gold, 0, -0.02, 0.117, Math.PI / 2 - 0.2); },
+  tanjak: (g, c) => { const m = cat(c, 0.55), k = cat(0xc9a24a, 0.4, 0.5); put(g, new CylinderGeometry(0.1, 0.102, 0.06, 28, 1, true), m, 0, -0.05, 0).scale.set(0.9, 1, 1.14); put(g, new TorusGeometry(0.101, 0.006, 6, 28), k, 0, -0.074, 0, Math.PI / 2).scale.set(0.9, 1.14, 1); const f = put(g, new ConeSafe(0.07, 0.17, 4), m, -0.045, 0.05, 0.01, 0, 0.4, 0.5); f.scale.set(1, 1, 0.35); const f2 = put(g, new ConeSafe(0.05, 0.12, 4), m, 0.03, 0.015, 0.03, 0.2, 0, -0.4); f2.scale.set(1, 1, 0.4); },
+  ketapu: (g, c) => { put(g, new CylinderGeometry(0.1, 0.102, 0.05, 28, 1, true), cat(c), 0, -0.052, 0).scale.set(0.92, 1, 1.15); for (let i = 0; i < 9; i++) { const a = -0.75 + i * 0.19; const f = put(g, new ConeSafe(0.017, 0.34, 5), cat(i % 2 ? 0xe9e4d4 : 0x2a211c, 0.95), Math.sin(a) * 0.17, 0.09 + Math.cos(a) * 0.05, -0.085, -0.22, 0, -a); f.scale.set(1, 1, 0.25); } for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; put(g, new SphereGeometry(0.009, 8, 6), cat([0xd8b03a, 0xb7322a, 0xf0ead8][i % 3]), Math.sin(a) * 0.094, -0.05, Math.cos(a) * 0.118); } },
+  sugu: g => { const s = cat(0xd9dde0, 0.25, 0.85); put(g, new TorusGeometry(0.098, 0.008, 8, 28), s, 0, -0.055, 0, Math.PI / 2).scale.set(0.9, 1.14, 1); for (let i = 0; i < 9; i++) { const a = -1.1 + i * 0.275, h = 0.15 - Math.abs(i - 4) * 0.012; put(g, new CylinderGeometry(0.003, 0.004, h, 6), s, Math.sin(a) * 0.085, 0.01 + Math.cos(a) * 0.03, 0.02, 0, 0, -a * 0.8); put(g, new SphereGeometry(0.01, 8, 6), s, Math.sin(a) * (0.085 + h * 0.42), 0.02 + Math.cos(a) * (0.03 + h * 0.5), 0.02); } },
+  siga: (g, c) => { put(g, new CylinderGeometry(0.1, 0.103, 0.055, 24, 1, true), cat(c, 0.7), 0, -0.05, 0).scale.set(0.91, 1, 1.14); const k = cat(0xd8a93a, 0.6); put(g, new TorusGeometry(0.102, 0.007, 6, 28), k, 0, -0.07, 0, Math.PI / 2).scale.set(0.91, 1.14, 1); const f = put(g, new ConeSafe(0.05, 0.13, 4), cat(c, 0.7), 0.04, 0.03, 0.03, 0.1, 0, -0.55); f.scale.set(1, 1, 0.35); put(g, new ConeSafe(0.022, 0.06, 4), k, 0.065, 0.055, 0.035, 0.1, 0, -0.55).scale.set(1, 1, 0.4); },
+  serban: (g, c) => { const m = cat(c, 0.95); for (let i = 0; i < 5; i++) { const q = put(g, new TorusGeometry(0.093 - i * 0.012, 0.026, 8, 26), m, 0, -0.058 + i * 0.024, -0.004, Math.PI / 2 + (i % 2 ? 0.14 : -0.14), 0, 0); q.scale.set(0.9, 1.12, 0.9); } put(g, new SphereGeometry(0.05, 14, 8), m, 0, 0.034, 0).scale.set(1, 0.6, 1.1); },
+  bunga: (g, c) => { for (const [x, y, z] of [[-0.075, -0.045, 0.05], [-0.082, -0.06, 0.02], [-0.07, -0.028, 0.03]]) { put(g, new SphereGeometry(0.018, 10, 8), cat(c, 0.7), x, y, z); put(g, new SphereGeometry(0.007, 6, 5), cat(0xf2d94a), x - 0.012, y, z + 0.01); } },
+};
+/** cone with its base at the origin side, so feathers and folds grow outwards */
+class ConeSafe extends CylinderGeometry { constructor(r: number, h: number, n: number) { super(0.001, r, h, n); } }
 // torso gear: origin at the hip joint
 const webGear = (g: Group) => {
   put(g, new CylinderGeometry(0.2, 0.2, 0.055, 28), G.web, 0, 0.08, 0.03).scale.set(1.05, 1, 0.84);
@@ -91,13 +108,23 @@ const packGear = (g: Group) => {
   put(g, rb(0.22, 0.025, 0.016), G.strap, 0, 0.4, 0.21); for (const y of [0.18, 0.42]) put(g, rb(0.38, 0.025, 0.02), G.strap, 0, y, -0.375);
   put(g, rb(0.03, 0.42, 0.06), G.black, -0.2, 0.32, -0.38, 0, 0, 0.2); put(g, new CylinderGeometry(0.018, 0.018, 0.12, 8), G.wood, -0.245, 0.56, -0.38, 0, 0, 0.2); put(g, new CylinderGeometry(0.055, 0.055, 0.44, 14).rotateZ(Math.PI / 2), G.web, 0, 0.68, -0.26);
 };
+/** high-visibility or rescue vest, sashes and collars worn over other clothes */
+const rompiGear = (c: number) => (g: Group) => { const m = cat(c, 0.7), s = cat(0xe8ecec, 0.2, 0.3); for (const z of [0.186, -0.136]) { put(g, rb(0.32, 0.4, 0.02, 0.01), m, 0, 0.28, z, z > 0 ? -0.05 : 0.04); put(g, rb(0.324, 0.035, 0.024), s, 0, 0.2, z, z > 0 ? -0.05 : 0.04); for (const x of [-0.1, 0.1]) put(g, rb(0.032, 0.39, 0.024), s, x, 0.285, z, z > 0 ? -0.05 : 0.04); } for (const x of [-1, 1]) { put(g, rb(0.02, 0.3, 0.27, 0.01), m, x * 0.172, 0.2, 0.025); put(g, rb(0.075, 0.02, 0.31, 0.01), m, x * 0.11, 0.488, 0.025); } };
+const pelampungGear = (g: Group) => { const m = cat(0xe8641c, 0.75); put(g, rb(0.32, 0.38, 0.09, 0.03), m, 0, 0.28, 0.2, -0.04); put(g, rb(0.33, 0.4, 0.07, 0.03), m, 0, 0.29, -0.15, 0.05); for (const x of [-1, 1]) { put(g, rb(0.04, 0.22, 0.25, 0.02), m, x * 0.19, 0.2, 0.03); put(g, rb(0.09, 0.05, 0.32, 0.02), m, x * 0.11, 0.5, 0.03); } for (const y of [0.18, 0.32]) put(g, rb(0.36, 0.03, 0.01), G.strap, 0, y, 0.25, -0.04); };
+const selempangGear = (c: number, tepi = 0xd8a93a) => (g: Group) => { const m = cat(c, 0.6), k = cat(tepi, 0.4, 0.4); for (const z of [0.188, -0.132]) { const s = put(g, rb(0.09, 0.62, 0.008), m, 0, 0.26, z, z > 0 ? -0.04 : 0.03, 0, z > 0 ? 0.62 : -0.62); void s; for (const e of [-0.044, 0.044]) put(g, rb(0.01, 0.62, 0.01), k, Math.cos(0.62) * e, 0.26 + Math.sin(z > 0 ? 0.62 : -0.62) * e, z, z > 0 ? -0.04 : 0.03, 0, z > 0 ? 0.62 : -0.62); } };
+const marikGear = (g: Group) => { for (let r = 0; r < 4; r++) { const n = 26; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; put(g, new SphereGeometry(0.011, 6, 5), cat([0xc7362c, 0xe6b93a, 0x2f6a3a, 0xf0ead8][(i + r) % 4]), Math.sin(a) * (0.1 + r * 0.021), 0.5 - r * 0.018 - Math.max(0, Math.cos(a)) * r * 0.016, 0.025 + Math.cos(a) * (0.095 + r * 0.021)); } } };
 const beltGear = (g: Group) => { put(g, new CylinderGeometry(0.2, 0.2, 0.05, 30), M({ color: 0xf0eee6, roughness: 0.5 }), 0, 0.12, 0.022).scale.set(1.03, 1, 0.84); put(g, rb(0.06, 0.05, 0.012), SHARED.gold, 0, 0.12, 0.192); };
 /** fabrics people wear in town */
 const batik = (hue: string, dark: string) => () => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d')!; x.fillStyle = dark; x.fillRect(0, 0, 256, 256); let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 26; i++) { const px = r() * 256, py = r() * 256, R = 14 + r() * 20, n = 5 + Math.floor(r() * 3); for (const [ox, oy] of [[0, 0], [256, 0], [0, 256], [-256, 0], [0, -256]]) { x.save(); x.translate(px + ox, py + oy); x.strokeStyle = '#efe2c0'; x.lineWidth = 1.6; x.fillStyle = hue; for (let k = 0; k < n; k++) { x.rotate(Math.PI * 2 / n); x.beginPath(); x.ellipse(0, R * 0.6, R * 0.28, R * 0.55, 0, 0, 7); x.fill(); x.stroke(); } x.fillStyle = '#f3d98a'; x.beginPath(); x.arc(0, 0, R * 0.2, 0, 7); x.fill(); x.restore(); } } const t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping; t.colorSpace = SRGBColorSpace; return t; };
 const songket = () => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, 128, 128); x.strokeStyle = '#c9a24a'; x.lineWidth = 3; for (let i = -1; i < 5; i++) for (let j = -1; j < 5; j++) { x.save(); x.translate(i * 32 + 16, j * 32 + 16); x.rotate(Math.PI / 4); x.strokeRect(-9, -9, 18, 18); x.fillStyle = '#c9a24a'; x.fillRect(-3, -3, 6, 6); x.restore(); } const t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping; t.colorSpace = SRGBColorSpace; return t; };
+/** woven red-brown cloth with hooked diamonds, after the look of pua kumbu (own drawing) */
+const puaTex = () => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d')!; x.fillStyle = '#5a1c14'; x.fillRect(0, 0, 256, 256); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { x.save(); x.translate(i * 64 + 32, j * 64 + 32); x.rotate(Math.PI / 4); for (const [r, s] of [[21, '#d9b98a'], [15, '#1c0f0c'], [9, '#b0402a'], [4, '#e6d2ac']] as [number, string][]) { x.fillStyle = s; x.fillRect(-r, -r, r * 2, r * 2); } x.restore(); } x.fillStyle = '#1c0f0c'; for (let i = 0; i < 4; i++) { x.fillRect(i * 64 - 3, 0, 6, 256); x.fillStyle = '#c98f3a'; x.fillRect(i * 64 - 1, 0, 2, 256); x.fillStyle = '#1c0f0c'; } const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.wrapS = t.wrapT = RepeatWrapping; return t; };
 const celoreng = { key: 'celoreng', tex: camoTex, scale: 3.4 }, hijau = { key: 'olive', tex: oliveTex, scale: 3 };
 const BATIK = [['#b8453a', '#5a1f2a'], ['#3c7fa8', '#1c3350'], ['#4d9a6a', '#1f4030'], ['#c98a35', '#55341a']].map(([a, b], i) => ({ key: 'batik' + i, tex: batik(a, b), scale: 2.6 }));
 
+/** colours of the service patterns are illustrations made for this game */
+const CORAK = { celoreng, hijau, laut: { key: 'lor_laut', tex: () => lorengTex('lor_laut', ['#4a5f7a', '#8fa0b0', '#26364d', '#141c2c']), scale: 3.4 }, udara: { key: 'lor_udara', tex: () => lorengTex('lor_udara', ['#6d7f8c', '#a7b1b5', '#46545f', '#2a333c']), scale: 3.4 }, pua: { key: 'pua', tex: puaTex, scale: 2.2 } };
+export interface Seragam { jaket: number; seluar?: number; corak?: keyof typeof CORAK; potong?: 'jaket' | 'kemeja' | 'jubah' | 'kurung'; topi?: [Topi, number]; beret?: number; tudung?: number | null; sarung?: number; dalam?: number; atas?: ['web' | 'vest' | 'belt' | 'pelampung' | 'rompi' | 'selempang' | 'marik', number?][] }
 /** A person: soldier in any dress, or a civilian (setCivvies, setWoman, setMelayu, setKid). */
 export class Soldier {
   /** camera position, set by the main loop: picks the near or far body */
@@ -127,7 +154,7 @@ export class Soldier {
   private pelvis = new Group();
   private jv = new Map<Object3D, { x: number; y: number; z: number }>();
   private bobY = 0; private bobV = 0;
-  private head = new Group();
+  readonly head = new Group();
   rifle: Object3D;
   dress: Dress = 'celoreng';
   body: Orang;
@@ -171,7 +198,7 @@ export class Soldier {
     if (kind === this.hatKind) return; this.hatKind = kind; this.cap.clear(); if (!kind) return;
     const h = this.body.head, j = this.body.joints.head, w = (h.max[0] - h.min[0]) / 0.1875, d = (h.eye[2] + 0.02 - h.min[2]) / 0.214;
     this.cap.position.set(0, h.top - j[1] + 0.006, (h.eye[2] + 0.02 + h.min[2]) / 2 - j[2] - 0.004); const k = (this.female ? 1.05 : 1); this.cap.scale.set(w * k, (w + d) / 2, d * k);
-    const g = kind === 'beret' ? gear('beret', q => beretGear(q, SHARED.felt)) : kind === 'hat' ? gear('hat', hatGear) : kind === 'helm' ? gear('helm', helmGear) : kind === 'songkok' ? gear('songkok', songkokGear) : gear('topi', topiGear);
+    const g = kind === 'beret' ? gear('beret', q => beretGear(q, SHARED.felt)) : kind === 'hat' ? gear('hat', hatGear) : kind === 'helm' ? gear('helm', helmGear) : kind === 'songkok' ? gear('songkok', songkokGear) : kind === 'topi' ? gear('topi', topiGear) : (() => { const [n, c] = kind.split('#'); return gear(kind, q => TOPI[n](q, parseInt(c || '1a1a1a', 16))); })();
     if (kind === 'beret') g.traverse(o => { if (o instanceof Mesh && o.material === SHARED.felt) o.material = this.beretM; });
     this.cap.add(g);
   }
@@ -259,6 +286,19 @@ export class Soldier {
     this.civ = 'melayu'; this.wearFn = () => this.setMelayu(colour, songket_); this.bare();
     this.wear([{ part: 'tangan', mat: this.skinM() }, { part: 'baju_melayu', mat: kainM('baju_melayu', colour, undefined, 0.75) }, { part: 'seluar', mat: kainM('seluar', colour, undefined, 0.75) }, { part: 'samping', mat: kainM('samping', 0x7a2430, songket_ ? { key: 'songket', tex: songket, scale: 3 } : undefined, 0.6) }, { part: 'kasut', mat: kasutM(0x333333) }], 'a'); this.hat('songkok');
   }
+
+  /** any other uniform or costume: jacket, trousers, cloth pattern, headdress and what goes over it */
+  setSeragam(o: Seragam): void {
+    this.civ = 'askar'; this.dress = 'kerja'; this.wearFn = () => this.setSeragam(o); this.bare();
+    const p = o.corak ? CORAK[o.corak] : undefined, s = o.seluar ?? o.jaket, tu = o.tudung === undefined ? (this.female ? 0x1d2219 : null) : o.tudung;
+    const atas: Pakai[] = o.potong === 'kemeja' ? [{ part: 'kemeja', mat: kainM('kemeja', o.jaket, p) }, { part: 'seluar', mat: kainM('seluar', s, p) }, { part: 'kasut', mat: kasutM(0x222222) }] : o.potong === 'jubah' ? [{ part: 'baju_melayu', mat: kainM('baju_melayu', o.jaket, p, 0.75) }, { part: 'seluar', mat: kainM('seluar', s, undefined, 0.8) }, { part: 'kasut', mat: kasutM(0x553322) }] : o.potong === 'kurung' && this.body.type !== 'L' ? [{ part: 'kurung', mat: kainM('kurung', o.jaket, p, 0.75) }, { part: 'kain', mat: kainM('kain', s, p, 0.75) }, { part: 'kasut', mat: kasutM(0x8a6a55) }] : [{ part: 'jaket', mat: kainM('jaket', o.jaket, p) }, { part: 'seluar_but', mat: kainM('seluar_but', s, p) }, { part: 'but', mat: butM() }];
+    this.wear([{ part: 'tangan', mat: o.sarung !== undefined ? cat(o.sarung) : this.skinM() }, { part: 'dalam', mat: o.dalam !== undefined ? cat(o.dalam) : G.dalam }, ...atas, ...(tu !== null && this.body.type === 'P' ? [{ part: 'tudung_askar' as const, mat: kainM('tudung_askar', tu) }] : [])], this.body.type === 'P' && tu !== null ? null : this.body.type === 'L' ? 'a' : this.hair);
+    if (o.beret !== undefined) this.setBeret(o.beret); const [tp, tc] = o.topi ?? ['', 0]; this.hat(!tp ? '' : ['beret', 'hat', 'helm', 'songkok', 'topi'].includes(tp) ? tp : `${tp}#${tc.toString(16).padStart(6, '0')}`);
+    for (const g of o.atas ?? []) { const [n, c] = g; this.gearG.add(n === 'web' ? gear('web', webGear) : n === 'vest' ? gear('vest', vestGear) : n === 'belt' ? gear('belt', beltGear) : n === 'pelampung' ? gear('pelampung', pelampungGear) : n === 'marik' ? gear('marik', marikGear) : n === 'selempang' ? gear('selempang' + c, selempangGear(c ?? 0x7a2430)) : gear('rompi' + c, rompiGear(c ?? 0xd8e02a))); }
+  }
+  /** a life jacket or vest over whatever is worn now */
+  tambahRompi(n: 'pelampung' | 'rompi', c = 0xd8e02a): void { this.gearG.add(n === 'pelampung' ? gear('pelampung', pelampungGear) : gear('rompi' + c, rompiGear(c))); }
+  tambahAtas(n: 'selempang' | 'marik' | 'belt' | 'web', c = 0x7a2430): void { this.gearG.add(n === 'marik' ? gear('marik', marikGear) : n === 'belt' ? gear('belt', beltGear) : n === 'web' ? gear('web', webGear) : gear('selempang' + c, selempangGear(c))); }
 
   /** a woman in uniform: dark tudung under the headdress */
   setFemaleSoldier(): void { if (this.female) return; this.female = true; this.body.setType('P'); this.setDress(this.dress); }

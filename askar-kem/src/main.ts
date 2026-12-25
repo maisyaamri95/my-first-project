@@ -1,4 +1,5 @@
 import './ui/ui.css';
+import './ui/babak.css';
 import {
   ACESFilmicToneMapping, HalfFloatType, PCFShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, Vector2, Vector3,
   WebGLRenderer, WebGLRenderTarget,
@@ -25,6 +26,8 @@ import {
 import type { Activity, Ctx, Result } from './game/Activity';
 import { hos, tanya } from './ui/Hos';
 import { bukaDirektori } from './ui/Direktori';
+import { Babak } from './game/Babak';
+import { BABAK } from './game/babak';
 import { H, sedangCuti } from './game/Hidup';
 import { cutiPada, tarikh } from './game/Kalendar';
 import type { Pasukan } from './game/Kor';
@@ -324,8 +327,8 @@ function startGame(fresh: boolean): void {
 }
 
 // ---------------------------------------------------------------- activities
-function makeAct(id: ActId, late = false): Activity {
-  const c = ctx();
+function makeAct(it: SchedItem, late = false): Activity {
+  const c = ctx(), id = it.act!;
   switch (id) {
     case 'larian': { const wd = c.save.day % 7; return wd === 1 ? new KecergasanAct(c) : wd === 2 || wd === 4 ? new PtPagiAct(c, late) : new RunAct(c); }
     case 'kawad': return new DrillAct(c);
@@ -343,10 +346,17 @@ function makeAct(id: ActId, late = false): Activity {
     case 'komando': return new KomandoAct(c);
     case 'halangan': return new HalanganAct(c);
     case 'rondaan': return new RondaanAct(c);
+    case 'babak': { const d = BABAK[it.babak ?? '']; if (!d) throw new Error('babak ' + it.babak); return new Babak(c, d); }
     default: throw new Error('aktiviti ' + id);
   }
 }
 
+let selepasBabak: ((skor: number) => void) | null = null;
+/** play a scene now, outside the timetable */
+function mainBabak(id: string, o: { minit?: number; item?: string; selesai?: (skor: number) => void } = {}): void {
+  const d = BABAK[id]; if (!d) throw new Error('babak ' + id); if (modalOpen) closeModal(); setMenu(false); selepasBabak = o.selesai ?? null;
+  startAct({ id: o.item ?? 'b:' + id + ':' + Math.round(save!.time), act: 'babak', babak: id, place: 'padang', at: save!.time, dur: o.minit ?? d.minit ?? 45, label: d.nama } as SchedItem);
+}
 function startAct(it: SchedItem): void {
   if (!it.act) return;
   const s = save!;
@@ -356,9 +366,9 @@ function startAct(it: SchedItem): void {
   if (cer) { cer = null; $('ceremony').hidden = true; player.pose = 'bebas'; }
   hudAct.innerHTML = ''; pad.innerHTML = '';
   document.body.classList.add('in-act');
-  act = makeAct(it.act, late);
+  act = makeAct(it, late);
   const dress: Partial<Record<ActId, Dress>> = { larian: 'pt', navigasi: 'hutan', menembak: 'tempur', panji: 'istiadat', para: 'tempur', komando: 'tempur', halangan: 'pt', rondaan: 'hutan', kelas: 'kerja', agama: 'kerja', panglima: 'istiadat', pangkat: 'istiadat' };
-  player.setDress(dress[it.act] ?? 'celoreng');
+  if (it.act !== 'babak') player.setDress(dress[it.act] ?? 'celoreng');
   if (it.act === 'larian') npcs.list.slice(0, 5).forEach(n => n.setDress('pt'));
   mode = 'act';
   act.begin();
@@ -381,7 +391,7 @@ function finishAct(r: Result): void {
   s.energy = Math.min(100, Math.max(0, s.energy - r.energy));
   s.time = Math.max(actStartTime, it.at) + it.dur;
   s.done.push(it.id);
-  s.best[it.act!] = Math.max(s.best[it.act!] ?? 0, r.score);
+  if (it.act !== 'babak') s.best[it.act!] = Math.max(s.best[it.act!] ?? 0, r.score);
   let medal = '';
   if (r.medal && !s.medals.includes(r.medal)) { s.medals.push(r.medal); medal = `<p class="medal medal-img">${imgOf(badgeCanvas(r.medal, 120))}<span>🎖 Pingat baru: <b>${r.medal}</b></span></p>`; sfx.cash(); }
   if (it.act === 'para' && r.title.includes('berjaya')) {
@@ -402,10 +412,10 @@ function finishAct(r: Result): void {
     panji: [31, 64, 0], para: [TRACK.cx, TRACK.cz, 0], komando: [PLACES.trek.x, PLACES.trek.z + 3, Math.PI],
     halangan: [PLACES.halangan.x, PLACES.halangan.z + 5, Math.PI], agama: [PLACES.masjid.x + 1.5, PLACES.masjid.z, Math.PI / 2], panglima: [34, 60, 0], pangkat: [34, 58, 0], latihan: [62, 89, Math.PI], rondaan: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2],
   };
-  const [bx, bz, bh] = back[it.act!];
+  const [bx, bz, bh] = it.act === 'babak' ? [player.pos.x, player.pos.z, player.heading] : back[it.act!];
   player.place(bx, bz, bh); player.pose = 'bebas'; player.marching = false; player.rifle.visible = false; player.root.visible = true; player.setDress('celoreng'); updateTab();
   camYaw = bh; camera.fov = 58; camera.updateProjectionMatrix();
-  mode = 'free';
+  mode = 'free'; const lepas = selepasBabak; selepasBabak = null; if (lepas) { lepas(r.score); }
   openModal(`<small class="kicker">${it.label}</small><h2>${r.title}</h2>
     <div class="score"><b>${r.score}</b><small>/100</small></div>
     <p>${r.lines.join('<br>')}</p>
@@ -1121,7 +1131,7 @@ function updateDriving(dt: number): void {
   const counted = v.update(dt, mv.y, mv.x, input.down('Space') || input.run(), camp.colliders, camp.treeHit);
   if (counted) { sfx.bad(); toast(`Berlanggar! (${v.hits})`); }
   player.pos.set(v.x, 0, v.z); player.heading = v.h; player.speed = v.speed;
-  sfx.drive(true, Math.min(1, Math.abs(v.speed) / v.spec.max + Math.abs(mv.y) * 0.25), v.spec.heavy);
+  enjinHidup = true; sfx.drive(true, Math.min(1, Math.abs(v.speed) / v.spec.max + Math.abs(mv.y) * 0.25), v.spec.heavy);
   // gate: military vehicles need a movement order (an active mission) to leave
   const auth = missionNeedsOutside();
   if (!auth && v.z > 113 && v.z < 125 && Math.abs(v.x) < 9) {
@@ -1747,7 +1757,7 @@ addEventListener('resize', resize);
 resize();
 
 // ---------------------------------------------------------------- loop
-let last = performance.now(), clock = 0;
+let last = performance.now(), clock = 0, enjinHidup = false; const arahKam = new Vector3(), bayangAsal = camp.sun.shadow.camera.right; let bayangKini = bayangAsal;
 const markerPos = new Vector3();
 function frame(now: number): void {
   requestAnimationFrame(frame);
@@ -1840,25 +1850,29 @@ function frame(now: number): void {
   }
 
   // environment
-  const hour = s ? (s.time / 60) % 24 : 7.5;
-  dayInfo = camp.setTime(hour);
+  const bbk = mode === 'act' && act instanceof Babak ? act : null, dn = bbk?.dunia;
+  const hour = bbk ? bbk.jam : s ? (s.time / 60) % 24 : 7.5;
+  dayInfo = camp.setTime(hour); camp.hemi.groundColor.setHex(dn?.pantul ?? 0x4a5a2a); if (dn) { camp.hemi.intensity *= dn.hemi; scene.environmentIntensity *= dn.env; }
   camp.cuaca.update(dt, clock, camera, dayInfo.day);
+  const by = dn?.bayang ?? bayangAsal; if (by !== bayangKini) { bayangKini = by; const k = camp.sun.shadow.camera; k.left = k.bottom = -by; k.right = k.top = by; k.updateProjectionMatrix(); }
   bloom.strength = 0.16 + dayInfo.night * 0.3; gred.uniforms.uMalam.value = dayInfo.night;
   const inJungle = player.pos.x < -110;
   const fog = scene.fog as import('three').Fog;
-  const kb = camp.cuaca.kabus; fog.near += ((inJungle ? 14 : 260) * kb - fog.near) * Math.min(1, dt * 2);
-  fog.far += ((inJungle ? 170 : 2100) * kb - fog.far) * Math.min(1, dt * 2);
+  const kb = camp.cuaca.kabus, kl = bbk && bbk.t < 0.3 ? 1 : Math.min(1, dt * 2); fog.near += ((dn ? dn.kabus[0] : inJungle ? 14 : 260) * kb - fog.near) * kl;
+  fog.far += ((dn ? dn.kabus[1] : inJungle ? 170 : 2100) * kb - fog.far) * kl;
   const officersOn = !!s && s.time > 7 * 60 && s.time < 18 * 60 + 20 && s.day % 7 !== 0;
+  if (!bbk) {
   if (mode !== 'act' || (act?.id !== 'kawad' && act?.id !== 'larian')) npcs.update(dt, world, dayInfo.night > 0.6 && (s?.time ?? 0) > 21 * 60 + 30, officersOn);
   if (s && mode === 'free' && !modalOpen) { updateSalutes(dt, officersOn && !driving); if (!driving && !evt) updateChatter(dt); }
   town.update(dt, dayInfo.night, driving ? { x: driving.x, z: driving.z, r: driving.spec.len } : { x: player.pos.x, z: player.pos.z, r: 0.6 }, camera.position, basah.value, fog.far);
   if (s) town.warga.update(dt, clock, player.pos.x, player.pos.z, s.time, s.day % 7, camp.cuaca.hujan, '', mode === 'free' && player.pos.x < 300);
   rkat.update(dt, player.pos);
   town.trafik.root.visible = !(mode === 'act' && act?.id === 'kawalan');
+  }
   if (mode !== 'act') { const open = !!driving && Math.abs(driving.x) < 10 && driving.z > 100 && driving.z < 135 && missionNeedsOutside(); camp.barrier.rotation.z += ((open ? -Math.PI / 2 * 0.95 : 0) - camp.barrier.rotation.z) * Math.min(1, dt * 3); }
-  if (!driving || mode !== 'free') sfx.drive(false, 0, false);
+  if (enjinHidup && (!driving || mode !== 'free')) { enjinHidup = false; sfx.enjin(null); }
   camp.flagRaise(flagLevel(s ? s.time : 9 * 60));
-  sfx.ambient(dt, dayInfo.night, inJungle);
+  camera.getWorldDirection(arahKam); sfx.kemas(dt, { x: camera.position.x, y: camera.position.y, z: camera.position.z, fx: arahKam.x, fz: arahKam.z, hujan: camp.cuaca.hujan, teduh: camp.cuaca.teduh, malam: dayInfo.night });
 
   // camera (free walk)
   if (mode === 'free' || mode === 'menu' || (mode === 'act' && act && !act.ownsCamera)) {
@@ -1886,7 +1900,7 @@ function frame(now: number): void {
   }
 
   // shadows follow the camera focus
-  const focus = mode === 'act' && act?.ownsCamera ? camera.position : player.pos;
+  const focus = bbk ? bbk.saya.s.pos : mode === 'act' && act?.ownsCamera ? camera.position : player.pos;
   camp.sun.target.position.set(focus.x, 0, focus.z);
   camp.sun.position.add(camp.sun.target.position);
   camp.update(dt, clock, camera.position);
@@ -1952,11 +1966,13 @@ function frame(now: number): void {
   setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; },
   vehicles, town, enterVehicle, exitVehicle, get driving() { return driving; }, get mission() { return mission; }, startMission: (id: string) => startMission(MISSIONS.find(m => m.id === id)!), openHQ, openCareer, openOps,
   doSalute, get salutePrompt() { return salutePrompt; }, get cer() { return cer; }, openSchedule, openFile,
-  findAction: () => action?.text, Soldier, bukaDirektori,
+  findAction: () => action?.text, Soldier, bukaDirektori, BABAK, babak: mainBabak, H: () => H(save!), hos,
+  /** run a scene to the end without a player; returns its result (used by the tests) */
+  ujiBabak(id: string, cabang = 0) { if (modalOpen) closeModal(); mainBabak(id); const b = act as Babak; b.uji = b.auto = true; b.d.ujiCabang = cabang; let r: Result | null = null, n = 0; while (!r && n++ < 6000) r = b.update(0.05); if (!r) throw new Error(`babak ${id} tidak tamat (${(b as unknown as { i: number }).i})`); finishAct(r); closeModal(); return { score: r.score, n, lines: r.lines.length }; },
 };
 
 Object.assign(hos, {
-  sfx, modal: openModal, tutup: closeModal, toast, tulis: () => { if (save) { writeSave(save); renderHud(); } },
+  babak: mainBabak, sfx, modal: openModal, tutup: closeModal, toast, tulis: () => { if (save) { writeSave(save); renderHud(); } },
   bebas: () => mode !== 'free' ? 'Selesaikan aktiviti sekarang dahulu.' : driving ? 'Turun dari kenderaan dahulu.' : mission ? 'Selesaikan tugasan dahulu.' : null,
 });
 Object.defineProperty(hos, 'save', { get: () => save! });

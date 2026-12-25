@@ -10,6 +10,8 @@ export class Input {
   joyX = 0; joyY = 0;
   btn: Record<string, boolean> = {};
   touch = matchMedia('(pointer: coarse)').matches;
+  /** a short tap or click on the picture this frame */
+  klik = false;
   onFire: (() => void) | null = null;
   onWheel: ((d: number) => void) | null = null;
 
@@ -40,7 +42,7 @@ export class Input {
     });
     const up = (e: PointerEvent) => {
       if (e.pointerId !== dragId) return;
-      dragId = -1;
+      dragId = -1; if (moved < 8) this.klik = true;
       if (moved < 8 && e.button === 0 && !this.touch) this.onFire?.();
     };
     canvas.addEventListener('pointerup', up);
@@ -57,7 +59,7 @@ export class Input {
 
   /** key went down since the last call to edge() for that frame */
   pressed(code: string): boolean { return this.edges.includes(code); }
-  endFrame(): void { this.edges.length = 0; this.dragX = this.dragY = 0; }
+  endFrame(): void { this.edges.length = 0; this.dragX = this.dragY = 0; this.klik = false; }
   down(...codes: string[]): boolean { return codes.some(c => this.keys.has(c)); }
 
   /** movement intent: x right, y forward (keyboard WASD or touch joystick) */

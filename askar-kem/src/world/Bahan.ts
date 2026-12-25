@@ -5,8 +5,8 @@ import { tekstur } from './Textures';
 /** 0 = dry, 1 = soaked; written by the weather */
 export const basah = { value: 0 };
 export const masa = { value: 0 };
-export type BahanId = 'dinding' | 'simen' | 'bata' | 'genting' | 'zink' | 'jubin' | 'kayu' | 'asfalt' | 'paver' | 'rumput' | 'tanah' | 'hutan' | 'kulit';
-const NS: Partial<Record<BahanId, number>> = { dinding: 0.45, simen: 0.6, asfalt: 0.7, rumput: 0.8, jubin: 0.6 };
+export type BahanId = 'dinding' | 'simen' | 'bata' | 'genting' | 'zink' | 'jubin' | 'kayu' | 'asfalt' | 'paver' | 'rumput' | 'tanah' | 'hutan' | 'kulit' | 'pasir' | 'cat';
+const NS: Partial<Record<BahanId, number>> = { dinding: 0.45, simen: 0.6, asfalt: 0.7, rumput: 0.8, jubin: 0.6, cat: 0.35, pasir: 0.7 };
 const METAL: Partial<Record<BahanId, number>> = { zink: 0.55 };
 const cache = new Map<string, MeshStandardMaterial>();
 

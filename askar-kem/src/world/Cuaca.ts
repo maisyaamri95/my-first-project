@@ -27,6 +27,8 @@ export class Cuaca {
     this.lines = new LineSegments(g, this.rm); this.lines.frustumCulled = false; this.lines.visible = false; this.lines.renderOrder = 5; scene.add(this.lines);
     this.sm = new MeshBasicMaterial({ color: 0xb8c8d4, transparent: true, opacity: 0.4, blending: AdditiveBlending, depthWrite: false }); this.spl = new InstancedMesh(new RingGeometry(0.022, 0.032, 10).rotateX(-Math.PI / 2), this.sm, SPLASH); this.spl.frustumCulled = false; this.spl.visible = false; scene.add(this.spl);
   }
+  /** the rain meshes, which scenes keep visible */
+  get objek() { return [this.lines, this.spl]; }
   set(id: CuacaId, now = false): void { this.id = id; if (now) { const c = CUACA[id]; this.awan = c.awan; this.hujan = c.hujan; this.kabus = c.kabus; basah.value = c.hujan > 0 ? 1 : 0; } }
   update(dt: number, t: number, cam: PerspectiveCamera, day: number): void {
     const c = CUACA[this.id], k = 1 - Math.exp(-dt * 0.35); this.awan += (c.awan - this.awan) * k; this.hujan += (c.hujan - this.hujan) * k; this.kabus += (c.kabus - this.kabus) * k; angin.value += (c.angin - angin.value) * k; masa.value = t;

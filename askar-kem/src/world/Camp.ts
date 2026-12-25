@@ -12,7 +12,7 @@ import { banyak, letak, model } from './Models';
 import { bahan, wet } from './Bahan';
 import { Langit } from './Langit';
 import { Cuaca } from './Cuaca';
-import { Hutan, semak, type PokokAt } from './Pokok';
+import { Hutan, semak, type PokokAt, ufuk } from './Pokok';
 import { bilaMutu, grafik } from '../core/Grafik';
 import { buildAssets, type AssetInfo } from './Assets';
 
@@ -64,6 +64,8 @@ export interface Camp {
   langit: Langit; cuaca: Cuaca; hutan: Hutan;
   flagRaise(k: number): void;  // 0 = lowered, 1 = at the masthead
   setTime(hour: number): { night: number; day: number };
+  /** the five lamp lights; a scene borrows them while kunciLampu is on */
+  lampu: PointLight[]; kunciLampu: boolean; pulihLampu(): void;
   update(dt: number, t: number, cam: Vector3): void;
   treeHit(x: number, z: number, r: number): Circle | null;
 }
@@ -798,6 +800,7 @@ export function buildCamp(scene: Scene): Camp {
       g.scale(sx, sy, sz).rotateY(-a + Math.PI / 2).translate(Math.cos(a) * d, -12, Math.sin(a) * d); g.computeVertexNormals(); cat.push(g);
     }
     const h = new Mesh(mergeGeometries(cat)!, hm); h.name = 'bukit'; scene.add(h);
+    const u = ufuk(560, 40); u.position.set(0, 0, 190); scene.add(u);
   }
 
   // ---------------- lamps ----------------
@@ -807,6 +810,7 @@ export function buildCamp(scene: Scene): Camp {
   for (const [x, z] of [[20, 50], [-10, 50], [62, 50], [30, 92], [4, 114]]) {
     const l = new PointLight(0xffc27a, 0, 32, 1.5); l.position.set(x, 6.5, z); scene.add(l); pls.push(l);
   }
+  const plsAsal = pls.map(l => l.position.clone());
 
   // ---------------- marker beam ----------------
   const marker = new Group();
@@ -857,7 +861,7 @@ export function buildCamp(scene: Scene): Camp {
     (scene.fog as Fog).color.copy(u.uHor.value as Color).lerp(u.uTop.value as Color, 0.25);
     hemi.color.copy(u.uTop.value as Color).lerp(new Color(0xffffff), 0.6);
     lampGlowMat.opacity = night * 0.85;
-    for (const l of pls) l.intensity = night * 40;
+    if (!kem.kunciLampu) for (const l of pls) l.intensity = night * 40;
     return { night, day };
   };
 
@@ -870,12 +874,13 @@ export function buildCamp(scene: Scene): Camp {
     return null;
   };
 
-  return {
+  const kem: Camp = {
+    lampu: pls, kunciLampu: false, pulihLampu() { pls.forEach((l, i) => { l.position.copy(plsAsal[i]); l.color.setHex(0xffc27a); l.distance = 32; }); },
     colliders, trees, sun, hemi, flag, marker, targets, navFlags, barrier, setTime, treeHit, assets, langit, cuaca, hutan,
     flagRaise(k: number) { flag.position.y = 1.6 + k * 11.2; flag.visible = k > 0.02; },
     update(_dt, t, cam) {
       sky.position.copy(cam); langit.u.uT.value = t; hutan.update(cam);
-      grassField.update(t, cam);
+      if (scene.getObjectByName('grass')?.visible !== false) grassField.update(t, cam);
       const a = flagGeo.attributes.position as BufferAttribute;
       a.setUsage(DynamicDrawUsage);
       for (let v = 0; v < a.count; v++) {
@@ -886,6 +891,7 @@ export function buildCamp(scene: Scene): Camp {
       ring.scale.setScalar(1 + Math.sin(t * 3) * 0.08);
     },
   };
+  return kem;
 }
 
 /** point on the running track at distance s from the start line (south straight, running east first) */
