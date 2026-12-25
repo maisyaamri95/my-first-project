@@ -12,8 +12,11 @@ BLACK, STEEL, RUBBER, DARK = (.018, .018, .017), (.075, .08, .075), (.02, .02, .
 OLIVE, CANVAS, RIM, WOOD = (.10, .125, .06), (.085, .10, .045), (.07, .085, .045), (.22, .13, .06)
 RED, WHITE, ORANGE, BRASS, SAND, GREY = (.45, .02, .02), (.75, .75, .7), (.75, .2, .02), (.55, .38, .12), (.42, .34, .2), (.32, .32, .3)
 
+TEX = ('dinding', 'simen', 'bata', 'genting', 'zink', 'jubin', 'kayu', 'paver', 'kain', 'papan')  # tiled textures (blender/tekstur.py), tinted by vertex colour
+SHOW = dict(dinding=(1, 1, 1), simen=(.38, .37, .34), bata=(.4, .15, .08), genting=(.34, .1, .05), zink=(.7, .72, .73), jubin=(.8, .78, .74), kayu=(.28, .14, .06), paver=(.3, .24, .2), kain=(1, 1, 1), papan=(.1, .3, .18))
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    for n in TEX: bpy.data.materials.new(n).diffuse_color = (*SHOW[n], 1)
     for n in ('camo', 'solid', 'glass', 'lamp', 'cat'):
         m = bpy.data.materials.new(n)
         m.diffuse_color = {'camo': (.14, .18, .08, 1), 'solid': (.3, .3, .3, 1), 'glass': (.05, .1, .12, 1), 'lamp': (1, .95, .8, 1), 'cat': (.5, .05, .04, 1)}[n]
@@ -40,7 +43,7 @@ class Node:
         bpy.data.objects.remove(ob)
         out.transform(G2B @ M)
         for p in out.polygons: p.use_smooth = smooth
-        self.parts.append((out, col if mat == 'solid' else (1, 1, 1)))
+        self.parts.append((out, col if mat == 'solid' or mat in TEX else (1, 1, 1)))
         return self
 
     def box(self, w, h, d, pos, mat='camo', col=(1, 1, 1), bevel=.025, seg=2, rot=(0, 0, 0), taper=None):
@@ -93,14 +96,32 @@ class Node:
             self._add(bm, mat, col, 0, 1, (0, 0, 0), (0, 0, 0), True)
         return self
 
+    def mesh(self, verts, faces, mat='dinding', col=(1, 1, 1), pos=(0, 0, 0), rot=(0, 0, 0), bevel=0, smooth=False):
+        bm = bmesh.new(); vs = [bm.verts.new(v) for v in verts]
+        for f in faces: bm.faces.new([vs[i] for i in f])
+        return self._add(bm, mat, col, bevel, 1, pos, rot, smooth)
+
+    def ball(self, r, pos, mat='solid', col=WHITE, sc=(1, 1, 1), n=16, rot=(0, 0, 0)):
+        bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=n, v_segments=max(6, n // 2), radius=r); bm.transform(Matrix.Rotation(-math.pi / 2, 4, 'X'))
+        for v in bm.verts: v.co = Vector((v.co.x * sc[0], v.co.y * sc[1], v.co.z * sc[2]))
+        return self._add(bm, mat, col, 0, 1, pos, rot, True)
+
     def build(self):
         """join the parts, box-project the UVs in metres, and return the Blender object"""
         obs = []
         for me, col in self.parts:
             a = me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
             for i in range(len(a.data)): a.data[i].color = (*col, 1)
-            uv = me.uv_layers.new(name='UVMap')
+            uv = me.uv_layers.new(name='UVMap'); slope = me.materials[0].name in ('genting', 'zink'); lo = [min((v.co[k] for v in me.vertices), default=0) for k in range(3)]; hi = [max((v.co[k] for v in me.vertices), default=1) for k in range(3)]
             for p in me.polygons:
+                if slope and .25 < p.normal.z < .995: # rows of tiles run level, courses run down the slope
+                    h = Vector((p.normal.x, p.normal.y, 0)).normalized()
+                    for li in p.loop_indices: c = me.vertices[me.loops[li].vertex_index].co; uv.data[li].uv = ((c.y * h.x - c.x * h.y) * .28, -(c.x * h.x + c.y * h.y) / p.normal.z * .28)
+                    continue
+                if self.name.startswith('papan'): # sign boards show one whole picture
+                    ax = max(range(3), key=lambda k: abs(p.normal[k])); a = 0 if ax != 0 else 1; sg = 1 if (ax == 1 and p.normal.y < 0) or (ax == 0 and p.normal.x > 0) else -1
+                    for li in p.loop_indices: c = me.vertices[me.loops[li].vertex_index].co; q = (c[a] - lo[a]) / max(1e-4, hi[a] - lo[a]); uv.data[li].uv = (q if sg > 0 else 1 - q, (c.z - lo[2]) / max(1e-4, hi[2] - lo[2]))
+                    continue
                 ax = max(range(3), key=lambda k: abs(p.normal[k])); u, v = [(1, 2), (0, 2), (0, 1)][ax]
                 for li in p.loop_indices:
                     c = me.vertices[me.loops[li].vertex_index].co; uv.data[li].uv = (c[u] * .28, c[v] * .28)
@@ -118,6 +139,15 @@ class Node:
         pv = G2B @ self.pivot; o.data.transform(Matrix.Translation(-pv)); o.location = pv
         self.ob = o
         return o
+
+def split_long(o, L):
+    """cut long edges, so baked shade stays near its corner"""
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    for _ in range(5):
+        es = [e for e in bm.edges if e.calc_length() > L]
+        if not es: break
+        bmesh.ops.subdivide_edges(bm, edges=es, cuts=1, use_grid_fill=True)
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4]); bm.to_mesh(o.data); bm.free()
 
 def bake_ao(obs, dist=1.1, strength=.85, samples=48, ground=True):
     sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = samples; sc.render.threads_mode = 'AUTO'
@@ -142,8 +172,9 @@ def bake_ao(obs, dist=1.1, strength=.85, samples=48, ground=True):
         o.data.color_attributes.active_color = o.data.color_attributes['Col']; o.data.color_attributes.render_color_index = 0
     if gp: bpy.data.objects.remove(gp)
 
-def finish(name, nodes, out, **ao):
+def finish(name, nodes, out, split=0, **ao):
     obs = [n.build() for n in nodes]
+    if split: [split_long(o, split) for o in obs if not o.name.startswith('papan')]
     bake_ao(obs, **ao)
     by = {n.name: n for n in nodes}
     for n in nodes:

@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping, HalfFloatType, PCFShadowMap, PerspectiveCamera, PMREMGenerator, Scene, SRGBColorSpace, Vector2, Vector3,
+  ACESFilmicToneMapping, HalfFloatType, PCFShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, Vector2, Vector3,
   WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -8,8 +8,9 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { loadModels } from './world/Models';
+import { PRESET, bilaMutu, grafik, setMutu, type Mutu } from './core/Grafik';
+import { basah } from './world/Bahan';
 import { buildCamp, PLACES, RANGE, TRACK, surfaceAt } from './world/Camp';
 import { Soldier, SKINS, type Dress } from './player/Soldier';
 import { Npcs, OFFICERS } from './game/Npcs';
@@ -58,7 +59,6 @@ const canvas = $<HTMLCanvasElement>('gl');
 const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 const input = new Input(canvas);
 const touch = input.touch;
-renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.5 : 1.75));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = PCFShadowMap;
 renderer.toneMapping = ACESFilmicToneMapping;
@@ -66,30 +66,39 @@ renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = SRGBColorSpace;
 
 const scene = new Scene();
-const pmrem = new PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.35;
 const camera = new PerspectiveCamera(58, 1, 0.1, 5000);
 scene.add(camera);
 
-let quality: 'hd' | 'lite' = 'hd';
-try { if (localStorage.getItem('askar_q') === 'lite') quality = 'lite'; } catch { /* ignore */ }
-const composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }));
+const composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: grafik.p.msaa }));
 composer.addPass(new RenderPass(scene, camera));
-const gtao = touch ? null : new GTAOPass(scene, camera, 1, 1);
-if (gtao) { gtao.blendIntensity = 0.8; composer.addPass(gtao); }
-const bloom = new UnrealBloomPass(new Vector2(1, 1), 0.35, 0.5, 0.9);
+const gtao = new GTAOPass(scene, camera, 1, 1); gtao.blendIntensity = 0.85; gtao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.6, thickness: 1, scale: 1 }); composer.addPass(gtao);
+{ // leaves, grass, glows and rain are cut-out pictures: keep them out of the shading pass or their whole card shows
+  const g = gtao as unknown as { _overrideVisibility(): void; _visibilityCache: import('three').Object3D[] }, old = g._overrideVisibility.bind(gtao);
+  g._overrideVisibility = () => { old(); scene.traverseVisible(o => { const m = (o as import('three').Mesh).material as import('three').Material | undefined; if (m && !Array.isArray(m) && (m.alphaTest > 0 || m.transparent || !m.depthWrite)) { g._visibilityCache.push(o); } }); for (const o of g._visibilityCache) o.visible = false; };
+}
+const bloom = new UnrealBloomPass(new Vector2(1, 1), 0.2, 0.5, 1.25);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
-composer.addPass(new ShaderPass({
-  uniforms: { tDiffuse: { value: null } },
+/** final grade: a gentle filmic curve, warm light and cool shade, a light vignette, and a warning tint */
+const gred = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, uHurt: { value: 0 }, uFade: { value: 0 }, uTepu: { value: 1.12 }, uMalam: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uHurt, uFade, uTepu, uMalam; varying vec2 vUv;
     void main(){ vec4 c = texture2D(tDiffuse, vUv); vec3 col = c.rgb;
-      float l = dot(col, vec3(0.2126,0.7152,0.0722)); col = mix(vec3(l), col, 1.08);
-      col = (col - 0.5) * 1.05 + 0.5; vec2 d = vUv - 0.5; col *= 1.0 - dot(d,d) * 1.0;
+      float l = dot(col, vec3(0.2126,0.7152,0.0722)); col = mix(vec3(l), col, uTepu);
+      col = mix(col, col * col * (3.0 - 2.0 * col), 0.22); col += mix(vec3(-0.004, 0.0, 0.006), vec3(0.016, 0.008, -0.012), smoothstep(0.1, 0.75, l)) * (1.0 - uMalam);
+      vec2 d = vUv - 0.5; float v = dot(d, d); col *= 1.0 - v * 0.42; col = mix(col, vec3(0.55, 0.05, 0.03), uHurt * smoothstep(0.08, 0.5, v)); col *= 1.0 - uFade;
       gl_FragColor = vec4(col, c.a); }`,
-}));
+});
+composer.addPass(gred);
+/** screen scale; drops by itself when the device cannot keep up, and comes back when it can */
+let skala = 1, lajuT = 0, lajuN = 0;
+const pasangMutu = () => { const p = grafik.p; renderer.setPixelRatio(Math.min(devicePixelRatio, p.px) * skala); gtao.enabled = p.ao; bloom.enabled = p.bloom; for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== p.msaa) { t.samples = p.msaa; t.dispose(); } resize(); };
+bilaMutu(() => { skala = 1; pasangMutu(); });
+function lajuAuto(dt: number): void {
+  lajuT += dt; lajuN++; if (lajuT < 3) return; const fps = lajuN / lajuT; lajuT = lajuN = 0; if (navigator.webdriver || document.hidden) return;
+  const k = fps < 27 ? Math.max(0.55, skala - 0.12) : fps > 55 && skala < 1 ? Math.min(1, skala + 0.06) : skala; if (Math.abs(k - skala) > 0.01) { skala = k; pasangMutu(); }
+}
 
 // ---------------------------------------------------------------- world
 await loadModels(() => { /* progress is shown by the loading screen */ });
@@ -1699,8 +1708,8 @@ $('bWait').onclick = () => save && mode === 'free' && waitSkip();
 $('bHelp').onclick = () => openHelp();
 $('bMute').onclick = () => { sfx.start(); sfx.setMuted(!sfx.muted); $('bMute').textContent = sfx.muted ? 'SENYAP' : 'BUNYI'; };
 const qBtn = $('bQual');
-const setQ = () => { qBtn.textContent = quality === 'hd' ? 'HD' : 'LITE'; try { localStorage.setItem('askar_q', quality); } catch { /* ignore */ } };
-qBtn.onclick = () => { quality = quality === 'hd' ? 'lite' : 'hd'; setQ();  toast(quality === 'hd' ? 'Grafik: HD' : 'Grafik: LITE (lebih laju)'); };
+const setQ = () => { qBtn.textContent = grafik.p.nama; };
+qBtn.onclick = () => { const all = Object.keys(PRESET) as Mutu[]; setMutu(all[(all.indexOf(grafik.mutu) + 1) % all.length]); setQ(); toast(`Grafik: ${grafik.p.nama}`); };
 setQ();
 $('modal').addEventListener('click', e => { if (e.target === $('modal') && mode !== 'menu' && !modalBody.querySelector('[data-lock]')) closeModal(); });
 
@@ -1709,7 +1718,7 @@ function resize(): void {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
   composer.setPixelRatio(renderer.getPixelRatio());
-  composer.setSize(w, h);
+  composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h);
   camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
@@ -1720,7 +1729,7 @@ let last = performance.now(), clock = 0;
 const markerPos = new Vector3();
 function frame(now: number): void {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now; clock += dt;
   const s = save;
 
@@ -1810,18 +1819,19 @@ function frame(now: number): void {
   // environment
   const hour = s ? (s.time / 60) % 24 : 7.5;
   dayInfo = camp.setTime(hour);
-  scene.environmentIntensity = 0.12 + dayInfo.day * 0.28;
-  bloom.strength = 0.3 + dayInfo.night * 0.25;
+  camp.cuaca.update(dt, clock, camera, dayInfo.day);
+  bloom.strength = 0.16 + dayInfo.night * 0.3; gred.uniforms.uMalam.value = dayInfo.night;
   const inJungle = player.pos.x < -110;
   const fog = scene.fog as import('three').Fog;
-  fog.near += ((inJungle ? 18 : 120) - fog.near) * Math.min(1, dt * 2);
-  fog.far += ((inJungle ? 120 : 700) - fog.far) * Math.min(1, dt * 2);
+  const kb = camp.cuaca.kabus; fog.near += ((inJungle ? 14 : 260) * kb - fog.near) * Math.min(1, dt * 2);
+  fog.far += ((inJungle ? 170 : 2100) * kb - fog.far) * Math.min(1, dt * 2);
   const officersOn = !!s && s.time > 7 * 60 && s.time < 18 * 60 + 20 && s.day % 7 !== 0;
   if (mode !== 'act' || (act?.id !== 'kawad' && act?.id !== 'larian')) npcs.update(dt, world, dayInfo.night > 0.6 && (s?.time ?? 0) > 21 * 60 + 30, officersOn);
   if (s && mode === 'free' && !modalOpen) { updateSalutes(dt, officersOn && !driving); if (!driving && !evt) updateChatter(dt); }
-  town.update(dt, dayInfo.night, driving ? { x: driving.x, z: driving.z } : null);
+  town.update(dt, dayInfo.night, driving ? { x: driving.x, z: driving.z, r: driving.spec.len } : { x: player.pos.x, z: player.pos.z, r: 0.6 }, camera.position, basah.value, fog.far);
+  if (s) town.warga.update(dt, clock, player.pos.x, player.pos.z, s.time, s.day % 7, camp.cuaca.hujan, '', mode === 'free' && player.pos.x < 300);
   rkat.update(dt, player.pos);
-  for (const c of town.cars) c.g.visible = !(mode === 'act' && act?.id === 'kawalan');
+  town.trafik.root.visible = !(mode === 'act' && act?.id === 'kawalan');
   if (mode !== 'act') { const open = !!driving && Math.abs(driving.x) < 10 && driving.z > 100 && driving.z < 135 && missionNeedsOutside(); camp.barrier.rotation.z += ((open ? -Math.PI / 2 * 0.95 : 0) - camp.barrier.rotation.z) * Math.min(1, dt * 3); }
   if (!driving || mode !== 'free') sfx.drive(false, 0, false);
   camp.flagRaise(flagLevel(s ? s.time : 9 * 60));
@@ -1903,7 +1913,8 @@ function frame(now: number): void {
   toastT -= dt; if (toastT <= 0) toastEl.classList.remove('on');
 
   Soldier.eye.copy(camera.position);
-  if (quality === 'hd') composer.render(dt); else renderer.render(scene, camera);
+  camp.langit.segar(renderer, scene, dt); lajuAuto(dt);
+  if (grafik.p.bloom || grafik.p.ao) composer.render(dt); else renderer.render(scene, camera);
   input.endFrame();
 }
 

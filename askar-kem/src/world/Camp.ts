@@ -1,14 +1,19 @@
 import {
-  AdditiveBlending, BackSide, LatheGeometry, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide,
+  AdditiveBlending, LatheGeometry, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide,
   DynamicDrawUsage, ExtrudeGeometry, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, PlaneGeometry, Texture, PointLight, RingGeometry, TorusGeometry, Scene, Shape, ShaderMaterial, SphereGeometry, Vector2, Vector3,
+  MeshStandardMaterial, Matrix4, Object3D, PlaneGeometry, Texture, PointLight, RingGeometry, TorusGeometry, Scene, Shape, SphereGeometry, Vector2, Vector3,
   Fog, BufferAttribute,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
-  asphaltTex, camoTex, dirtTex, flagTex, glowTex, grassNormal, grassTex, plasterNormal, rng, roofNormal, roofTex, signTex, targetTex, trackTex, tuftTex, wallTex, fernTex, bushTex, litterTex,
+  camoTex, dirtTex, flagTex, glowTex, rng, roofTex, signTex, targetTex, trackTex, tuftTex, wallTex, fernTex, bushTex, tekstur,
 } from './Textures';
-import { model } from './Models';
+import { banyak, letak, model } from './Models';
+import { bahan, wet } from './Bahan';
+import { Langit } from './Langit';
+import { Cuaca } from './Cuaca';
+import { Hutan, semak, type PokokAt } from './Pokok';
+import { bilaMutu, grafik } from '../core/Grafik';
 import { buildAssets, type AssetInfo } from './Assets';
 
 export interface Box { minX: number; maxX: number; minZ: number; maxZ: number }
@@ -40,6 +45,9 @@ export const NAV_CPS = [
   { id: 'C', x: -175, z: -105 },
 ];
 
+/** paved plots where no grass grows */
+export const kosong: Box[] = [];
+
 export interface Camp {
   colliders: Box[];
   trees: Circle[];
@@ -51,6 +59,7 @@ export interface Camp {
   navFlags: Mesh[];
   barrier: Object3D;
   assets: AssetInfo[];
+  langit: Langit; cuaca: Cuaca; hutan: Hutan;
   flagRaise(k: number): void;  // 0 = lowered, 1 = at the masthead
   setTime(hour: number): { night: number; day: number };
   update(dt: number, t: number, cam: Vector3): void;
@@ -70,51 +79,32 @@ export function buildCamp(scene: Scene): Camp {
   scene.fog = new Fog(0xb9c7cf, 120, 700);
 
   // ---------------- sky ----------------
-  const skyMat = new ShaderMaterial({
-    side: BackSide, depthWrite: false,
-    uniforms: { uTop: { value: new Color() }, uHor: { value: new Color() }, uSun: { value: new Vector3(0, 1, 0) }, uSunCol: { value: new Color() }, uStars: { value: 0 } },
-    vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: `uniform vec3 uTop; uniform vec3 uHor; uniform vec3 uSun; uniform vec3 uSunCol; uniform float uStars; varying vec3 vP;
-      float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164))) * 43758.5453); }
-      void main(){
-        float y = max(vP.y, 0.0);
-        vec3 col = mix(uHor, uTop, pow(y, 0.55));
-        float s = max(dot(vP, normalize(uSun)), 0.0);
-        col += uSunCol * (pow(s, 600.0) * 3.0 + pow(s, 12.0) * 0.35);
-        vec3 q = floor(vP * 300.0);
-        col += vec3(step(0.9975, h(q)) * uStars * smoothstep(0.05, 0.3, y));
-        if (vP.y < 0.0) col = mix(uHor, uHor * 0.6, min(1.0, -vP.y * 4.0));
-        gl_FragColor = vec4(col, 1.0);
-      }`,
-  });
-  const sky = new Mesh(new SphereGeometry(2400, 32, 16), skyMat);
-  scene.add(sky);
-
+  const langit = new Langit(scene), sky = langit.mesh, skyMat = { uniforms: langit.u };
+  const cuaca = new Cuaca(scene);
   const hemi = new HemisphereLight(0xcfe4ff, 0x4a5a2a, 0.9);
   scene.add(hemi);
   const sun = new DirectionalLight(0xfff1dc, 2.6);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.setScalar(grafik.p.bayang); bilaMutu(() => { sun.shadow.mapSize.setScalar(grafik.p.bayang); sun.shadow.map?.dispose(); sun.shadow.map = null; });
   const sc = sun.shadow.camera; sc.left = -60; sc.right = 60; sc.top = 60; sc.bottom = -60; sc.near = 10; sc.far = 400;
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
 
   // ---------------- ground ----------------
-  const gt = grassTex(); gt.repeat.set(500, 500);
-  const gn = grassNormal(); gn.repeat.set(1500, 1500);
-  const groundM = std({ map: gt, normalMap: gn, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 8 });
+  const groundM = bahan('rumput', 3000, 3000, 2.6).clone(); groundM.map = tekstur('rumput', [1150, 1150]); groundM.normalMap = tekstur('rumput_n', [1150, 1150]); groundM.roughnessMap = null; groundM.roughness = 0.95; groundM.polygonOffset = true; groundM.polygonOffsetFactor = 4; groundM.polygonOffsetUnits = 8;
   // break up the tiling: sample the same grass map at two much larger scales in world space
   // and use them to tint patches lighter/drier and darker/lusher
   groundM.onBeforeCompile = sh => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGW;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGW;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGW; float gh(vec2 p){ return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.54); } float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(gh(i), gh(i+vec2(1,0)), f.x), mix(gh(i+vec2(0,1)), gh(i+vec2(1,1)), f.x), f.y); }')
       .replace('#include <map_fragment>', `#include <map_fragment>
-        float mA = texture2D(map, vGW * 0.0041).g, mB = texture2D(map, vGW * 0.00093 + 0.37).g;
-        float k = smoothstep(0.25, 0.55, mA * 0.6 + mB * 0.6);
-        diffuseColor.rgb *= mix(vec3(0.78, 0.86, 0.74), vec3(1.16, 1.1, 0.92), k);`);
+        float mA = gn(vGW * 0.045), mB = gn(vGW * 0.011 + 7.0), mC = gn(vGW * 0.3);
+        float k = smoothstep(0.3, 0.75, mA * 0.45 + mB * 0.4 + mC * 0.15);
+        diffuseColor.rgb *= mix(vec3(0.74, 0.86, 0.66), vec3(1.24, 1.16, 0.92), k);`);
   };
-  const ground = new Mesh(new PlaneGeometry(3000, 3000), groundM);
+  groundM.userData.key = 'tanah'; wet(groundM, 0.2);
+  const ground = new Mesh(new PlaneGeometry(3000, 3000), groundM); ground.name = 'tanah';
   ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; ground.receiveShadow = true;
   scene.add(ground);
 
@@ -122,14 +112,13 @@ export function buildCamp(scene: Scene): Camp {
     const m = new Mesh(new PlaneGeometry(w, d), mat);
     m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; scene.add(m); return m;
   };
-  const asp = asphaltTex();
-  const roadMat = (w: number, d: number) => { const t = asp.clone(); t.needsUpdate = true; t.repeat.set(w / 6, d / 6); return std({ map: t, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -1 }); };
+  const roadMat = (w: number, d: number) => { const m = bahan('asfalt', w, d, 4, 0xffffff, { wet: 0.75 }).clone(); m.onBeforeCompile = bahan('asfalt', w, d, 4, 0xffffff, { wet: 0.75 }).onBeforeCompile; m.polygonOffset = true; m.polygonOffsetFactor = -1; return m; };
   flat(8, 150, 0, 48, roadMat(8, 150));        // main road from the gate
   flat(200, 8, -5, -10, roadMat(200, 8));      // cross road
   flat(14, 40, -10, 50, roadMat(14, 40), 0.012); // berek apron
   flat(106, 5, 57, 23, roadMat(106, 5), 0.0115); // road to the RKAT gate
   // parade ground: asphalt with white markings
-  const padMat = roadMat(54, 44); padMat.color.set(0x9a9a98);
+  const padMat = roadMat(54, 44); padMat.color.set(0xc8c8c4);
   flat(54, 44, PLACES.padang.x, PLACES.padang.z, padMat, 0.015);
   const lineMat = std({ color: 0xf2f0e8, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -3 });
   for (let i = 0; i < 4; i++) { flat(0.15, 40, 15 + i * 13.3, 50, lineMat, 0.02); }
@@ -149,30 +138,30 @@ export function buildCamp(scene: Scene): Camp {
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.25, uv.getY(i) * 0.25);
     return g;
   };
+  const tingkap: Matrix4[] = [];
+  const lampPts: [number, number, number][] = [];
   /** long axis along z when alongZ; door on the given side (+x/-x/+z/-z) */
   const building = (x: number, z: number, w: number, d: number, h: number, wall: string, trim: string, roof: string, sign: string, sub: string, door: 'px' | 'nx' | 'pz' | 'nz') => {
     const g = new Group(); g.position.set(x, 0, z); scene.add(g);
-    const wt = wallTex(wall, trim).clone(); wt.needsUpdate = true;
-    const wtD = wt.clone(); wtD.needsUpdate = true;
-    wt.repeat.set(w / 12, 1); wtD.repeat.set(d / 12, 1);
-    const pn = plasterNormal().clone(); pn.needsUpdate = true; pn.repeat.set(w / 4, h / 4);
-    const pnD = pn.clone(); pnD.needsUpdate = true; pnD.repeat.set(d / 4, h / 4);
-    const nScale = new Vector2(0.6, 0.6);
-    const mw = std({ map: wt, normalMap: pn, normalScale: nScale, roughness: 0.92 }), md = std({ map: wtD, normalMap: pnD, normalScale: nScale, roughness: 0.92 });
-    // box faces: +x, -x, +y, -y, +z, -z
-    const body = new Mesh(new BoxGeometry(w, h, d), [md, md, std({ color: 0x777777 }), std({ color: 0x777777 }), mw, mw]);
-    body.position.y = h / 2; body.castShadow = true; body.receiveShadow = true; g.add(body);
-    const rt = roofTex(roof).clone(); rt.needsUpdate = true; rt.repeat.set(1, 1);
-    const along = d >= w;
-    const rg = along ? roofGeo(w, d, 2.2) : roofGeo(d, w, 2.2);
-    const rn = roofNormal().clone(); rn.needsUpdate = true; rn.repeat.set(1, 4);
-    const rf = new Mesh(rg, std({ map: rt, normalMap: rn, normalScale: new Vector2(1.2, 1.2), roughness: 0.55, metalness: 0.45, side: DoubleSide }));
-    rf.position.y = h; if (!along) rf.rotation.y = Math.PI / 2;
-    rf.castShadow = true; g.add(rf);
+    const nada = new Color(wall), dasar = new Color(trim), lp = bahan('dinding', d, h, 3, nada.getHex()), wp = bahan('dinding', w, h, 3, nada.getHex()), tp = bahan('simen', w, d, 2.5);
+    const body = new Mesh(new BoxGeometry(w, h, d), [lp, lp, tp, tp, wp, wp]); body.position.y = h / 2; body.castShadow = true; body.receiveShadow = true; g.add(body);
+    // painted dado, concrete apron and the drain around the building
+    const dado = new Mesh(new BoxGeometry(w + 0.05, 0.9, d + 0.05), bahan('dinding', w, 0.9, 3, dasar.lerp(new Color(0xffffff), 0.12).getHex())); dado.position.y = 0.45; dado.receiveShadow = true; g.add(dado);
+    const apr = new Mesh(new BoxGeometry(w + 2.4, 0.1, d + 2.4), bahan('simen', w + 2.4, d + 2.4, 2.5, 0xffffff, { wet: 0.4 })); apr.position.y = 0.03; apr.receiveShadow = true; g.add(apr);
+    const lk = std({ color: 0x35352f, roughness: 0.95 }); for (const s of [-1, 1]) { const q = new Mesh(new PlaneGeometry(w + 3.2, 0.36).rotateX(-Math.PI / 2), lk), e = new Mesh(new PlaneGeometry(0.36, d + 3.2).rotateX(-Math.PI / 2), lk); q.position.set(0, 0.025, s * (d / 2 + 1.42)); e.position.set(s * (w / 2 + 1.42), 0.025, 0); g.add(q, e); }
+    // real windows on every wall (instanced at the end)
+    for (const [L, hx, hz, ry] of [[d, w / 2, 0, Math.PI / 2], [d, -w / 2, 0, -Math.PI / 2], [w, 0, d / 2, 0], [w, 0, -d / 2, Math.PI]] as const) {
+      const n = Math.max(1, Math.floor((L - 1) / 3)), front = (door === 'px' && hx > 0) || (door === 'nx' && hx < 0) || (door === 'pz' && hz > 0) || (door === 'nz' && hz < 0);
+      for (let i = 0; i < n; i++) { const a = (i - (n - 1) / 2) * (L / n); if (front && Math.abs(a) < 2.4) continue; tingkap.push(letak(x + hx + (hx ? 0 : a), z + hz + (hx ? a : 0), ry, 1, Math.min(2.0, h - 1.15))); }
+    }
+    const along = d >= w, rg = along ? roofGeo(w, d, 2.2) : roofGeo(d, w, 2.2), clay = new Color(roof).r > 0.2;
+    const rf = new Mesh(rg, clay ? bahan('genting', 9.6, 9.6, 2.4) : bahan('zink', 4.4, 4.4, 1.1, new Color(roof).lerp(new Color(0xffffff), 0.25).getHex()));
+    rf.position.y = h; if (!along) rf.rotation.y = Math.PI / 2; rf.castShadow = true; rf.receiveShadow = true; g.add(rf);
+    const fas = std({ color: 0xd9d6ca, roughness: 0.7 }); for (const s of [-1, 1]) { const f = new Mesh(new BoxGeometry(along ? 0.08 : d + 1.2, 0.2, along ? d + 1.2 : 0.08), fas); f.position.set(along ? s * (w / 2 + 0.62) : 0, h - 0.04, along ? 0 : s * (d / 2 + 0.62)); if (!along) f.scale.x = (w + 1.2) / (d + 1.2); g.add(f); }
     // door, canopy and sign
     const dm = std({ color: 0x5a3b22, roughness: 0.7 });
     const doorG = new Group();
-    const dr = new Mesh(new BoxGeometry(2.0, 2.4, 0.12), dm); dr.position.y = 1.2; doorG.add(dr);
+    for (const s of [-0.52, 0.52]) { const dr = model('pintu_m'); dr.position.set(s, 0.08, 0); doorG.add(dr); } void dm;
     const canopy = new Mesh(new BoxGeometry(3.4, 0.15, 1.6), std({ color: 0x2f5b3a, roughness: 0.6 })); canopy.position.set(0, 2.85, 0.75); doorG.add(canopy);
     const sg = textPlane(signTex(sign, sub), 5.2, 0.98); sg.position.set(0, 3.55, 0.08); doorG.add(sg);
     const step = new Mesh(new BoxGeometry(3, 0.18, 1.2), std({ color: 0xa8a49a, roughness: 0.9 })); step.position.set(0, 0.09, 0.6); doorG.add(step);
@@ -200,6 +189,7 @@ export function buildCamp(scene: Scene): Camp {
     const fin = new Mesh(new ConeGeometry(0.08, 0.7, 8), std({ color: 0xd8b24a, metalness: 0.8, roughness: 0.3 })); fin.position.set(-33, 7.25, 18); scene.add(fin);
   }
   building(62, 100, 14, 10, 3.8, '#f3efe4', '#1d4d2a', '#2f4f6a', 'PEJABAT KOMPENI A', 'Ketua Kompeni · SMK · Kerani', 'nz');
+  scene.add(banyak('tingkap_m', tingkap, undefined, false));
   buildMasjid();
   beautify();
   props();
@@ -223,7 +213,7 @@ export function buildCamp(scene: Scene): Camp {
   function buildMasjid(): void {
     const cx = 86, cz = 100;
     const g = new Group(); g.position.set(cx, 0, cz); scene.add(g);
-    const white = std({ color: 0xf6f3ea, roughness: 0.85, normalMap: plasterNormal(), normalScale: new Vector2(0.4, 0.4) });
+    const white = bahan('dinding', 9, 6, 3, 0xf6f3ea);
     const green = std({ color: 0x1f6f5a, roughness: 0.32, metalness: 0.35 });
     const gold = std({ color: 0xd8b24a, metalness: 0.85, roughness: 0.28 });
     const glass = std({ color: 0x23453c, roughness: 0.15, metalness: 0.6 });
@@ -287,10 +277,10 @@ export function buildCamp(scene: Scene): Camp {
     colliders.push({ minX: cx + 13.5 - 1.7, maxX: cx + 13.5 + 1.7, minZ: cz - 9.5 - 1.7, maxZ: cz - 9.5 + 1.7 });
     colliders.push({ minX: cx - 3.6, maxX: cx + 3.6, minZ: cz + 11.3, maxZ: cz + 11.9 });
     // courtyard and paths
-    const tile = std({ color: 0xcfc8b8, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -1 });
-    flat(10, 22, 103, 100, tile, 0.012);
-    flat(100, 3, 54, 86, tile, 0.011);
-    flat(3, 9, 103.5, 88.5, tile, 0.0115);
+    const tile = (w: number, d: number) => { const b = bahan('paver', w, d, 1.2, 0xffffff, { wet: 0.4 }), m = b.clone(); m.onBeforeCompile = b.onBeforeCompile; m.polygonOffset = true; m.polygonOffsetFactor = -1; return m; };
+    flat(10, 22, 103, 100, tile(10, 22), 0.012);
+    flat(100, 3, 54, 86, tile(100, 3), 0.011);
+    flat(3, 9, 103.5, 88.5, tile(3, 9), 0.0115);
   }
 
   /** everyday camp details: street lamps, water tower, clothes lines, benches, bins, bunker, generator */
@@ -299,15 +289,10 @@ export function buildCamp(scene: Scene): Camp {
     const metal = std({ color: 0x5d6266, roughness: 0.45, metalness: 0.6 });
     const green = std({ color: 0x2f5b3a, roughness: 0.7 });
     // street lamps (sodium) along the main road and the cross road
-    const lampPts: [number, number, number][] = [];
     for (let z = 4; z < 112; z += 18) { lampPts.push([-5.4, z, 1]); lampPts.push([5.4, z + 9, -1]); }
     for (let x = -96; x < 100; x += 24) if (Math.abs(x) > 10) lampPts.push([x, -15.6, 0]);
-    const pole = new InstancedMesh(new CylinderGeometry(0.06, 0.09, 6, 8).translate(0, 3, 0), metal, lampPts.length);
-    const arm = new InstancedMesh(new BoxGeometry(1.2, 0.07, 0.07).translate(0.55, 6, 0), metal, lampPts.length);
-    const head = new InstancedMesh(new BoxGeometry(0.5, 0.12, 0.24).translate(1.1, 5.95, 0), std({ color: 0xffe6b0, emissive: 0xffc870, emissiveIntensity: 0.5 }), lampPts.length);
     const o = new Object3D();
-    lampPts.forEach(([x, z, side], i) => { o.position.set(x, 0, z); o.rotation.set(0, side === 1 ? 0 : side === -1 ? Math.PI : -Math.PI / 2, 0); o.updateMatrix(); pole.setMatrixAt(i, o.matrix); arm.setMatrixAt(i, o.matrix); head.setMatrixAt(i, o.matrix); });
-    pole.castShadow = true; scene.add(pole, arm, head);
+    scene.add(banyak('lampu_jalan', lampPts.map(([x, z, side]) => letak(x, z, side === 1 ? 0 : side === -1 ? Math.PI : -Math.PI / 2, 0.8))));
     // water tower on four legs, beside the barracks
     {
       const wx0 = -48, wz0 = 64;
@@ -340,9 +325,7 @@ export function buildCamp(scene: Scene): Camp {
     for (let z = 14; z < 110; z += 26) for (const sx of [-1, 1]) {
       const x = sx * 6.4; if (used(x, z, 0.6)) continue;
       const g = new Group(); g.position.set(x, 0, z); g.rotation.y = sx > 0 ? -Math.PI / 2 : Math.PI / 2; scene.add(g);
-      const seat = new Mesh(new BoxGeometry(1.6, 0.06, 0.42), std({ color: 0x7a5432, roughness: 0.8 })); seat.position.y = 0.45; seat.castShadow = true; g.add(seat);
-      const back = new Mesh(new BoxGeometry(1.6, 0.3, 0.05), seat.material); back.position.set(0, 0.75, -0.2); g.add(back);
-      for (const lx of [-0.7, 0.7]) { const l = new Mesh(new BoxGeometry(0.06, 0.45, 0.4), metal); l.position.set(lx, 0.22, 0); g.add(l); }
+      g.add(model('bangku'));
       const bin = new Mesh(new CylinderGeometry(0.25, 0.22, 0.8, 12), green); bin.position.set(1.3, 0.4, 0); g.add(bin);
     }
     {
@@ -407,29 +390,26 @@ export function buildCamp(scene: Scene): Camp {
       const b = new Mesh(new BoxGeometry(w, 0.32, d), brick); b.position.set(x, 0.16, z); b.receiveShadow = true; scene.add(b);
       const t = new Mesh(new BoxGeometry(w - 0.24, 0.02, d - 0.24), soil); t.position.set(x, 0.33, z); scene.add(t);
       const col = palette[Math.floor(rr() * palette.length)];
-      const n = Math.round(w * d * 5);
+      const n = Math.round(w * d * 11);
       for (let i = 0; i < n; i++) {
         const px = x + (rr() - 0.5) * (w - 0.5), pz = z + (rr() - 0.5) * (d - 0.5);
         leaves.push({ x: px, z: pz, s: 0.22 + rr() * 0.12 });
-        if (rr() < 0.75) blooms.push({ x: px + (rr() - 0.5) * 0.15, z: pz + (rr() - 0.5) * 0.15, c: rr() < 0.8 ? col : palette[Math.floor(rr() * palette.length)], s: 0.07 + rr() * 0.05 });
+        if (rr() < 0.75) blooms.push({ x: px + (rr() - 0.5) * 0.15, z: pz + (rr() - 0.5) * 0.15, c: rr() < 0.8 ? col : palette[Math.floor(rr() * palette.length)], s: 0.045 + rr() * 0.03 });
       }
     }
-    const lm = new InstancedMesh(new IcosahedronGeometry(1, 0), std({ color: 0x2f5a22, roughness: 0.85 }), leaves.length);
-    leaves.forEach((l, i) => { o.position.set(l.x, 0.4 + l.s * 0.5, l.z); o.rotation.set(0, l.x * 3, 0); o.scale.set(l.s, l.s * 0.8, l.s); o.updateMatrix(); lm.setMatrixAt(i, o.matrix); });
-    lm.castShadow = true; scene.add(lm);
-    const bm = new InstancedMesh(new IcosahedronGeometry(1, 0), std({ color: 0xffffff, roughness: 0.6 }), blooms.length);
+    scene.add(semak(beds.map(([x, z, w, d]) => [x, 0.34, z, w - 0.6, 0.3, d - 0.6]), 34, 0.34, 0xa8c878)); void leaves;
+    const bm = new InstancedMesh(new IcosahedronGeometry(1, 1), std({ color: 0xffffff, roughness: 0.6 }), blooms.length);
     const cc = new Color();
-    blooms.forEach((f, i) => { o.position.set(f.x, 0.62 + f.s, f.z); o.rotation.set(0, 0, 0); o.scale.setScalar(f.s); o.updateMatrix(); bm.setMatrixAt(i, o.matrix); bm.setColorAt(i, cc.setHex(f.c)); });
+    blooms.forEach((f, i) => { o.position.set(f.x, 0.66 + Math.abs((f.x * 7.3 + f.z * 3.1) % 1) * 0.12, f.z); o.rotation.set(0, 0, 0); o.scale.set(f.s, f.s * 0.7, f.s); o.updateMatrix(); bm.setMatrixAt(i, o.matrix); bm.setColorAt(i, cc.setHex(f.c)); });
     scene.add(bm);
     for (const [x, z, w, d] of beds) colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
 
     // trimmed hedges along the parade ground's north edge and the mosque path
     const hedges: [number, number, number, number][] = [[20, 25.8, 24, 0.8], [50, 25.8, 24, 0.8]];
     for (const z of [84, 88]) for (const [x0, x1] of [[8, 26], [34, 58], [66, 99]]) hedges.push([(x0 + x1) / 2, z, x1 - x0, 0.7]);
-    const hm = std({ color: 0x2e5222, roughness: 0.95 });
-    for (const [x, z, w, d] of hedges) {
-      const h = new Mesh(new BoxGeometry(w, 0.75, d), hm); h.position.set(x, 0.375, z); h.castShadow = true; h.receiveShadow = true; scene.add(h);
-    }
+    const hm = std({ color: 0x1c3314, roughness: 0.95 });
+    for (const [x, z, w, d] of hedges) { const h = new Mesh(new BoxGeometry(w - 0.1, 0.68, d - 0.1), hm); h.position.set(x, 0.34, z); h.castShadow = true; h.receiveShadow = true; scene.add(h); }
+    scene.add(semak(hedges.map(([x, z, w, d]) => [x, 0.02, z, w, 0.72, d]), 30, 0.26, 0x9ab868));
 
     // regimental notice boards (fictional wording)
     const board = (x: number, z: number, ry: number, title: string, sub: string) => {
@@ -639,6 +619,7 @@ export function buildCamp(scene: Scene): Camp {
   // ---------------- trees: camp rain trees + jungle ----------------
   const R = rng(21);
   const trunkPos: { x: number; z: number; s: number; kind: number }[] = [];
+  for (const b of colliders) if (b.maxX - b.minX > 5) kosong.push({ minX: b.minX - 1.8, maxX: b.maxX + 1.8, minZ: b.minZ - 1.8, maxZ: b.maxZ + 1.8 });
   const inCamp = (x: number, z: number) => (x > -112 && x < 112 && z > -152 && z < 126) || (x >= 112 && x < 232 && z > -22 && z < 126);
   const clear = (x: number, z: number) => {
     for (const b of colliders) if (x > b.minX - 3 && x < b.maxX + 3 && z > b.minZ - 3 && z < b.maxZ + 3) return false;
@@ -665,43 +646,26 @@ export function buildCamp(scene: Scene): Camp {
     const a = R() * Math.PI * 2, d = 170 + R() * 260;
     const x = 20 + Math.cos(a) * d, z = Math.sin(a) * d;
     const town = (Math.abs(x) < 16 && z > 110 && z < 540) || (Math.abs(x) < 100 && z > 350 && z < 460);
-    if (!inCamp(x, z) && x > -110 && !town) trunkPos.push({ x, z, s: 0.8 + R() * 0.6, kind: 1 });
+    if (!inCamp(x, z) && x > -110 && !town && !(z > 335 && z < 520 && Math.abs(x) < 195)) trunkPos.push({ x, z, s: 0.8 + R() * 0.6, kind: 1 });
   }
-  const trunkGeo = new CylinderGeometry(0.22, 0.35, 6, 7).translate(0, 3, 0);
-  const crownGeo = mergeGeometries([
-    new IcosahedronGeometry(3.2, 1).scale(1.4, 0.75, 1.4).translate(0, 6.8, 0),
-    new IcosahedronGeometry(2.4, 1).scale(1.2, 0.7, 1.2).translate(1.8, 6.2, 0.8),
-    new IcosahedronGeometry(2.2, 1).scale(1.2, 0.7, 1.2).translate(-1.6, 6.4, -1),
-  ])!;
-  const jungleCrown = mergeGeometries([
-    new IcosahedronGeometry(2.6, 1).scale(1, 1.3, 1).translate(0, 9.5, 0),
-    new IcosahedronGeometry(2.0, 1).translate(1.2, 7.6, 0.4),
-  ])!;
-  const tall = new CylinderGeometry(0.2, 0.32, 9, 6).translate(0, 4.5, 0);
-  const camps = trunkPos.filter(t => t.kind === 0), jung = trunkPos.filter(t => t.kind === 1);
-  const barkM = std({ color: 0x4d3b2a, roughness: 1 });
-  const leafM = std({ color: 0x3d5e26, roughness: 0.9 });
-  const leafM2 = std({ color: 0x2c4a1e, roughness: 0.9 });
-  const place = (geo: BufferGeometry, mat: MeshStandardMaterial, list: typeof trunkPos, shadow: boolean) => {
-    const im = new InstancedMesh(geo, mat, list.length);
-    const o = new Object3D(), col = new Color();
-    list.forEach((t, i) => {
-      o.position.set(t.x, 0, t.z); o.rotation.y = (t.x * 13.1 + t.z * 7.7) % 6.28; o.scale.setScalar(t.s); o.updateMatrix(); im.setMatrixAt(i, o.matrix);
-      col.setHSL(0.24 + ((t.x * 3.3 + t.z) % 1 + 1) % 1 * 0.06, 0.45, 0.85 + ((t.z * 1.7) % 1 + 1) % 1 * 0.3); im.setColorAt(i, col);
-    });
-    im.castShadow = shadow; im.receiveShadow = true;
-    scene.add(im);
-  };
-  place(trunkGeo, barkM, camps, true);
-  // lime-washed lower trunks along the camp roads
-  place(new CylinderGeometry(0.33, 0.365, 1.25, 7).translate(0, 0.62, 0), std({ color: 0xf1efe6, roughness: 0.95 }), camps, false);
-  place(crownGeo, leafM, camps, true);
-  place(tall, barkM, jung, false);
-  place(jungleCrown, leafM2, jung, false);
+  // species: rain trees line the camp roads; mixed rainforest to the west; oil palm, coconut, rubber and bamboo elsewhere
+  const pokok: PokokAt[] = trunkPos.map(t => {
+    const h = Math.abs(Math.sin(t.x * 12.9 + t.z * 78.2) * 43758.5) % 1;
+    if (t.kind === 0) return { x: t.x, z: t.z, s: t.s * 0.72, id: 'hujan' };
+    if (t.x < -112) return { x: t.x, z: t.z, s: t.s, id: h < 0.3 ? 'rimba_a' : h < 0.68 ? 'rimba_b' : h < 0.8 ? 'buluh' : h < 0.9 ? 'pisang' : 'getah' };
+    return { x: t.x, z: t.z, s: t.s * 0.95, id: h < 0.3 ? 'rimba_b' : h < 0.5 ? 'getah' : h < 0.68 ? 'kelapa' : h < 0.8 ? 'hujan' : h < 0.9 ? 'pisang' : 'buluh' };
+  });
+  // oil palm rows along the road to town
+  for (const sx of [-1, 1]) for (let r = 0; r < 6; r++) for (let z = 150; z < 332; z += 9) { const x = sx * (20 + r * 8.5), zz = z + (r % 2) * 4.5; if (Math.abs(zz - 262) < 16 && r < 2) continue; pokok.push({ x, z: zz, s: 0.92 + R() * 0.2, id: 'sawit' }); trunkPos.push({ x, z: zz, s: 0.8, kind: 1 }); }
+  // shade and fruit trees around the town, the kampung and the housing estate
+  for (const [x, z, id, sc] of [[8, 448, 'kelapa', 1], [24, 455, 'pisang', 1], [40, 462, 'kelapa', 0.9], [26, 481, 'getah', 0.8], [42, 486, 'kelapa', 1.1], [10, 506, 'kelapa', 1], [24, 510, 'pisang', 1.1], [-10, 444, 'kelapa', 0.95], [-26, 446, 'pisang', 1], [-42, 455, 'kelapa', 1.05], [-27, 474, 'rimba_b', 0.6], [-44, 480, 'kelapa', 1], [-12, 498, 'pisang', 0.9], [-28, 508, 'kelapa', 1.1], [60, 372, 'hujan', 0.5], [12, 372, 'hujan', 0.55], [-24, 382, 'hujan', 0.5], [-58, 384, 'hujan', 0.5], [-90, 383, 'hujan', 0.5], [-124, 384, 'hujan', 0.55], [-22, 424, 'hujan', 0.5], [-60, 428, 'kelapa', 0.9], [-90, 424, 'hujan', 0.45], [-117, 424, 'kelapa', 1], [-143, 424, 'hujan', 0.5], [-172, 420, 'hujan', 0.6], [84, 424, 'hujan', 0.5], [182, 422, 'hujan', 0.55], [36, 425, 'kelapa', 1], [70, 432, 'buluh', 0.8], [14, 420, 'hujan', 0.55]] as [number, number, PokokAt['id'], number][]) { pokok.push({ x, z, s: sc, id }); trunkPos.push({ x, z, s: sc * 0.8, kind: 1 }); }
+  const lama = new Set<number>(); trunkPos.forEach((t, i) => { if (((t.z > 128 && t.z < 345 && Math.abs(t.x) < 70) || (t.x > 108 && t.x < 232 && t.z > -24 && t.z < 126)) && pokok[i].id !== 'sawit' && t.kind === 1) lama.add(i); }); // the plantation replaces the scattered trees there
+  for (let i = pokok.length - 1; i >= 0; i--) if (lama.has(i)) { pokok.splice(i, 1); trunkPos.splice(i, 1); }
+  const hutan = new Hutan(scene, pokok);
   // ---------------- jungle floor and undergrowth: leaf litter, ferns, broad-leaf shrubs, bertam palms ----------------
   {
-    const lite0 = localStorage.getItem('askar_q') === 'lite';
-    const floor = new Mesh(new PlaneGeometry(310, 470), std({ map: litterTex(), roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 }));
+    const floorM = bahan('hutan', 310, 470, 3, 0xffffff, { wet: 0.5 }).clone(); floorM.onBeforeCompile = bahan('hutan', 310, 470, 3, 0xffffff, { wet: 0.5 }).onBeforeCompile; floorM.polygonOffset = true; floorM.polygonOffsetFactor = -1;
+    const floor = new Mesh(new PlaneGeometry(310, 470), floorM);
     floor.rotation.x = -Math.PI / 2; floor.position.set(-267, 0.014, 15); floor.receiveShadow = true; scene.add(floor);
     const free = (x: number, z: number) => Math.hypot(x + 104, z - 20) > 9 && NAV_CPS.every(c => Math.hypot(x - c.x, z - c.z) > 3.5);
     /** a fan of drooping fronds (cards bent along their length) */
@@ -726,7 +690,7 @@ export function buildCamp(scene: Scene): Camp {
       im.receiveShadow = true; scene.add(im);
     };
     const leaf = (map: Texture) => std({ map, alphaTest: 0.45, side: DoubleSide, roughness: 0.85 });
-    const k = lite0 ? 0.45 : 1;
+    const k = grafik.p.semak;
     scatter(fan(7, 1.25, 0.34, 0.85, 0.35), leaf(fernTex()), Math.floor(5200 * k), 0.6, 1.3, 0.25);
     // shrubs: crossed leaf cards in a rough ball
     const shrub = mergeGeometries([0, 1, 2, 3].map(j => new PlaneGeometry(1.5, 1.4).rotateY(j * Math.PI / 4).rotateX((j % 2 ? 1 : -1) * 0.25).translate(0, 0.75, 0)).concat([new PlaneGeometry(1.4, 1.4).rotateX(-Math.PI / 2).translate(0, 1.2, 0)]))!;
@@ -736,11 +700,12 @@ export function buildCamp(scene: Scene): Camp {
   }
   // ---------------- real grass: dense blade clumps around the camera, swaying in the wind ----------------
   // Clumps sit on a fixed world grid (hashed jitter), so they don't shift when the window is rebuilt as you move.
-  const lite = localStorage.getItem('askar_q') === 'lite';
+  // grass keeps off every paved apron and out from under buildings; town roads and plots are added by Town
+  const lapang = (x: number, z: number) => { for (const b of kosong) if (x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ) return false; return clear(x, z); };
   const grassField = (() => {
     const W = 0.7, Hh = 0.32;
     const cards = [0, 1, 2].map(k => new PlaneGeometry(W, Hh, 1, 3).translate(0, Hh / 2, 0).rotateY(k * Math.PI / 3));
-    const clump = mergeGeometries(cards)!;
+    const clump = mergeGeometries(cards)!; { const n = clump.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); } // lit like the lawn they stand on
     const gm = std({ map: tuftTex(), alphaTest: 0.5, side: DoubleSide, roughness: 0.95 });
     const wind = { value: 0 };
     gm.onBeforeCompile = sh => {
@@ -752,11 +717,12 @@ export function buildCamp(scene: Scene): Camp {
           float gust = sin(uWind * 1.7 + wp.x * 0.35 + wp.z * 0.21) * 0.6 + sin(uWind * 3.1 + wp.x * 1.3) * 0.25;
           transformed.x += bend * (0.06 + 0.05 * gust);
           transformed.z += bend * 0.03 * sin(uWind * 2.3 + wp.z * 0.9);`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); nonPerturbedNormal = normal;');
       // blades get lighter toward the tips (cheap fake translucency)
       sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nvColor.xyz *= 0.8 + 0.45 * clamp(position.y / 0.32, 0.0, 1.0);\n#endif');
     };
-    const RADIUS = lite ? 16 : 30, STEP = lite ? 0.7 : 0.5;
-    const cap = Math.ceil((2 * RADIUS / STEP) ** 2 * 0.8);
+    let RADIUS = grafik.p.rumput, STEP = grafik.p.langkah;
+    const cap = Math.ceil((2 * 38 / 0.44) ** 2 * 0.62); bilaMutu(() => { RADIUS = grafik.p.rumput; STEP = grafik.p.langkah; cx = 1e9; });
     const im = new InstancedMesh(clump, gm, cap);
     im.frustumCulled = false; im.receiveShadow = true; im.count = 0; im.name = 'grass';
     scene.add(im);
@@ -771,7 +737,7 @@ export function buildCamp(scene: Scene): Camp {
       for (let i = i0; i <= i1 && n < cap; i++) for (let j = j0; j <= j1 && n < cap; j++) {
         const x = i * STEP + (hash(i, j, 1) - 0.5) * STEP * 0.9, z = j * STEP + (hash(i, j, 2) - 0.5) * STEP * 0.9;
         const d = Math.hypot(x - px, z - pz); if (d > RADIUS) continue;
-        if (surfaceAt(x, z) !== 'grass' || !clear(x, z) || (z > 124.5 && Math.abs(x) < 9) || x < -112) continue;
+        if (surfaceAt(x, z) !== 'grass' || !lapang(x, z) || (z > 124.5 && Math.abs(x) < 9) || x < -112) continue;
         // patchy density: skip some clumps where a slow noise is low (worn patches)
         const patch = Math.sin(x * 0.11) * Math.cos(z * 0.13) + Math.sin(x * 0.031 + z * 0.027);
         if (hash(i, j, 3) > 0.62 + patch * 0.3) continue;
@@ -782,7 +748,7 @@ export function buildCamp(scene: Scene): Camp {
         o.position.set(x, -0.07, z); o.rotation.set(0, hash(i, j, 5) * 6.28, 0);
         o.scale.set(sc, sc * tall, sc); o.updateMatrix(); im.setMatrixAt(n, o.matrix);
         const dry = hash(i, j, 7);
-        col.setRGB(0.85 + dry * 0.3, 0.9 + dry * 0.15, 0.75 + dry * 0.2 * (dry > 0.8 ? 2 : 0.4));
+        col.setRGB(1.25 + dry * 0.4, 1.3 + dry * 0.25, 0.95 + dry * 0.25 * (dry > 0.8 ? 2 : 0.4));
         im.setColorAt(n, col);
         n++;
       }
@@ -812,28 +778,29 @@ export function buildCamp(scene: Scene): Camp {
     navFlags.push(f);
   }
 
-  // distant hills
+  // distant rainforest hills: ridged domes with a canopy pattern in the shader, blued by the haze
   {
-    const hm = std({ color: 0x41603a, roughness: 1, flatShading: true });
-    for (let i = 0; i < 18; i++) {
-      const a = i / 18 * Math.PI * 2, d = 900 + (i % 3) * 120;
-      const h = new Mesh(new SphereGeometry(1, 12, 8), hm);
-      h.scale.set(220 + (i % 4) * 60, 90 + (i % 5) * 30, 180);
-      h.position.set(Math.cos(a) * d, -30, Math.sin(a) * d);
-      scene.add(h);
+    const hm = new MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+    hm.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHP = (modelMatrix * vec4(position, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vHP; float hh(vec2 p){ return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.54); } float hn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(hh(i), hh(i+vec2(1,0)), f.x), mix(hh(i+vec2(0,1)), hh(i+vec2(1,1)), f.x), f.y); }`)
+        .replace('#include <map_fragment>', `{ vec2 q = vec2(atan(vHP.z, vHP.x) * 950.0, vHP.y * 1.6 + length(vHP.xz) * 0.3); float c1 = hn(q * 0.13), c2 = hn(q * 0.31 + 9.0), c3 = hn(q * 0.012), c4 = hn(q * 0.04 + 3.0);
+          float crown = smoothstep(0.1, 0.95, c1 * 0.4 + c2 * 0.4 + c4 * 0.2); diffuseColor.rgb = mix(vec3(0.03, 0.065, 0.02), mix(vec3(0.06, 0.12, 0.03), vec3(0.1, 0.155, 0.04), c3), crown); }`);
+    };
+    const cat: BufferGeometry[] = [];
+    for (let i = 0; i < 26; i++) {
+      const a = i / 26 * Math.PI * 2 + (i % 2) * 0.05, d = 880 + (i % 3) * 170, sx = 230 + (i * 37 % 4) * 55, sy = 70 + (i * 53 % 5) * 30, sz = 170;
+      const g = new SphereGeometry(1, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2), q = g.attributes.position;
+      for (let k = 0; k < q.count; k++) { const x = q.getX(k), y = q.getY(k), z = q.getZ(k), n = Math.sin(x * 7 + i) * 0.09 + Math.sin(z * 9 + i * 2 + x * 4) * 0.07 + Math.sin(x * 19 + z * 13 + i * 5) * 0.03; const f = 1 + n * (0.4 + y); q.setXYZ(k, x * f, y * f, z * f); }
+      g.scale(sx, sy, sz).rotateY(-a + Math.PI / 2).translate(Math.cos(a) * d, -12, Math.sin(a) * d); g.computeVertexNormals(); cat.push(g);
     }
+    const h = new Mesh(mergeGeometries(cat)!, hm); h.name = 'bukit'; scene.add(h);
   }
 
   // ---------------- lamps ----------------
   const lampGlowMat = new MeshBasicMaterial({ map: glowTex(), color: 0xffc27a, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false });
-  const lampHeadMat = std({ color: 0x333333, emissive: 0xffc27a, emissiveIntensity: 0 });
-  const lampSpots: [number, number][] = [[6, 20], [6, 60], [6, 100], [-6, 40], [-6, 80], [62, 30], [62, 70], [8, 70], [60, -10], [-40, -10], [-70, -24]];
-  for (const [x, z] of lampSpots) {
-    const p = new Mesh(new CylinderGeometry(0.08, 0.12, 7, 8), std({ color: 0x555555, metalness: 0.6 })); p.position.set(x, 3.5, z); scene.add(p);
-    const head = new Mesh(new BoxGeometry(0.5, 0.18, 0.9), lampHeadMat); head.position.set(x, 7, z); scene.add(head);
-    const gl = new Mesh(new PlaneGeometry(4, 4), lampGlowMat); gl.position.set(x, 6.9, z); gl.rotation.x = -Math.PI / 2; scene.add(gl);
-    colliders.push({ minX: x - 0.2, maxX: x + 0.2, minZ: z - 0.2, maxZ: z + 0.2 });
-  }
+  for (const [x, z, side] of lampPts) { const gl = new Mesh(new PlaneGeometry(3.4, 3.4).rotateX(-Math.PI / 2), lampGlowMat); gl.position.set(x + (side === 1 ? 1.6 : side === -1 ? -1.6 : 0), 5.55, z + (side === 0 ? 1.6 : 0)); scene.add(gl); }
   const pls: PointLight[] = [];
   for (const [x, z] of [[20, 50], [-10, 50], [62, 50], [30, 92], [4, 114]]) {
     const l = new PointLight(0xffc27a, 0, 32, 1.5); l.position.set(x, 6.5, z); scene.add(l); pls.push(l);
@@ -870,20 +837,24 @@ export function buildCamp(scene: Scene): Camp {
     (u.uHor.value as Color).copy(a[2]).lerp(b[2], f);
     (u.uSunCol.value as Color).copy(a[3]).lerp(b[3], f);
     sun.color.copy(tmpC.copy(a[3]).lerp(b[3], f)).lerp(new Color(0xffffff), 0.3);
-    sun.intensity = a[4] + (b[4] - a[4]) * f;
-    hemi.intensity = a[5] + (b[5] - a[5]) * f;
+    const mend = Math.max(0, (cuaca.awan - 0.5) / 0.5), gelap = 1 - 0.55 * mend;
+    const siang = a[4] + (b[4] - a[4]) * f, langitI = a[5] + (b[5] - a[5]) * f;
+    sun.intensity = siang * 1.35 * (1 - 0.86 * mend);
+    hemi.intensity = langitI * 0.75 * (1 - 0.25 * mend) + cuaca.kilat * 2.5;
     // sun path: rises in the east (+x), noon high, sets in the west
     const ang = (hour - 6) / 12.6 * Math.PI;
     const dir = new Vector3(Math.cos(ang), Math.max(0.05, Math.sin(ang)), -0.35).normalize();
     (u.uSun.value as Vector3).copy(dir);
     sun.position.copy(dir).multiplyScalar(150);
-    const day = Math.min(1, sun.intensity / 2.4);
-    const night = Math.max(0, Math.min(1, 1 - (hemi.intensity - 0.16) / 0.3));
+    const day = Math.min(1, siang / 2.4);
+    const night = Math.max(0, Math.min(1, 1 - (langitI - 0.16) / 0.3));
+    u.uCloud.value = cuaca.awan; u.uDay.value = 0.04 + 0.96 * Math.min(1, langitI / 0.85); u.uFlash.value = cuaca.kilat;
+    (u.uTop.value as Color).lerp(tmpC.set(0x6d7883).multiplyScalar(u.uDay.value), mend * 0.75); (u.uHor.value as Color).lerp(tmpC.set(0xa3adb3).multiplyScalar(u.uDay.value), mend * 0.7); (u.uSunCol.value as Color).multiplyScalar(gelap);
+    scene.environmentIntensity = 0.55 + 0.25 * day;
     u.uStars.value = night;
     (scene.fog as Fog).color.copy(u.uHor.value as Color).lerp(u.uTop.value as Color, 0.25);
     hemi.color.copy(u.uTop.value as Color).lerp(new Color(0xffffff), 0.6);
     lampGlowMat.opacity = night * 0.85;
-    lampHeadMat.emissiveIntensity = night * 3;
     for (const l of pls) l.intensity = night * 40;
     return { night, day };
   };
@@ -898,10 +869,10 @@ export function buildCamp(scene: Scene): Camp {
   };
 
   return {
-    colliders, trees, sun, hemi, flag, marker, targets, navFlags, barrier, setTime, treeHit, assets,
+    colliders, trees, sun, hemi, flag, marker, targets, navFlags, barrier, setTime, treeHit, assets, langit, cuaca, hutan,
     flagRaise(k: number) { flag.position.y = 1.6 + k * 11.2; flag.visible = k > 0.02; },
     update(_dt, t, cam) {
-      sky.position.copy(cam);
+      sky.position.copy(cam); langit.u.uT.value = t; hutan.update(cam);
       grassField.update(t, cam);
       const a = flagGeo.attributes.position as BufferAttribute;
       a.setUsage(DynamicDrawUsage);

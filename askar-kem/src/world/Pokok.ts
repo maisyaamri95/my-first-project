@@ -1,0 +1,84 @@
+// Trees with two levels of detail: full Blender models near the camera, pictures of the same trees further away.
+import { BufferAttribute, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Scene, Vector3, BufferGeometry, type WebGLProgramParametersWithUniforms } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mentah } from './Models';
+import { tekstur } from './Textures';
+import { POKOK } from './pokokData';
+import { grafik } from '../core/Grafik';
+import { masa } from './Bahan';
+
+export type PokokId = keyof typeof POKOK;
+export interface PokokAt { x: number; z: number; s: number; id: PokokId }
+export const angin = { value: 0.3 };
+const NAMES = Object.keys(POKOK) as PokokId[];
+
+/** leaves: no normal flip on the back side, a little light from behind, and sway in the wind */
+function leafy(m: MeshStandardMaterial, sway: boolean, key: string): void {
+  m.onBeforeCompile = (sh: WebGLProgramParametersWithUniforms) => {
+    sh.uniforms.uT = masa; sh.uniforms.uA = angin;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); nonPerturbedNormal = normal;')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n#if NUM_DIR_LIGHTS > 0\nreflectedLight.directDiffuse += directionalLights[0].color * BRDF_Lambert(diffuseColor.rgb) * vec3(0.9, 1.0, 0.45) * 0.28 * pow(max(0.0, dot(normalize(vViewPosition), -directionalLights[0].direction) * 0.5 + 0.5), 2.0);\n#endif');
+    if (sway) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; uniform float uA;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n{ vec4 ip = instanceMatrix * vec4(0.0,0.0,0.0,1.0); float h = max(0.0, position.y - 1.0); float g = sin(uT * 1.3 + ip.x * 0.2 + ip.z * 0.13) + 0.5 * sin(uT * 2.9 + position.x + ip.z); transformed.x += g * h * 0.012 * (0.4 + uA * 1.6); transformed.z += cos(uT * 1.1 + ip.x * 0.17 + position.y) * h * 0.008 * (0.4 + uA * 1.6); transformed.y += sin(uT * 4.0 + position.x * 3.0 + position.z * 2.0) * 0.02 * uA; }\n#endif');
+  };
+  m.customProgramCacheKey = () => key;
+}
+/** the packed models use small integers; turn them into floats before moving the points */
+function apung(g: BufferGeometry): BufferGeometry { const r = g.clone(); for (const n of ['position', 'normal']) { const a = r.attributes[n]; if (a.array instanceof Float32Array) continue; const f = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { f[i * 3] = a.getX(i); f[i * 3 + 1] = a.getY(i); f[i * 3 + 2] = a.getZ(i); } r.setAttribute(n, new BufferAttribute(f, 3)); } return r; }
+let daunM: MeshStandardMaterial | null = null;
+/** the shared leaf material (atlas 2x2: rain tree spray, broadleaf, palm frond, banana) */
+export function daunMat(): MeshStandardMaterial { if (!daunM) { daunM = new MeshStandardMaterial({ map: tekstur('daun'), alphaTest: 0.42, vertexColors: true, side: DoubleSide, roughness: 0.8, color: 0xc4d0b0 }); leafy(daunM, true, 'daun'); } return daunM; }
+/** clipped hedges and shrubs: many small leaf cards standing out of boxes [x, y, z, w, h, d] */
+export function semak(boxes: number[][], density = 26, size = 0.34, tint = 0x9fc070): Mesh {
+  let seed = 11; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; const P: number[] = [], N: number[] = [], U: number[] = [], C: number[] = [], I: number[] = [], base = new Color(tint), n = new Vector3(), t = new Vector3(), b = new Vector3(), c = new Vector3();
+  for (const [x, y, z, w, h, d] of boxes) {
+    const faces: [number, number, number, number][] = [[w * d, 0, 1, 0], [w * h, 0, 0, 1], [w * h, 0, 0, -1], [h * d, 1, 0, 0], [h * d, -1, 0, 0]];
+    for (const [area, nx, ny, nz] of faces) for (let i = 0; i < area * density; i++) {
+      c.set(x + (nx ? nx * w / 2 : (r() - 0.5) * w), y + (ny ? h : r() * h), z + (nz ? nz * d / 2 : (r() - 0.5) * d)); n.set(nx + (r() - 0.5) * 1.3, ny + (r() - 0.2) * 0.9, nz + (r() - 0.5) * 1.3).normalize(); t.set(r() - 0.5, r() - 0.5, r() - 0.5).cross(n).normalize(); b.crossVectors(n, t);
+      const q = size * (0.7 + r() * 0.7), k = P.length / 3, lit = 0.62 + r() * 0.5, low = 0.6 + 0.4 * (c.y - y) / h;
+      for (const [u, v] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) { P.push(c.x + (t.x * u + b.x * (v - 0.5)) * q, c.y + (t.y * u + b.y * (v - 0.5)) * q, c.z + (t.z * u + b.z * (v - 0.5)) * q); N.push(nx * 0.7 + n.x * 0.3, ny * 0.7 + 0.3, nz * 0.7 + n.z * 0.3); U.push(0.5 + (u + 0.5) * 0.5, 0.5 + v * 0.5); C.push(base.r * lit * low, base.g * lit * low, base.b * lit * low); } I.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    }
+  }
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(N), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(U), 2)); g.setAttribute('color', new BufferAttribute(new Float32Array(C), 3)); g.setIndex(I);
+  const m = new Mesh(g, daunMat()); m.castShadow = true; m.receiveShadow = true; return m;
+}
+export class Hutan {
+  readonly root = new Group();
+  private near = new Map<PokokId, InstancedMesh[]>(); private far: InstancedMesh; private last = new Vector3(1e9, 0, 0); private mats: Matrix4[]; private tint: Color[]; private lastR = 0;
+  constructor(scene: Scene, readonly list: PokokAt[]) {
+    const daun = daunMat(), batang = new MeshStandardMaterial({ map: tekstur('kulit'), normalMap: tekstur('kulit_n'), vertexColors: true, roughness: 0.95 });
+    // rain trees in camps and towns have their lower trunk painted white
+    const kapur = batang.clone(); kapur.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vKap;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKap = position.y;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vKap;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.77, 0.72) * (0.55 + diffuseColor.g * 1.6), smoothstep(1.78, 1.72, vKap) * smoothstep(0.0, 0.25, vKap));');
+    }; kapur.customProgramCacheKey = () => 'kapur';
+    const cap: Partial<Record<PokokId, number>> = {}; for (const t of list) cap[t.id] = (cap[t.id] ?? 0) + 1;
+    for (const id of NAMES) {
+      const n = Math.min(cap[id] ?? 0, 260); if (!n) continue; const src = mentah('pokok_' + id), out: InstancedMesh[] = [];
+      for (const [k, mat] of [['batang', batang], ['daun', daun]] as const) { const s = src[k]; if (!s) continue; const g = apung(s.geometry).applyMatrix4(s.matrixWorld); const im = new InstancedMesh(g, k === 'batang' && id === 'hujan' ? kapur : mat, n); im.count = 0; im.frustumCulled = false; im.castShadow = true; im.receiveShadow = k === 'batang'; this.root.add(im); out.push(im); }
+      this.near.set(id, out);
+    }
+    // far away: two crossed pictures per tree, one draw call for all of them
+    const quads: BufferGeometry[] = [0, Math.PI / 2].map(a => new PlaneGeometry(1, 1).translate(0, 0.5, 0).rotateY(a)); const g = mergeGeometries(quads)!;
+    const nrm = g.attributes.normal, pos = g.attributes.position; for (let i = 0; i < nrm.count; i++) { const v = new Vector3(pos.getX(i) * 1.2, 0.35 + pos.getY(i) * 0.7, pos.getZ(i) * 1.2).normalize(); nrm.setXYZ(i, v.x, v.y, v.z); }
+    const fm = new MeshStandardMaterial({ map: tekstur('jauh'), alphaTest: 0.4, side: DoubleSide, roughness: 0.9, color: 0xf0f4e4 }); leafy(fm, false, 'jauh');
+    const inner = fm.onBeforeCompile; fm.onBeforeCompile = (sh, r) => { inner.call(fm, sh, r); sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_INSTANCING\n{ float k = floor(instanceMatrix[3].y * -1000.0 + 0.5); vMapUv = vec2((mod(k, 4.0) + uv.x) / 4.0, 1.0 - (floor(k / 4.0) + 1.0 - uv.y) / 2.0); }\n#endif'); };
+    this.far = new InstancedMesh(g, fm, list.length); this.far.frustumCulled = false; this.root.add(this.far);
+    const q = new Quaternion(), up = new Vector3(0, 1, 0), hash = (a: number, b: number) => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5; return h - Math.floor(h); };
+    this.mats = list.map(t => new Matrix4().compose(new Vector3(t.x, 0, t.z), q.setFromAxisAngle(up, hash(t.x, t.z) * 6.283), new Vector3(t.s, t.s * (0.92 + hash(t.z, t.x) * 0.16), t.s)));
+    this.tint = list.map(t => new Color().setHSL(0.2 + hash(t.x + 3, t.z) * 0.1, 0.25, 0.72 + hash(t.x, t.z + 5) * 0.2));
+    scene.add(this.root);
+  }
+  update(cam: Vector3): void {
+    const R = grafik.p.pokok; if (!this.root.visible || (cam.distanceToSquared(this.last) < 25 && R === this.lastR)) return; this.last.copy(cam); this.lastR = R;
+    const c = new Map<PokokId, number>(); let f = 0; const m = new Matrix4(), sc = new Matrix4();
+    for (let i = 0; i < this.list.length; i++) {
+      const t = this.list[i], d = Math.hypot(t.x - cam.x, t.z - cam.z), nr = this.near.get(t.id)!, n = c.get(t.id) ?? 0;
+      if (d < R && nr[0] && n < nr[0].instanceMatrix.count) { for (const im of nr) { im.setMatrixAt(n, this.mats[i]); im.setColorAt(n, this.tint[i]); } c.set(t.id, n + 1); } else {
+        const w = POKOK[t.id]; m.copy(this.mats[i]).multiply(sc.makeScale(w, w, w)); m.elements[13] = -NAMES.indexOf(t.id) / 1000; this.far.setMatrixAt(f, m); this.far.setColorAt(f, this.tint[i]); f++;
+      }
+    }
+    for (const [id, ims] of this.near) for (const im of ims) { im.count = c.get(id) ?? 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
+    this.far.count = f; this.far.instanceMatrix.needsUpdate = true; if (this.far.instanceColor) this.far.instanceColor.needsUpdate = true;
+  }
+}

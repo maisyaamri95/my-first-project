@@ -2,10 +2,13 @@
 // Flats, terrace houses, a primary school, a kindergarten, a surau, a corner shop and a
 // playground, with families going about their day. All names are fictional.
 import {
-  BoxGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Scene, SphereGeometry,
-  TorusGeometry, Vector2, Vector3,
+  BoxGeometry, Color, ConeGeometry, Matrix4, CylinderGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Scene, SphereGeometry,
+  TorusGeometry, Vector3,
 } from 'three';
-import { asphaltTex, plasterNormal, roofTex, signTex, wallTex } from './Textures';
+import { signTex } from './Textures';
+import { bahan } from './Bahan';
+import { banyak, letak, model, papan } from './Models';
+import { kosong } from './Camp';
 import { sedan } from './Town';
 import { Soldier, SKINS } from '../player/Soldier';
 import type { Box } from './Camp';
@@ -38,29 +41,26 @@ export function buildRkat(scene: Scene, colliders: Box[]): Rkat {
     const p = new Mesh(new PlaneGeometry(w, d), m); p.rotation.x = -Math.PI / 2; p.position.set(x, y, z); p.receiveShadow = true; root.add(p); return p;
   };
   const road = (w: number, d: number, x: number, z: number) => {
-    const t = asphaltTex().clone(); t.needsUpdate = true; t.repeat.set(w / 6, d / 6);
-    flat(w, d, x, z, std({ map: t, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -1 }));
+    const b = bahan('asfalt', w, d, 4, 0xffffff, { wet: 0.75 }), m = b.clone(); m.onBeforeCompile = b.onBeforeCompile; m.customProgramCacheKey = b.customProgramCacheKey; m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2;
+    flat(w, d, x, z, m, 0.015 + (w > d ? 0.002 : 0)); kosong.push({ minX: x - w / 2 - 0.3, maxX: x + w / 2 + 0.3, minZ: z - d / 2 - 0.3, maxZ: z + d / 2 + 0.3 });
   };
   road(116, 7, 170, 23);      // Jalan Perwira (from the RKAT gate)
   road(6, 136, 170, 52);      // Jalan Perwira 2 (north-south)
   const lawn = std({ color: 0x7aa24a, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 });
 
+  const tingkap: Matrix4[] = [];
   /** a plastered building with a gable roof; floors > 1 repeats the window band */
   const house = (x: number, z: number, w: number, d: number, floors: number, wall: string, trim: string, roof: string, door: 'nz' | 'pz', label?: [string, string]) => {
     const h = floors * 3.2;
     const g = new Group(); g.position.set(x, 0, z); root.add(g);
-    const wt = wallTex(wall, trim).clone(); wt.needsUpdate = true; wt.repeat.set(w / 12, floors);
-    const wd = wt.clone(); wd.needsUpdate = true; wd.repeat.set(d / 12, floors);
-    const pn = plasterNormal().clone(); pn.needsUpdate = true; pn.repeat.set(w / 4, h / 4);
-    const mw = std({ map: wt, normalMap: pn, normalScale: new Vector2(0.5, 0.5), roughness: 0.92 });
-    const md = std({ map: wd, normalMap: pn, normalScale: new Vector2(0.5, 0.5), roughness: 0.92 });
-    const body = new Mesh(new BoxGeometry(w, h, d), [md, md, std({ color: 0x777777 }), std({ color: 0x777777 }), mw, mw]);
+    const mw = bahan('dinding', w, h, 3, new Color(wall).getHex()), md = bahan('dinding', d, h, 3, new Color(wall).getHex()), tp = bahan('simen', w, d, 2.5);
+    const body = new Mesh(new BoxGeometry(w, h, d), [md, md, tp, tp, mw, mw]);
     body.position.y = h / 2; body.castShadow = true; body.receiveShadow = true; g.add(body);
-    // floor slabs on multi-storey blocks
-    for (let f = 1; f < floors; f++) { const sl = new Mesh(new BoxGeometry(w + 0.3, 0.18, d + 0.3), std({ color: 0xd9d3c4, roughness: 0.9 })); sl.position.y = f * 3.2; g.add(sl); }
-    const rt = roofTex(roof).clone(); rt.needsUpdate = true;
+    const dado = new Mesh(new BoxGeometry(w + 0.05, 0.8, d + 0.05), bahan('dinding', w, 0.8, 3, new Color(trim).getHex())); dado.position.y = 0.4; g.add(dado);
+    const apr = new Mesh(new BoxGeometry(w + 2, 0.1, d + 2), bahan('simen', w + 2, d + 2, 2.5, 0xffffff, { wet: 0.4 })); apr.position.y = 0.02; apr.receiveShadow = true; g.add(apr);
+    for (const [L, hx, hz, ry] of [[w, 0, d / 2, 0], [w, 0, -d / 2, Math.PI], [d, w / 2, 0, Math.PI / 2], [d, -w / 2, 0, -Math.PI / 2]] as const) { const n = Math.max(1, Math.floor((L - 1) / 3)); for (let f = 0; f < floors; f++) for (let i = 0; i < n; i++) { const q = (i - (n - 1) / 2) * (L / n); if (f === 0 && hz && (hz > 0) === (door === 'pz') && Math.abs(q) < 1.6) continue; tingkap.push(letak(x + hx + (hx ? 0 : q), z + hz + (hx ? q : 0), ry, 1, f * 3.2 + 1.95)); } }
     const rh = Math.min(2.6, d * 0.28);
-    const rf = new Mesh(new ConeGeometry(1, 1, 4, 1, true), std({ map: rt, roughness: 0.55, metalness: 0.4, side: DoubleSide }));
+    const rf = new Mesh(new ConeGeometry(1, 1, 4, 1, true), bahan(new Color(roof).r > 0.3 ? 'genting' : 'zink', w * 3, 5, 2.4, new Color(roof).r > 0.3 ? 0xffffff : new Color(roof).lerp(new Color(0xffffff), 0.2).getHex()));
     // rotate inside a parent and scale the parent, so the hip roof stays square to the walls
     const rg = new Group(); rf.rotation.y = Math.PI / 4; rf.castShadow = true; rg.add(rf);
     rg.scale.set((w + 1) * 0.7071, rh, (d + 1) * 0.7071); rg.position.y = h + rh / 2; g.add(rg);
@@ -71,7 +71,7 @@ export function buildRkat(scene: Scene, colliders: Box[]): Rkat {
   };
   const doorAt = (g: Group, x: number, dz: number, rot: number, color = 0x5a3b22) => {
     const dg = new Group(); dg.position.set(x, 0, dz); dg.rotation.y = rot; g.add(dg);
-    const dr = new Mesh(new BoxGeometry(1.0, 2.1, 0.08), std({ color, roughness: 0.6 })); dr.position.set(0, 1.05, 0.03); dg.add(dr);
+    const dr = model('pintu_m'); void color; dg.add(dr);
     const st = new Mesh(new BoxGeometry(1.6, 0.16, 0.9), std({ color: 0xa8a49a, roughness: 0.9 })); st.position.set(0, 0.08, 0.45); dg.add(st);
     return dg;
   };
@@ -88,19 +88,12 @@ export function buildRkat(scene: Scene, colliders: Box[]): Rkat {
   }
 
   // ---------------- flats (rumah pangsa), corner shop ----------------
-  for (const [x, name] of [[140, 'BLOK A'], [200, 'BLOK B']] as [number, string][]) {
-    const f = house(x, 2, 36, 10, 4, '#efe7d2', '#7a6a52', '#8a3b26', 'pz', [`RUMAH PANGSA ${name}`, '4 tingkat · 32 unit']);
-    for (const dx of [-12, 0, 12]) doorAt(f.g, dx, f.dz, f.rot, 0x3d4a3a);
-    // stairwell and corridor railings on each floor (facing the road)
-    for (let fl = 1; fl < 4; fl++) { const rl = new Mesh(new BoxGeometry(36, 0.9, 0.08), std({ color: 0x7a7a72, metalness: 0.4, roughness: 0.5 })); rl.position.set(0, fl * 3.2 + 0.45, 5.45); f.g.add(rl); }
-    // laundry poles with colourful clothes on the balconies
-    for (let fl = 1; fl < 4; fl++) for (let k = -3; k <= 3; k += 2) {
-      const c = [0xd8337f, 0x3a7ab8, 0xf2c230, 0xffffff, 0x5aa85a][(fl + k + 9) % 5];
-      const cloth = new Mesh(new PlaneGeometry(0.7, 0.8), std({ color: c, side: DoubleSide, roughness: 0.9 }));
-      cloth.position.set(k * 4.4, fl * 3.2 + 1.2, 5.6); f.g.add(cloth);
-    }
-    // parked cars in front
-    for (let i = 0; i < 4; i++) { const car = sedan([0xb8bcc2, 0x8e1b1b, 0xeeeeee, 0x1d2a44][(i + x) % 4]); car.position.set(x - 13 + i * 8.5, 0, 13.5); car.rotation.y = Math.PI / 2; root.add(car); colliders.push({ minX: x - 13 + i * 8.5 - 1, maxX: x - 13 + i * 8.5 + 1, minZ: 11.3, maxZ: 15.7 }); }
+  for (const x of [140, 200]) {
+    const f = model('flat'); f.position.set(x, 0, 1); root.add(f); colliders.push({ minX: x - 15, maxX: x + 15, minZ: -3.5, maxZ: 5.5 }); kosong.push({ minX: x - 17, maxX: x + 17, minZ: -5, maxZ: 19 });
+    const sg = sign(`RUMAH PANGSA ${x === 140 ? 'BLOK A' : 'BLOK B'}`, '5 tingkat · 40 unit', 5); sg.position.set(x + 19, 2.4, 16); root.add(sg); for (const q of [-2, 2]) { const p = new Mesh(new CylinderGeometry(0.05, 0.05, 2.8, 8), std({ color: 0x8a8d8f, metalness: 0.6, roughness: 0.4 })); p.position.set(x + 19 + q, 1.4, 15.95); root.add(p); }
+    { const b = bahan('asfalt', 34, 12, 4, 0xffffff, { wet: 0.75 }), m = b.clone(); m.onBeforeCompile = b.onBeforeCompile; m.customProgramCacheKey = b.customProgramCacheKey; m.polygonOffset = true; m.polygonOffsetFactor = -1; flat(34, 12, x, 12.5, m, 0.013); }
+    for (let i = 0; i < 4; i++) { const car = sedan([0xb8bcc2, 0x8e1b1b, 0xeeeeee, 0x1d2a44][(i + x) % 4]); car.position.set(x - 12 + i * 3.1, 0, 11); root.add(car); colliders.push({ minX: x - 13 + i * 3.1, maxX: x - 11 + i * 3.1, minZ: 8.8, maxZ: 13.2 }); }
+    root.add(banyak(x === 140 ? 'kapcai' : 'skuter', [0, 1, 2, 3].map(i => letak(x + 3 + i * 0.9, 10, Math.PI))));
   }
   {
     const k = house(224, 2, 8, 9, 1, '#f3e9b8', '#b0322a', '#b0322a', 'pz', ['KEDAI RUNCIT KAK TON', 'Roti · susu · topup']);
@@ -109,22 +102,11 @@ export function buildRkat(scene: Scene, colliders: Box[]): Rkat {
   }
 
   // ---------------- terrace houses (rumah teres) ----------------
-  const rowWalls = ['#f1ead6', '#e4efe0', '#efe2d6', '#e6e9f2', '#f2ecd0'];
-  for (const cx of [140, 200]) {
-    const r = house(cx, 42, 40, 9, 1, '#f1ead6', '#5b6b4a', '#4a5a6a', 'nz');
-    for (let u = 0; u < 5; u++) {
-      const ux = -16 + u * 8;
-      doorAt(r.g, ux - 1.5, r.dz, r.rot, [0x5a3b22, 0x2f4f6a, 0x6a2f2f, 0x2f5a3a, 0x5a5a3a][u]);
-      // party walls and a tinted panel per unit
-      const pw = new Mesh(new BoxGeometry(0.2, 3.3, 9.3), std({ color: 0xd9d3c4 })); pw.position.set(ux + 4, 1.65, 0); if (u < 4) r.g.add(pw);
-      const panel = new Mesh(new PlaneGeometry(7.6, 2.4), std({ color: rowWalls[u], roughness: 0.9, transparent: true, opacity: 0.35 })); panel.position.set(ux, 1.6, -4.53); panel.rotation.y = Math.PI; r.g.add(panel);
-      // porch roof, small front fence and a potted plant
-      const porch = new Mesh(new BoxGeometry(7.4, 0.1, 2.2), std({ color: 0x8a8a82, metalness: 0.4, roughness: 0.5 })); porch.position.set(ux, 2.6, -5.6); r.g.add(porch);
-      for (const ex of [ux - 3.7, ux + 3.7]) { const fp = new Mesh(new BoxGeometry(0.1, 1.0, 3.2), std({ color: 0xf2f0ea, roughness: 0.6 })); fp.position.set(ex, 0.5, -6.1); r.g.add(fp); }
-      const pot = new Mesh(new CylinderGeometry(0.22, 0.17, 0.35, 10), std({ color: 0xa4563a })); pot.position.set(ux + 1.8, 0.18, -5); r.g.add(pot);
-      const pl = new Mesh(new SphereGeometry(0.35, 10, 8), std({ color: 0x2f6a2a })); pl.position.set(ux + 1.8, 0.62, -5); r.g.add(pl);
-      const no = sign(`No. ${u + 1 + (cx === 200 ? 5 : 0)}`, cx === 140 && u === 0 ? 'Rumah anda' : 'Jalan Perwira 2', 1.6); no.position.set(ux + 1.4, 2.2, -4.56); no.rotation.y = Math.PI; r.g.add(no);
-    }
+  for (const cx of [140, 200]) for (let u = 0; u < 3; u++) {
+    const x = cx - 14 + u * 14, g = model('teres'), n = u * 2 + 1 + (cx === 200 ? 6 : 0); g.position.set(x, 0, 41.5); g.rotation.y = Math.PI; root.add(g);
+    // seen from the road the first unit is on the left: papan_1 is the unit at the smaller x
+    papan(g, 1, signTex('No. ' + n, n === 1 ? 'Rumah anda' : 'Jln Perwira 2', '#2a2f33'), 0.2); papan(g, 0, signTex('No. ' + (n + 1), 'Jln Perwira 2', '#2a2f33'), 0.2);
+    colliders.push({ minX: x - 7, maxX: x + 7, minZ: 38.6, maxZ: 49.5 }); kosong.push({ minX: x - 8, maxX: x + 8, minZ: 32.5, maxZ: 50.5 });
   }
 
   // ---------------- playground ----------------
@@ -158,8 +140,7 @@ export function buildRkat(scene: Scene, colliders: Box[]): Rkat {
       for (const sz of [-2.4, 2.4]) { const p = new Mesh(new CylinderGeometry(0.06, 0.06, 2.2, 8), w); p.position.set(0, 1.1, sz); gp.add(p); }
       const cb = new Mesh(new CylinderGeometry(0.06, 0.06, 4.8, 8), w); cb.rotation.x = Math.PI / 2; cb.position.y = 2.2; gp.add(cb);
     }
-    const sk = house(140, 100, 44, 10, 2, '#f4f0e2', '#2f4f8a', '#2f4f8a', 'nz', ['SEKOLAH KEBANGSAAN BUKIT GAJAH', 'Berilmu · Berdisiplin · Berbakti']);
-    for (const dx of [-14, 0, 14]) doorAt(sk.g, dx, sk.dz, sk.rot, 0x2f4f6a);
+    for (const [x, t, u] of [[129, 'SK BUKIT GAJAH', 'Berilmu · Berdisiplin · Berbakti'], [151, 'BLOK ILMU', 'Perpustakaan · Makmal'] ] as const) { const g = model('awam'); g.position.set(x, 0, 100); g.rotation.y = Math.PI; root.add(g); papan(g, 0, signTex(t, u, '#2f4f8a'), 0.2); colliders.push({ minX: x - 11, maxX: x + 11, minZ: 95.5, maxZ: 104.5 }); }
     const pole = new Mesh(new CylinderGeometry(0.06, 0.08, 9, 8), std({ color: 0xdedede, metalness: 0.7, roughness: 0.3 })); pole.position.set(116, 4.5, 90); root.add(pole);
     const fl = new Mesh(new PlaneGeometry(1.8, 0.9), std({ color: 0x2f4f8a, side: DoubleSide })); fl.position.set(117, 8.4, 90); root.add(fl);
 
@@ -171,6 +152,8 @@ export function buildRkat(scene: Scene, colliders: Box[]): Rkat {
     doorAt(su.g, 0, su.dz, su.rot);
     const dm = new Mesh(new SphereGeometry(0.9, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), std({ color: 0x1f6f5a, roughness: 0.35, metalness: 0.3 })); dm.scale.y = 1.2; dm.position.set(210, su.h + 2.1, 100); root.add(dm);
   }
+
+  root.add(banyak('tingkap_m', tingkap, undefined, false));
 
   // ---------------- residents ----------------
   const people: Person[] = [];

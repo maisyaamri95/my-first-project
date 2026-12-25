@@ -8,9 +8,9 @@ for name in names:
     bpy.ops.import_scene.gltf(filepath=f'{src}/{name}.glb')
     obs = [o for o in bpy.context.scene.objects if o.type == 'MESH']
     for m in bpy.data.materials:
-        m.use_nodes = True; nt = m.node_tree; p = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'); k = m.name.split('.')[0]
+        m.use_nodes = True; nt = m.node_tree; p = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'); k = m.name.split('.')[0]; k = 'papan' if k.startswith('papan') else k
         vc = nt.nodes.new('ShaderNodeVertexColor'); mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'; mix.blend_type = 'MULTIPLY'; mix.inputs[0].default_value = 1
-        mix.inputs[7].default_value = {'camo': (.17, .2, .09, 1), 'glass': (.03, .06, .07, 1), 'cat': (.45, .04, .03, 1), 'lamp': (1, .95, .8, 1)}.get(k, (1, 1, 1, 1))
+        mix.inputs[7].default_value = {'camo': (.17, .2, .09, 1), 'glass': (.03, .06, .07, 1), 'cat': (.45, .04, .03, 1), 'lamp': (1, .95, .8, 1), 'simen': (.38, .37, .34, 1), 'bata': (.4, .15, .08, 1), 'genting': (.34, .1, .05, 1), 'zink': (.7, .72, .73, 1), 'jubin': (.8, .78, .74, 1), 'kayu': (.28, .14, .06, 1), 'paver': (.3, .24, .2, 1), 'papan': (.1, .3, .18, 1)}.get(k, (1, 1, 1, 1))
         for l in list(p.inputs['Base Color'].links): nt.links.remove(l)
         nt.links.new(vc.outputs[0], mix.inputs[6]); nt.links.new(mix.outputs[2], p.inputs['Base Color']); p.inputs['Roughness'].default_value = {'glass': .08, 'camo': .7}.get(k, .55)
     bpy.context.view_layer.update()

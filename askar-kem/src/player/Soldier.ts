@@ -141,7 +141,8 @@ export class Soldier {
   private kidType = false;
   private hatKind = '';
   /** direct joint angles for exercise poses and gestures; null = normal animation. a/za/f = both arms, a2/za2/f2 = the left arm on its own */
-  ovr: { a?: number; za?: number; ya?: number; f?: number; hip?: number; knee?: number; torso?: number; a2?: number; za2?: number; ya2?: number; f2?: number; splay?: number; keepLegs?: boolean; head?: number } | null = null;
+  ovr: { a?: number; za?: number; ya?: number; f?: number; hip?: number; knee?: number; torso?: number; a2?: number; za2?: number; ya2?: number; f2?: number; splay?: number; keepLegs?: boolean; head?: number; foot?: number; y?: number; pitch?: number; bend?: number; halus?: boolean } | null = null;
+  private halus: Record<string, number> = {};
 
   constructor(scene: Scene, private skin = SKINS[1], beret = 0x2f4a24, public radius = 0.32) {
     this.beretM = M({ color: beret, map: feltTex(), normalMap: feltNormal(), normalScale: new Vector2(0.8, 0.8), roughness: 1, side: DoubleSide });
@@ -427,19 +428,25 @@ export class Soldier {
     this.root.rotation.y = this.heading;
     this.root.rotation.z = this.roll;
     // exercise poses (tekan tubi, bangkit tubi, tarik tubi): set joints directly, after the springs
-    const o = this.ovr;
+    let o = this.ovr;
+    if (o?.halus) { // ease from the last pose instead of snapping
+      const k = 1 - Math.exp(-dt * 9), q: Record<string, number> = {}; for (const [n, v] of Object.entries(o)) if (typeof v === 'number') q[n] = this.halus[n] = n in this.halus ? this.halus[n] + (v - this.halus[n]) * k : v; o = q;
+    } else this.halus = {};
+    if (this.ovr) o = o!;
     if (o) {
+      if (o.y !== undefined) this.root.position.y = o.y; this.root.rotation.x = o.pitch ?? this.root.rotation.x * (this.ovr!.halus ? 0 : 1);
       if (o.a !== undefined) { this.arms[0].rotation.x = this.arms[1].rotation.x = o.a; this.arms[0].rotation.z = -(o.za ?? 0.12); this.arms[1].rotation.z = o.za ?? 0.12; this.arms[0].rotation.y = this.arms[1].rotation.y = 0; }
       if (o.f !== undefined) this.fore[0].rotation.x = this.fore[1].rotation.x = o.f;
       if (o.hip !== undefined) this.legs[0].rotation.x = this.legs[1].rotation.x = o.hip;
       if (o.knee !== undefined) { this.shins[0].rotation.x = this.shins[1].rotation.x = o.knee; this.feet[0].rotation.x = this.feet[1].rotation.x = -o.knee * 0.4; }
-      if (o.torso !== undefined) { this.torso.rotation.set(o.torso, 0, 0); this.pelvis.rotation.set(0, 0, 0); }
+      if (o.foot !== undefined) this.feet[0].rotation.x = this.feet[1].rotation.x = o.foot;
+      if (o.torso !== undefined) { this.torso.rotation.set(o.torso, 0, o.bend ?? 0); this.pelvis.rotation.set(0, 0, 0); }
       if (o.ya !== undefined) { this.arms[0].rotation.y = -o.ya; this.arms[1].rotation.y = o.ya; }
       if (o.a2 !== undefined) this.arms[1].rotation.x = o.a2; if (o.za2 !== undefined) this.arms[1].rotation.z = o.za2; if (o.ya2 !== undefined) this.arms[1].rotation.y = o.ya2; if (o.f2 !== undefined) this.fore[1].rotation.x = o.f2;
       if (o.splay !== undefined) { this.legs[0].rotation.z = -o.splay; this.legs[1].rotation.z = o.splay; }
       if (o.head !== undefined) this.head.rotation.x = o.head;
       this.wasOvr = true; this.root.rotation.z = 0;
-    } else if (this.wasOvr) { this.wasOvr = false; this.legs[0].rotation.z = this.legs[1].rotation.z = 0; }
+    } else if (this.wasOvr) { this.wasOvr = false; this.root.rotation.x = 0; this.legs[0].rotation.z = this.legs[1].rotation.z = 0; }
     this.root.getWorldPosition(TMP); this.body.update(dt, TMP.distanceTo(Soldier.eye), Soldier.nearAt);
   }
   private wasOvr = false;
