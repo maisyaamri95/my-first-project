@@ -1,53 +1,14 @@
 import { rollEvents, type DayEvent } from './Events';
+import { KOR, pindahKor, type Kor, type Pasukan } from './Kor';
+import { hidupBaru, type Hidup } from './Hidup';
 // Career state: path (officer / other ranks), rank, stats, money, day and time, schedule.
 export type Path = 'pegawai' | 'llp';
 export type Stat = 'kecergasan' | 'disiplin' | 'menembak' | 'navigasi' | 'kepimpinan';
 export const STATS: [Stat, string][] = [
   ['kecergasan', 'Kecergasan'], ['disiplin', 'Disiplin'], ['menembak', 'Menembak'], ['navigasi', 'Navigasi'], ['kepimpinan', 'Kepimpinan'],
 ];
-export type ActId = 'larian' | 'kawad' | 'menembak' | 'navigasi' | 'kelas' | 'kawalan' | 'periksa' | 'panji' | 'para' | 'komando' | 'halangan' | 'rondaan' | 'agama' | 'panglima' | 'latihan' | 'pangkat';
-export type Kor = 'infantri' | 'armor' | 'artileri' | 'polis' | 'para' | 'khas';
-
-/** corps (kor) the player joins: beret colour and a small starting bonus. Unit names are fictional. */
-export const KOR: Record<Kor, { name: string; unit: string; beret: number; beretName: string; bonus: Partial<Record<Stat, number>>; desc: string }> = {
-  infantri: { name: 'Infantri', unit: 'Batalion ke-27 Rejimen Infantri', beret: 0x23381c, beretName: 'hijau gelap', bonus: { kecergasan: 4, navigasi: 3 }, desc: 'Tulang belakang tentera darat. Bertempur berjalan kaki di hutan dan bandar.' },
-  armor: { name: 'Armor', unit: 'Rejimen ke-14 Armor', beret: 0x121212, beretName: 'hitam', bonus: { kepimpinan: 3, navigasi: 3 }, desc: 'Kru kereta kebal dan kenderaan perisai. Pantas dan berperisai.' },
-  artileri: { name: 'Artileri', unit: 'Rejimen ke-9 Artileri', beret: 0x1a2340, beretName: 'biru tua', bonus: { menembak: 5, kepimpinan: 1 }, desc: 'Meriam dan roket. Bantuan tembakan dari jarak jauh.' },
-  polis: { name: 'Polis Tentera', unit: 'Kompeni ke-3 Polis Tentera', beret: 0x8a1c1c, beretName: 'merah', bonus: { disiplin: 6 }, desc: 'Jaga disiplin, keselamatan kem dan kawalan pintu.' },
-  para: { name: 'Briged Para', unit: 'Batalion ke-8 Para (Pasukan Atur Gerak Cepat)', beret: 0x6b1426, beretName: 'merah marun', bonus: { kecergasan: 5 }, desc: 'Pasukan payung terjun. Dihantar pantas melalui udara. Perlu Sayap Payung Terjun.' },
-  khas: { name: 'Pasukan Khas', unit: 'Kompeni ke-5 Pasukan Khas', beret: 0x2c6b2c, beretName: 'hijau', bonus: { kecergasan: 4, navigasi: 4 }, desc: 'Operasi khas: peninjauan, serbuan dan anti-pengganas. Perlu lulus Pemilihan Pasukan Khas.' },
-};
-/** extra requirement before joining a corps (course id) */
-/** regiments / battalions inside each corps (fictional numbering); index 0 is the default */
-export const REJIMEN: Record<Kor, { name: string; desc: string }[]> = {
-  infantri: [
-    { name: 'Batalion ke-27 Rejimen Infantri', desc: 'Batalion infantri standard: hutan, bandar dan kawalan keselamatan.' },
-    { name: 'Batalion ke-12 Renjer Hutan', desc: 'Pakar peninjauan dan jejak di hutan tebal.' },
-    { name: 'Batalion ke-4 Infantri Mekanis', desc: 'Infantri yang bergerak dengan kenderaan perisai 8x8.' },
-  ],
-  armor: [
-    { name: 'Rejimen ke-14 Armor', desc: 'Kereta kebal tempur utama.' },
-    { name: 'Rejimen ke-11 Kavalri Ringan', desc: 'Peninjauan berperisai dengan kenderaan beroda.' },
-  ],
-  artileri: [
-    { name: 'Rejimen ke-9 Artileri', desc: 'Meriam medan 105 mm.' },
-    { name: 'Rejimen ke-21 Artileri Pertahanan Udara', desc: 'Peluru berpandu dan meriam anti-pesawat.' },
-    { name: 'Rejimen ke-5 Roket', desc: 'Pelancar roket berganda.' },
-  ],
-  polis: [
-    { name: 'Kompeni ke-3 Polis Tentera', desc: 'Kawalan disiplin dan keselamatan kem.' },
-    { name: 'Unit Siasatan Polis Tentera', desc: 'Siasat kes disiplin dan jenayah dalam tentera.' },
-  ],
-  para: [
-    { name: 'Batalion ke-8 Para', desc: 'Pasukan atur gerak cepat melalui udara.' },
-    { name: 'Batalion ke-10 Para', desc: 'Batalion para kedua dalam briged.' },
-  ],
-  khas: [
-    { name: 'Kompeni ke-5 Pasukan Khas', desc: 'Peninjauan jarak jauh dan serbuan.' },
-    { name: 'Skuadron ke-2 Pasukan Khas', desc: 'Anti-pengganas dan menyelamat tebusan.' },
-  ],
-};
-export const unitOf = (s: { kor: Kor; rejimen?: number }) => (REJIMEN[s.kor][s.rejimen ?? 0] ?? REJIMEN[s.kor][0]).name;
+export type ActId = 'larian' | 'kawad' | 'menembak' | 'navigasi' | 'kelas' | 'kawalan' | 'periksa' | 'panji' | 'para' | 'komando' | 'halangan' | 'rondaan' | 'agama' | 'panglima' | 'latihan' | 'pangkat' | 'babak' | 'istiadat' | 'pasak';
+export { KOR, KOR_TDM, REJIMEN, PASUKAN, unitOf, beretOf, cabangOf, type Kor, type Pasukan, type Cabang } from './Kor';
 
 /** further study: away for some days (paid), then stat gains and a qualification in the file */
 export const STUDIES: { id: string; name: string; desc: string; days: number; minRank: Record<Path, number>; need: Partial<Record<Stat, number>>; gain: Partial<Record<Stat, number>>; imej?: number }[] = [
@@ -56,8 +17,6 @@ export const STUDIES: { id: string; name: string; desc: string; days: number; mi
   { id: 'ijazah', name: 'Ijazah Sarjana Muda (Pengajian Strategik)', desc: 'Di universiti pertahanan. Gaji dibayar sepanjang belajar.', days: 2, minRank: { llp: 2, pegawai: 1 }, need: { kepimpinan: 45 }, gain: { kepimpinan: 8, disiplin: 3 } },
   { id: 'sarjana', name: 'Sarjana (Kolej Staf & Pertahanan)', desc: 'Untuk pegawai kanan: strategi, dasar dan perancangan.', days: 2, minRank: { llp: 99, pegawai: 3 }, need: { kepimpinan: 62 }, gain: { kepimpinan: 10, navigasi: 3 } },
 ];
-
-export const KOR_NEED: Partial<Record<Kor, string>> = { para: 'para', khas: 'komando' };
 
 export const HARI = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
 /** day 1 is a Monday */
@@ -73,7 +32,7 @@ export const CHAIN = [
   { role: 'Sarjan Mejar Rejimen', rank: 'PW I', name: 'Zulkifli bin Omar' },
   { role: 'Sarjan Platun', rank: 'Sarjan', name: 'Wong Kah Meng' },
 ];
-export type Place = 'trek' | 'padang' | 'sasar' | 'hutan' | 'pejabat' | 'pintu' | 'dewan' | 'berek' | 'kantin' | 'halangan' | 'masjid' | 'surau' | 'kompeni';
+export type Place = 'trek' | 'padang' | 'sasar' | 'hutan' | 'pejabat' | 'pintu' | 'dewan' | 'berek' | 'kantin' | 'halangan' | 'masjid' | 'surau' | 'kompeni' | 'aset' | 'rumah';
 
 export const RANKS: Record<Path, { name: string; short: string; pay: number; need: number }[]> = {
   pegawai: [
@@ -107,59 +66,73 @@ export const WEIGHTS: Record<Path, Record<Stat, number>> = {
   llp: { kecergasan: 1.5, disiplin: 1.5, menembak: 1.3, navigasi: 0.9, kepimpinan: 0.8 },
 };
 
-export interface SchedItem { id: string; act?: ActId; meal?: boolean; chore?: boolean; place: Place; at: number; dur: number; label: string; dress?: string }
+export interface SchedItem { id: string; act?: ActId; meal?: boolean; chore?: boolean; place: Place; at: number; dur: number; label: string; dress?: string; /** scene id for act 'babak' */ babak?: string; /** missing it costs nothing */ pilihan?: boolean }
 
-/** daily timetable (minutes from midnight). Range and jungle alternate; guard duty on odd days. */
-export function scheduleFor(day: number): SchedItem[] {
-  const wd = day % 7;
-  const odd = day % 2 === 1;
-  const tidur: SchedItem = { id: 'tidur', place: 'berek', at: 22 * 60 + 30, dur: 0, label: 'Lampu padam: tidur di berek' };
-  if (wd === 0) { // Sunday: rest day, outing allowed
+/** where each corps reports for its own work */
+const TEMPAT_KOR: Record<Kor, Place> = { ramd: 'padang', rrd: 'hutan', rs: 'hutan', kad: 'aset', rsd: 'kompeni', rajd: 'aset', rad: 'aset', kptd: 'pintu', krd: 'pejabat', kjljd: 'aset', kpa: 'kompeni', kpd: 'aset', kod: 'kompeni', kkd: 'kompeni', kagat: 'surau', aw: 'pintu', tldm: 'aset', tudm: 'aset' };
+export const SUKAN = ['sukan_bola', 'sukan_badminton', 'sukan_voli', 'sukan_takraw', 'sukan_keranjang'] as const;
+const H = (h: number, m = 0) => h * 60 + m;
+const CEL = 'Celoreng No. 5, beret';
+export interface PilihanJadual { /** public holiday today (name) */ cuti?: string; /** the player is on approved leave */ balik?: boolean }
+
+/** daily timetable (minutes from midnight). Every corps has its own weekly pattern (Kor.minggu); weekends and holidays are shared. */
+export function scheduleFor(day: number, kor: Kor = 'ramd', o: PilihanJadual = {}): SchedItem[] {
+  const wd = day % 7, minggu = Math.floor(day / 7), odd = day % 2 === 1, K = KOR[kor], tk = TEMPAT_KOR[kor];
+  const tidur: SchedItem = { id: 'tidur', place: 'berek', at: H(22, 30), dur: 0, label: 'Lampu padam: tidur di berek' };
+  const makan = (id: string, at: number, label: string, dress?: string): SchedItem => ({ id, meal: true, place: 'dewan', at, dur: 30, label, dress });
+  if (o.balik) return [{ ...tidur, place: 'rumah', label: 'Tidur (bercuti)' }];
+  if (wd === 0 || o.cuti) { // rest day or public holiday: outing allowed
+    return [makan('sarapan', H(7, 30), 'Sarapan'), makan('tghari', H(12, 30), 'Makan tengah hari'), makan('malam', H(19), 'Makan malam'), tidur];
+  }
+  if (wd === 6) { // Saturday: inspection and fatigues (volunteers train on Saturdays)
     return [
-      { id: 'sarapan', meal: true, place: 'dewan', at: 7 * 60 + 30, dur: 30, label: 'Sarapan' },
-      { id: 'tghari', meal: true, place: 'dewan', at: 12 * 60 + 30, dur: 30, label: 'Makan tengah hari' },
-      { id: 'malam', meal: true, place: 'dewan', at: 19 * 60, dur: 30, label: 'Makan malam' },
-      tidur,
+      { id: 'larian', act: 'larian', place: 'trek', at: H(6), dur: 30, label: 'Latihan fizikal: larian 2.4 km', dress: 'Baju PT' },
+      makan('sarapan', H(7), 'Sarapan'),
+      { id: 'periksa', act: 'periksa', place: 'berek', at: H(8, 30), dur: 60, label: 'Pemeriksaan berek oleh SMR', dress: 'Celoreng No. 5' },
+      kor === 'aw' ? { id: 'menembak', act: 'menembak', place: 'sasar', at: H(10, 30), dur: 60, label: 'Latihan hujung minggu Wataniah: menembak', dress: 'Celoreng, topi keledar & vest' }
+        : { id: 'kerjaam', chore: true, place: 'padang', at: H(10, 30), dur: 120, label: 'Kerja am: gotong-royong kawasan kem', dress: 'Baju kerja (No. 4)' },
+      makan('tghari', H(12, 30), 'Makan tengah hari'),
+      ...(kor === 'aw' ? [{ id: 'khas0', act: 'babak', babak: K.khas[minggu % K.khas.length], place: 'padang', at: H(14), dur: 60, label: 'Latihan khusus', dress: CEL } as SchedItem] : []),
+      makan('malam', H(19), 'Makan malam'), tidur,
     ];
   }
-  if (wd === 6) { // Saturday: inspection and fatigues
-    return [
-      { id: 'larian', act: 'larian', place: 'trek', at: 6 * 60, dur: 30, label: 'Latihan fizikal: larian 2.4 km', dress: 'Baju PT' },
-      { id: 'sarapan', meal: true, place: 'dewan', at: 7 * 60, dur: 30, label: 'Sarapan' },
-      { id: 'periksa', act: 'periksa', place: 'berek', at: 8 * 60 + 30, dur: 60, label: 'Pemeriksaan berek oleh SMR', dress: 'Celoreng No. 5' },
-      { id: 'kerjaam', chore: true, place: 'padang', at: 10 * 60 + 30, dur: 120, label: 'Kerja am: gotong-royong kawasan kem', dress: 'Baju kerja (No. 4)' },
-      { id: 'tghari', meal: true, place: 'dewan', at: 12 * 60 + 30, dur: 30, label: 'Makan tengah hari' },
-      { id: 'malam', meal: true, place: 'dewan', at: 19 * 60, dur: 30, label: 'Makan malam' },
-      tidur,
-    ];
-  }
+  const slot = [H(8), H(10), H(14), H(15), H(16)];
+  const isi = (c: string, i: number): SchedItem => {
+    const at = slot[i];
+    switch (c) {
+      case 'K': return { id: 'kawad', act: 'kawad', place: 'padang', at, dur: 60, label: 'Kawad kaki', dress: CEL };
+      case 'P': return { id: 'panji', act: 'panji', place: 'padang', at, dur: 90, label: 'Istiadat Perarakan Panji-Panji', dress: 'Pakaian Istiadat No. 3, beret & senapang' };
+      case 'S': return { id: 'menembak', act: 'menembak', place: 'sasar', at, dur: 60, label: 'Latihan menembak', dress: 'Celoreng, topi keledar & vest' };
+      case 'N': return { id: 'navigasi', act: 'navigasi', place: 'hutan', at, dur: 80, label: 'Navigasi hutan', dress: 'Celoreng, topi hutan & webbing' };
+      case 'C': return { id: 'kelas', act: 'kelas', place: 'pejabat', at, dur: 50, label: 'Kelas kepimpinan', dress: 'Baju kerja (No. 4), beret' };
+      case 'L': return { ...LATIHAN_ITEM(day), at };
+      case 'H': return { id: 'halangan', act: 'halangan', place: 'halangan', at, dur: 45, label: 'Latihan halangan (obstacle course)', dress: 'Baju PT' };
+      case 'G': return { id: 'gim', act: 'babak', babak: 'pt_gim', place: 'trek', at, dur: 45, label: 'Latihan gim petang', dress: 'Baju PT' };
+      case 'U': return { id: 'sukan', act: 'babak', babak: SUKAN[(day + minggu) % SUKAN.length], place: 'padang', at, dur: 60, label: 'Sukan petang rejimen', dress: 'Baju sukan' };
+      case 'X': return { id: 'khas' + i, act: 'babak', babak: K.khas[(day + i) % K.khas.length], place: tk, at, dur: 50, label: 'Latihan khusus kor', dress: CEL };
+      default: return { id: 'tugas' + i, act: 'babak', babak: K.tugas[(wd + i + minggu) % K.tugas.length], place: tk, at, dur: 50, label: 'Tugas harian kor', dress: kor === 'aw' ? 'Pakaian kerja awam' : 'Baju kerja (No. 4), beret' };
+    }
+  };
+  const mg = K.minggu[wd - 1], sl = [...mg].map(isi), jumaat = isFriday(day);
+  if (wd === 2 && minggu % 2 === 0) sl[1] = { id: 'panglima', act: 'panglima', place: 'padang', at: slot[1], dur: 60, label: 'Lawatan Panglima Medan: kawalan kehormatan', dress: 'Pakaian Istiadat No. 3' };
+  if (jumaat) { sl[2].at = H(14, 15); }
   const list: SchedItem[] = [
     wd === 1
-      ? { id: 'larian', act: 'larian', place: 'trek', at: 6 * 60, dur: 45, label: 'Ujian Kecergasan Fizikal: tekan tubi, bangkit tubi, tarik tubi & larian 2.4 km', dress: 'Baju PT' }
+      ? { id: 'larian', act: 'larian', place: 'trek', at: H(6), dur: 45, label: 'Ujian Kecergasan Fizikal: tekan tubi, bangkit tubi, tarik tubi & larian 2.4 km', dress: 'Baju PT' }
       : wd === 2 || wd === 4
-      ? { id: 'larian', act: 'larian', place: 'trek', at: 6 * 60, dur: 30, label: 'PT pagi: lompat bintang, tekan tubi, bangkit tubi, guling sisi (salah = denda)', dress: 'Baju PT' }
-      : { id: 'larian', act: 'larian', place: 'trek', at: 6 * 60, dur: 30, label: 'Latihan fizikal: larian 2.4 km', dress: 'Baju PT' },
-    { id: 'sarapan', meal: true, place: 'dewan', at: 7 * 60, dur: 30, label: 'Sarapan' },
-    wd === 4
-      ? { id: 'panji', act: 'panji', place: 'padang', at: 8 * 60, dur: 90, label: 'Istiadat Perarakan Panji-Panji', dress: 'Pakaian Istiadat No. 3, beret & senapang' }
-      : { id: 'kawad', act: 'kawad', place: 'padang', at: 8 * 60, dur: 60, label: 'Kawad kaki', dress: 'Celoreng No. 5, beret' },
-    wd === 2 && Math.floor(day / 7) % 2 === 0
-      ? { id: 'panglima', act: 'panglima', place: 'padang', at: 10 * 60, dur: 60, label: 'Lawatan Panglima Medan: kawalan kehormatan', dress: 'Pakaian Istiadat No. 3' }
-      : odd
-      ? { id: 'menembak', act: 'menembak', place: 'sasar', at: 10 * 60, dur: 60, label: 'Latihan menembak', dress: 'Celoreng, topi keledar & vest' }
-      : { id: 'navigasi', act: 'navigasi', place: 'hutan', at: 10 * 60, dur: 90, label: 'Navigasi hutan', dress: 'Celoreng, topi hutan & webbing' },
-    isFriday(day)
-      ? { id: 'tghari', meal: true, place: 'dewan', at: 12 * 60, dur: 30, label: 'Makan tengah hari (awal, hari Jumaat)' }
-      : { id: 'tghari', meal: true, place: 'dewan', at: 12 * 60 + 30, dur: 30, label: 'Makan tengah hari' },
-    ...(isFriday(day) ? [{ id: 'agama', act: 'agama', place: 'masjid', at: 13 * 60, dur: 60, label: 'Solat Jumaat & tazkirah (bukan Islam: Kelas Moral)', dress: 'Pakaian kemas (baju kerja)' } as SchedItem] : []),
-    { id: 'kelas', act: 'kelas', place: 'pejabat', at: 14 * 60, dur: 60, label: 'Kelas kepimpinan', dress: 'Baju kerja (No. 4), beret' },
-    LATIHAN_ITEM(day),
-    { id: 'halangan', act: 'halangan', place: 'halangan', at: 16 * 60, dur: 45, label: 'Latihan halangan (obstacle course)', dress: 'Baju PT' },
-    ...(wd === 1 || wd === 2 || wd === 4 ? [{ id: 'agama', act: 'agama', place: 'surau', at: 17 * 60 + 30, dur: 45, label: 'Kuliah agama di Surau Al-Ikhlas, sebelah berek (bukan Islam: Pendidikan Moral)', dress: 'Baju kerja (No. 4)' } as SchedItem] : []),
-    { id: 'malam', meal: true, place: 'dewan', at: 19 * 60, dur: 30, label: isFriday(day) ? 'Malam Mess Rejimen (makan malam rasmi)' : 'Makan malam', dress: isFriday(day) ? 'Pakaian Mess' : undefined },
+      ? { id: 'larian', act: 'larian', place: 'trek', at: H(6), dur: 30, label: 'PT pagi: lompat bintang, tekan tubi, bangkit tubi, guling sisi (salah = denda)', dress: 'Baju PT' }
+      : { id: 'larian', act: 'larian', place: 'trek', at: H(6), dur: 30, label: 'Latihan fizikal: larian 2.4 km', dress: 'Baju PT' },
+    makan('sarapan', H(7), 'Sarapan'),
+    { id: 'baris', act: 'babak', babak: 'baris_pagi', place: 'padang', at: H(7, 40), dur: 15, label: 'Baris pagi: lapor diri, periksa pakaian, naik bendera', dress: CEL },
+    sl[0], sl[1],
+    makan('tghari', jumaat ? H(12) : H(12, 30), jumaat ? 'Makan tengah hari (awal, hari Jumaat)' : 'Makan tengah hari'),
+    ...(jumaat ? [{ id: 'agama', act: 'agama', place: 'masjid', at: H(13), dur: 60, label: 'Solat Jumaat & tazkirah (bukan Islam: Kelas Moral)', dress: 'Pakaian kemas (baju kerja)', pilihan: true } as SchedItem] : []),
+    sl[2], sl[3], sl[4],
+    ...(wd === 1 || wd === 4 ? [{ id: 'agama', act: 'agama', place: 'surau', at: H(17, 30), dur: 45, label: 'Kuliah agama di Surau Al-Ikhlas, sebelah berek (bukan Islam: Pendidikan Moral)', dress: 'Baju kerja (No. 4)', pilihan: true } as SchedItem] : []),
+    makan('malam', H(19), jumaat ? 'Malam Mess Rejimen (makan malam rasmi)' : 'Makan malam', jumaat ? 'Pakaian Mess' : undefined),
   ];
-  if (!odd) list.push({ id: 'rondaan', act: 'rondaan', place: 'hutan', at: 20 * 60 + 30, dur: 60, label: 'Rondaan malam di hutan (NVG)', dress: 'Celoreng, topi hutan & webbing' });
-  if (odd) list.push({ id: 'kawalan', act: 'kawalan', place: 'pintu', at: 20 * 60 + 30, dur: 90, label: 'Tugas kawalan pintu', dress: 'Celoreng, beret & senapang' });
+  if (!odd) list.push({ id: 'rondaan', act: 'rondaan', place: 'hutan', at: H(20, 30), dur: 60, label: 'Rondaan malam di hutan (NVG)', dress: 'Celoreng, topi hutan & webbing' });
+  if (odd) list.push({ id: 'kawalan', act: 'kawalan', place: 'pintu', at: H(20, 30), dur: 90, label: 'Tugas kawalan pintu', dress: 'Celoreng, beret & senapang' });
   list.push(tidur);
   return list;
 }
@@ -209,6 +182,12 @@ export interface Save {
   agama?: 'islam' | 'moral';
   rejimen?: number;
   rejDay?: number;
+  /** an assignment that needs a qualification (Para, Pasukan Khas); the corps stays the same */
+  pasukan?: Pasukan;
+  /** timetable version: 2 = the 16 real corps */
+  jad?: number;
+  /** private life: needs, money matters, people, home, calendar settings */
+  hidup?: Hidup;
   studies?: string[];
   solat?: string[];
   /** last day each once-a-day RKAT / office action was done, by key */
@@ -278,7 +257,7 @@ export let HON: 'tuan' | 'puan' = 'tuan';
 export function setGender(g: 'L' | 'P' | undefined): void { HON = g === 'P' ? 'puan' : 'tuan'; }
 export const honify = (t: string): string => t.replace(/\{tuan\}/g, HON).replace(/\{Tuan\}/g, HON === 'puan' ? 'Puan' : 'Tuan');
 
-export function newSave(name: string, path: Path, skin: number, kor: Kor = 'infantri'): Save {
+export function newSave(name: string, path: Path, skin: number, kor: Kor = 'ramd'): Save {
   const base = path === 'pegawai' ? 32 : 30;
   const s: Save = {
     v: 1, name, path, skin, rank: 0,
@@ -287,16 +266,21 @@ export function newSave(name: string, path: Path, skin: number, kor: Kor = 'infa
     log: [], best: {}, dayStats: {}, dayPay: 0,
     kor, noTentera: (path === 'pegawai' ? '30' : '11') + String(Math.floor(10000 + Math.random() * 89999)), hormat: 0,
     courses: [], posting: null, korDay: 1, imej: 50, missionDay: 0,
-    paraJumps: 0, courseDay: 0, squad: makeSquad(), squadDay: 0, squadIssue: null, squadCare: [], events: rollEvents(1),
+    paraJumps: 0, courseDay: 0, squad: makeSquad(), squadDay: 0, squadIssue: null, squadCare: [], events: rollEvents(1), jad: 2, pasukan: '', hidup: hidupBaru(),
   };
   for (const [k, v] of Object.entries(KOR[kor].bonus)) s.stats[k as Stat] += v!;
   return s;
 }
 
+/** bring an older save up to the present format: real corps names, new timetable, private life */
+function naikTaraf(s: Save): void {
+  if (!(s.kor in KOR)) { const m = pindahKor(s.kor); s.kor = m.kor; s.pasukan = m.pasukan; s.rejimen = 0; } s.pasukan ??= ''; s.hidup = { ...hidupBaru(), ...(s.hidup ?? {}) };
+  if (s.jad !== 2) { s.jad = 2; s.done = scheduleFor(s.day, s.kor).filter(i => i.at + WINDOW_AFTER < s.time || (s.done ?? []).includes(i.id)).map(i => i.id); }
+}
 export function loadSave(): Save | null {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (s && s.v === 1) { s.kor ??= 'infantri'; s.noTentera ??= '11' + String(Math.floor(10000 + Math.random() * 89999)); s.hormat ??= 0; s.courses ??= []; s.posting ??= null; s.korDay ??= 1; s.imej ??= 50; s.missionDay ??= 0; s.paraJumps ??= 0; s.courseDay ??= 0; s.squad ??= makeSquad(); s.squadDay ??= 0; s.squadIssue ??= null; s.squadCare ??= []; s.events ??= rollEvents(s.day as number); return s as Save; }
+    if (s && s.v === 1) { s.kor ??= 'infantri'; naikTaraf(s); s.noTentera ??= '11' + String(Math.floor(10000 + Math.random() * 89999)); s.hormat ??= 0; s.courses ??= []; s.posting ??= null; s.korDay ??= 1; s.imej ??= 50; s.missionDay ??= 0; s.paraJumps ??= 0; s.courseDay ??= 0; s.squad ??= makeSquad(); s.squadDay ??= 0; s.squadIssue ??= null; s.squadCare ??= []; s.events ??= rollEvents(s.day as number); return s as Save; }
   } catch { /* ignore */ }
   return null;
 }

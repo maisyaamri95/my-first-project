@@ -2,7 +2,7 @@ import { CanvasTexture, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBCo
 import { Activity, Ctx, Result, clamp, el, padBtn } from '../Activity';
 import { Soldier, SKINS } from '../../player/Soldier';
 import { drawInsignia } from '../../ui/Insignia';
-import { RANKS, KOR } from '../Career';
+import { RANKS, beretOf } from '../Career';
 
 // Majlis Pemakaian Pangkat: after passing the promotion board the player is called out of the
 // rank, marches up to the Commanding Officer, halts on the mark, salutes, has the new rank
@@ -64,13 +64,13 @@ export class PangkatAct implements Activity {
     // fellow promotees in the front rank and a second rank behind
     for (let r = 0; r < 2; r++) for (let i = 0; i < 7; i++) {
       const x = 28.4 + i * 2.2; if (r === 0 && Math.abs(x - this.PX) < 0.5) continue;
-      const so = new Soldier(S, SKINS[(i + r) % 3], KOR[s.kor].beret); so.setDress('istiadat'); so.place(x, this.LZ - r * 2.2, 0); so.pose = 'sedia';
+      const so = new Soldier(S, SKINS[(i + r) % 3], beretOf(s)); so.setDress('istiadat'); so.place(x, this.LZ - r * 2.2, 0); so.pose = 'sedia';
       if ((i + r) % 5 === 2) so.setFemaleSoldier();
       this.line.push(so);
     }
     // Commanding Officer and the RSM with the tray of slides
     this.co = new Soldier(S, SKINS[1], 0x6a1a2a); this.co.setDress('istiadat'); this.co.place(this.PX, this.COZ, Math.PI); this.co.pose = 'sedia'; this.co.setTab(true);
-    this.rsm = new Soldier(S, SKINS[2], KOR[s.kor].beret); this.rsm.setDress('istiadat'); this.rsm.place(this.PX + 1.6, this.COZ + 0.4, Math.PI); this.rsm.pose = 'sedia';
+    this.rsm = new Soldier(S, SKINS[2], beretOf(s)); this.rsm.setDress('istiadat'); this.rsm.place(this.PX + 1.6, this.COZ + 0.4, Math.PI); this.rsm.pose = 'sedia';
     // families watching from the side
     const fam: [number, number, number, number][] = [[0x8a2d5a, 0x2a2a3a, 0xe9d8c4, 1], [0x2d6a8a, 0x3a2a2a, 0x1d1d1d, 1], [0x3a7a3a, 0x2a2a2a, 0xffffff, 0.62], [0xc9a53a, 0x2a2a2a, 0xffffff, 0.6]];
     fam.forEach(([b, k, td, sc], i) => {

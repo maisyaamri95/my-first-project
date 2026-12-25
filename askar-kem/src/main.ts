@@ -1,3 +1,4 @@
+import './ui/ui.css';
 import {
   ACESFilmicToneMapping, HalfFloatType, PCFShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, Vector2, Vector3,
   WebGLRenderer, WebGLRenderTarget,
@@ -18,10 +19,15 @@ import { Input } from './game/Input';
 import { Sfx } from './audio/Sfx';
 import {
   ActId, Path, Place, RANKS, SHOP, STATS, Save, SchedItem, Stat, WINDOW_AFTER, WINDOW_BEFORE, LATE_AFTER, KOR, Kor, CHAIN,
-  KOR_NEED, REJIMEN, STUDIES, unitOf, dayName, isFriday, addStat, onSaveWrite, VISI, MISI, NILAI, COURSES, RANK_COURSE, POSTINGS, clearSave, fmtClock, fmtTime, loadSave, newSave, nextRank, promoScore, rankOf, scheduleFor, writeSave,
+  KOR_TDM, REJIMEN, PASUKAN, beretOf, cabangOf, STUDIES, unitOf, dayName, isFriday, addStat, onSaveWrite, VISI, MISI, NILAI, COURSES, RANK_COURSE, POSTINGS, clearSave, fmtClock, fmtTime, loadSave, newSave, nextRank, promoScore, rankOf, scheduleFor, writeSave,
   setGender, honify,
 } from './game/Career';
 import type { Activity, Ctx, Result } from './game/Activity';
+import { hos, tanya } from './ui/Hos';
+import { bukaDirektori } from './ui/Direktori';
+import { H, sedangCuti } from './game/Hidup';
+import { cutiPada, tarikh } from './game/Kalendar';
+import type { Pasukan } from './game/Kor';
 import { RunAct } from './game/acts/Run';
 import { DrillAct } from './game/acts/Drill';
 import { RangeAct } from './game/acts/Range';
@@ -141,8 +147,8 @@ const placeToast = () => {
 const toast = (m: string) => { toastEl.innerHTML = honify(m); placeToast(); toastEl.classList.add('on'); toastT = 3; };
 const modal = $('modal'), modalBody = $('modalBody');
 let modalOpen = false;
-const openModal = (html: string, wire?: (root: HTMLElement) => void) => {
-  modalBody.innerHTML = honify(html); modal.hidden = false; modalOpen = true;
+const openModal = (html: string, wire?: (root: HTMLElement) => void, besar = false) => {
+  modalBody.classList.toggle('besar', besar); modalBody.scrollTop = 0; modalBody.innerHTML = honify(html); modal.hidden = false; modalOpen = true;
   wire?.(modalBody);
   modalBody.querySelectorAll<HTMLElement>('[data-close]').forEach(b => b.onclick = () => closeModal());
 };
@@ -166,12 +172,18 @@ const ctx = (): Ctx => ({
   scene, camera, player, camp, sfx, input, save: save!, hud: hudAct, pad, toast, npcs: npcs.list,
 });
 
-const today = () => scheduleFor(save!.day);
+let jadK = '', jadV: SchedItem[] = [];
+/** today's timetable: depends on the corps, the calendar of the chosen state and approved leave */
+function today(): SchedItem[] {
+  const s = save!, h = H(s), t = tarikh(s.day, h.tahun), c = cutiPada(t.k, h.negeri).find(x => x.am), balik = sedangCuti(s), k = [s.day, s.kor, h.tahun, h.negeri, balik, s.done.length > 40].join();
+  if (k !== jadK) { jadK = k; jadV = scheduleFor(s.day, s.kor, { cuti: c?.nama, balik }); }
+  return jadV;
+}
 const placePos = (p: Place) => PLACES[p];
 const PLACE_NAME: Record<Place, string> = {
   trek: 'Trek larian', padang: 'Padang kawad', sasar: 'Lapang sasar', hutan: 'Pintu hutan', pejabat: 'Ibu pejabat',
   pintu: 'Pos kawalan', dewan: 'Dewan makan', berek: 'Berek A', kantin: 'Kedai kantin', halangan: 'Kawasan halangan',
-  masjid: 'Masjid Al-Hidayah', surau: 'Surau Al-Ikhlas', kompeni: 'Pejabat Kompeni A',
+  masjid: 'Masjid Al-Hidayah', surau: 'Surau Al-Ikhlas', kompeni: 'Pejabat Kompeni A', aset: 'Kawasan Aset', rumah: 'Rumah keluarga (RKAT)',
 };
 
 /** next thing on today's timetable that isn't done yet */
@@ -237,6 +249,11 @@ function drawMini(markerAt: Vector3 | null): void {
 }
 
 // ---------------------------------------------------------------- menu
+/** the corps in their official groups; the two other services last */
+function korPilih(kini: Kor, tutup: (k: Kor) => string | null = () => null, teks = ''): string {
+  const g = new Map<string, Kor[]>(); for (const k of [...KOR_TDM, 'tldm', 'tudm'] as Kor[]) (g.get(KOR[k].kelompok) ?? g.set(KOR[k].kelompok, []).get(KOR[k].kelompok)!).push(k);
+  return [...g].map(([n, ks]) => `<h4 class="klmp">${n}</h4><div class="kors">${ks.map(k => { const w = tutup(k); return `<button data-k="${k}" aria-pressed="${k === kini}" ${w ? 'disabled' : ''}><b>${imgOf(formationCanvas(k, 64), 'kpatch', 'f:' + k)}${KOR[k].name}</b><small>${KOR[k].desc}</small><small class="brt"><i style="background:#${KOR[k].beret.toString(16).padStart(6, '0')}"></i>Beret ${KOR[k].beretName}${KOR[k].beretSah ? '' : ' (ilustrasi)'}</small>${w || teks ? `<em>${w ?? teks}</em>` : ''}</button>`; }).join('')}</div>`).join('');
+}
 function showMenu(): void {
   mode = 'menu';
   $('hud').hidden = true;
@@ -252,23 +269,21 @@ function showMenu(): void {
       <button data-p="pegawai"><b>Pegawai</b><small>Mula sebagai Kadet Pegawai. Kepimpinan dan navigasi paling penting. Naik sampai Leftenan Kolonel.</small></button>
     </div>
     <h3>Kor</h3>
-    <div class="kors">${(Object.keys(KOR) as Kor[]).map((k, i) => `<button data-k="${k}" aria-pressed="${i === 0}"><b>${imgOf(formationCanvas(k, 64), 'kpatch', 'f:' + k)}${KOR[k].name}</b><small>${KOR[k].desc} Beret ${KOR[k].beretName}.</small></button>`).join('')}</div>
+    ${korPilih('ramd')}
     <div class="paths gender"><button data-g="L" aria-pressed="true"><b>Lelaki</b><small>Dipanggil "tuan".</small></button><button data-g="P"><b>Perempuan</b><small>Dipanggil "puan". Bertudung di bawah beret.</small></button></div>
     <div class="skins">Warna kulit ${SKINS.map((c, i) => `<button data-s="${i}" style="background:#${c.toString(16).padStart(6, '0')}" aria-pressed="${i === 1}" aria-label="Warna kulit ${i + 1}"></button>`).join('')}</div>
     <button class="go2 wide" id="mNew">Daftar masuk kem</button>
     <p class="fine">Kem, unit dan nama dalam game ini rekaan. Bukan simulasi rasmi mana-mana pasukan tentera.</p>
   `, root => {
-    let path: Path = 'llp', skin = 1, kor: Kor = 'infantri', gender: 'L' | 'P' = 'L';
+    let path: Path = 'llp', skin = 1, kor: Kor = 'ramd', gender: 'L' | 'P' = 'L';
     root.querySelectorAll<HTMLButtonElement>('[data-g]').forEach(b => b.onclick = () => { gender = b.dataset.g as 'L' | 'P'; root.querySelectorAll('[data-g]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
     root.querySelectorAll<HTMLButtonElement>('[data-k]').forEach(b => b.onclick = () => { kor = b.dataset.k as Kor; root.querySelectorAll('[data-k]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
     root.querySelectorAll<HTMLButtonElement>('[data-p]').forEach(b => b.onclick = () => { path = b.dataset.p as Path; root.querySelectorAll('[data-p]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
     root.querySelectorAll<HTMLButtonElement>('[data-s]').forEach(b => b.onclick = () => { skin = Number(b.dataset.s); root.querySelectorAll('[data-s]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
     $('mNew').onclick = () => {
       const name = ($<HTMLInputElement>('mName').value.trim() || 'Ali').slice(0, 24);
-      if (cont && !confirm('Mula baru akan padam simpanan lama. Teruskan?')) return;
-      clearSave();
-      save = newSave(name, path, skin, kor); save.gender = gender;
-      startGame(true);
+      const mula = () => { clearSave(); save = newSave(name, path, skin, kor); save.gender = gender; startGame(true); };
+      if (cont) tanya('Mula hidup baharu?', `Simpanan lama ${esc(cont.name)} (Hari ${cont.day}) akan dipadam dan tidak boleh dikembalikan.`, 'Padam & mula baharu', mula, showMenu, true); else mula();
     };
     if (cont) $('mCont').onclick = () => { save = cont; startGame(false); };
   });
@@ -276,10 +291,10 @@ function showMenu(): void {
 
 /** formation patch on every soldier's sleeve and on the board outside the berek */
 function applyFormation(): void {
-  const k = save!.kor, t = emblemTex('f:' + k, () => formationCanvas(k, 256));
+  const k = save!.pasukan || save!.kor, t = emblemTex('f:' + k, () => formationCanvas(k, 256));
   player.setPatch(t);
   npcs.list.forEach((n, i) => { if (i !== 10) n.setPatch(t); });
-  boards.setKor(k);
+  boards.setKor(save!.kor);
 }
 
 function startGame(fresh: boolean): void {
@@ -287,11 +302,11 @@ function startGame(fresh: boolean): void {
   closeModal();
   scene.remove(player.root);
   setGender(save!.gender);
-  player = new Soldier(scene, SKINS[save!.skin], KOR[save!.kor].beret);
+  player = new Soldier(scene, SKINS[save!.skin], beretOf(save!));
   if (save!.gender === 'P') player.setFemaleSoldier();
   const sp = !fresh && save!.pos && Number.isFinite(save!.pos.x) && Number.isFinite(save!.pos.z) ? save!.pos : null;
   if (sp) player.place(sp.x, sp.z, sp.h); else player.place(PLACES.spawn.x, PLACES.spawn.z, Math.PI / 2);
-  npcs.setBeret(KOR[save!.kor].beret);
+  npcs.setBeret(beretOf(save!));
   applyFormation();
   updateTab();
   camYaw = sp ? sp.h : Math.PI / 2;
@@ -328,6 +343,7 @@ function makeAct(id: ActId, late = false): Activity {
     case 'komando': return new KomandoAct(c);
     case 'halangan': return new HalanganAct(c);
     case 'rondaan': return new RondaanAct(c);
+    default: throw new Error('aktiviti ' + id);
   }
 }
 
@@ -372,7 +388,7 @@ function finishAct(r: Result): void {
     s.paraJumps++;
     if (s.paraJumps >= 1 && !s.courses.includes('para')) { s.courses.push('para'); s.medals.push('Sayap Payung Terjun'); medal += '<p class="medal">🪂 <b>Sayap Payung Terjun</b> dianugerahkan. Anda boleh memohon ke Briged Para.</p>'; sfx.bugle(); }
   }
-  if (it.act === 'komando' && r.medal && !s.courses.includes('komando')) { s.courses.push('komando'); medal += '<p class="medal">🟩 Anda boleh memohon pertukaran ke <b>Pasukan Khas</b> di Pejabat Kerjaya.</p>'; }
+  if (it.act === 'komando' && r.medal && !s.courses.includes('komando')) { s.courses.push('komando'); medal += '<p class="medal">🟩 Anda boleh memohon penugasan ke <b>Pasukan Khas</b> di Pejabat Kerjaya.</p>'; }
   if ((it.act === 'kawad' || it.act === 'panji') && hasSquad(s) && squadMoral(s) >= 70) { const x = addStat(s, 'kepimpinan', 1); if (x) changes.push('<span class="up">Kepimpinan +1 (anak buah bersemangat)</span>'); }
   s.log.push({ day: s.day, text: `${it.label}: ${r.score}%` });
   writeSave(s);
@@ -380,6 +396,7 @@ function finishAct(r: Result): void {
   // put the player back near where the activity happened
   const back: Record<ActId, [number, number, number]> = {
     larian: [PLACES.trek.x, PLACES.trek.z + 3, Math.PI], kawad: [31, 60, 0], menembak: [RANGE.x - 2.5, RANGE.line + 4, 0],
+    babak: [0, 0, 0], istiadat: [31, 60, 0], pasak: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2],
     navigasi: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2], kelas: [PLACES.pejabat.x, PLACES.pejabat.z - 2.5, Math.PI], kawalan: [3, 112, Math.PI],
     periksa: [PLACES.berek.x + 2.5, PLACES.berek.z, Math.PI / 2],
     panji: [31, 64, 0], para: [TRACK.cx, TRACK.cz, 0], komando: [PLACES.trek.x, PLACES.trek.z + 3, Math.PI],
@@ -494,7 +511,7 @@ function openFile(): void {
   const s = save!;
   const best = (Object.entries(s.best) as [ActId, number][]).map(([k, v]) => `<span>${k}</span><b>${v}%</b>`).join('');
   const badges = BADGES.map(b => { const has = s.medals.includes(b.name); return `<div class="bdg ${has ? '' : 'off'}" title="${esc(b.how)}">${imgOf(badgeCanvas(b.name, 120, has))}<small>${esc(b.name.replace('Lencana ', ''))}</small>${has ? '' : `<em>${esc(b.how)}</em>`}</div>`; }).join('');
-  openModal(`<div class="file-head">${imgOf(formationCanvas(s.kor, 160), 'patch', 'f:' + s.kor)}<div><h2>FAIL PERIBADI</h2><p class="fine">Lencana formasi: ${unitOf(s)}</p></div>${imgOf(campCanvas(160), 'crest-s', 'kem')}</div>
+  openModal(`<div class="file-head">${imgOf(formationCanvas(s.pasukan || s.kor, 160), 'patch', 'f:' + (s.pasukan || s.kor))}<div><h2>FAIL PERIBADI</h2><p class="fine">Lencana formasi: ${unitOf(s)}</p></div>${imgOf(campCanvas(160), 'crest-s', 'kem')}</div>
     <div class="kv"><span>Nama</span><b>${esc(s.name)}</b><span>No. tentera</span><b>${s.noTentera}</b><span>Pangkat</span><b>${rankOf(s).name}</b><span>Agama</span><b>${s.agama === "islam" ? "Islam" : s.agama === "moral" ? "Bukan Islam (Pendidikan Moral)" : "Belum dipilih"}</b>
     <span>Laluan</span><b>${s.path === 'pegawai' ? 'Pegawai' : 'Lain-lain Pangkat'}</b><span>Kor</span><b>${KOR[s.kor].name}</b><span>Unit</span><b>${unitOf(s)}</b><span>Kelayakan akademik</span><b>${(s.studies ?? []).map(id => STUDIES.find(x => x.id === id)?.name ?? id).join(', ') || 'SPM'}</b>
     <span>Hari berkhidmat</span><b>${s.day}</b><span>Gaji harian</span><b>${rm(rankOf(s).pay)}</b><span>Amaran</span><b>${s.late}</b>${best}</div>
@@ -804,7 +821,7 @@ function sleep(): void {
 let absent: string[] = [];
 function endDay(forced: boolean): void {
   const s = save!;
-  const missed = today().filter(i => i.act && !s.done.includes(i.id));
+  const missed = today().filter(i => i.act && !i.pilihan && !s.done.includes(i.id));
   missed.forEach(() => { addStat(s, 'disiplin', -6); s.late++; });
   const absentAll = [...absent, ...missed.map(m => m.label)]; absent = [];
   if (forced) addStat(s, 'disiplin', -5);
@@ -1421,12 +1438,14 @@ function openHQ(): void {
       <button id="hqVisi"><b>Visi & Misi Pasukan</b><small>Visi, misi dan nilai teras</small></button>
       <button id="hqOps"><b>Bilik Gerakan</b><small>Tugasan: konvoi, bantuan banjir, sekatan bersama polis, hari kerjaya</small></button>
       <button id="hqCareer"><b>Pejabat Kerjaya</b><small>Kursus, lesen, pertukaran kor, posting</small></button>
-      <button id="hqBoard"><b>Lembaga Kenaikan Pangkat</b><small>Hadap lembaga setiap 2 hari</small></button>
+      <button id="hqBoard"><b>Lembaga Kenaikan Pangkat</b><small>Hadap lembaga setiap hari</small></button>
+      <button id="hqDir"><b>Direktori ATM</b><small>Struktur, 16 kor, pangkat dan istiadat dengan rujukan</small></button>
     </div><button class="wide" data-close>Keluar</button>`, root => {
     (root.querySelector('#hqVisi') as HTMLElement).onclick = openVisi;
     (root.querySelector('#hqOps') as HTMLElement).onclick = openOps;
     (root.querySelector('#hqCareer') as HTMLElement).onclick = openCareer;
     (root.querySelector('#hqBoard') as HTMLElement).onclick = openBoard;
+    (root.querySelector('#hqDir') as HTMLElement).onclick = () => bukaDirektori();
   });
 }
 function openVisi(): void {
@@ -1471,12 +1490,9 @@ function openCareer(): void {
     return `<button data-c="${c.id}" ${why ? 'disabled' : ''}><b>${c.name}</b><small>${c.desc} Membuka: ${c.unlock}.</small><em>${why ?? go}</em></button>`;
   }).join('');
   const korWait = s.korDay + 1 - s.day;
-  const kors = (Object.keys(KOR) as Kor[]).filter(k => k !== s.kor).map(k => {
-    const need = KOR_NEED[k];
-    const extra = need && !s.courses.includes(need) ? `Perlu lulus ${COURSES.find(x => x.id === need)!.name}` : k === 'polis' && s.stats.disiplin < 45 ? 'Perlu Disiplin 45' : k === 'armor' && !s.courses.includes('lesen') ? 'Perlu Lesen Memandu Tentera' : k === 'artileri' && s.stats.menembak < 38 ? 'Perlu Menembak 38' : null;
-    const why = s.posting ? 'Sedang dalam posting' : korWait > 0 ? `Boleh mohon selepas ${korWait} hari lagi` : extra;
-    return `<button data-k="${k}" ${why ? 'disabled' : ''}><b>${imgOf(formationCanvas(k, 64), 'kpatch')} ${KOR[k].name}</b><small>${KOR[k].desc}</small><em>${why ?? 'Mohon pertukaran'}</em></button>`;
-  }).join('');
+  const korTutup = (k: Kor) => k === s.kor ? 'Kor sekarang' : cabangOf(k) !== cabangOf(s.kor) ? 'Lain cabang: tidak boleh bertukar' : s.posting ? 'Sedang dalam posting' : korWait > 0 ? `Boleh mohon selepas ${korWait} hari lagi` : k === 'kptd' && s.stats.disiplin < 45 ? 'Perlu Disiplin 45' : k === 'kad' && !s.courses.includes('lesen') ? 'Perlu Lesen Memandu Tentera' : k === 'rad' && s.stats.menembak < 38 ? 'Perlu Menembak 38' : k === 'kagat' && s.agama !== 'islam' ? 'Perlu latar pengajian Islam' : null;
+  const kors = cabangOf(s.kor) === 'darat' ? korPilih(s.kor, korTutup, 'Mohon pertukaran') : '<p class="fine">Pertukaran kor hanya untuk Tentera Darat.</p>';
+  const pas = cabangOf(s.kor) !== 'darat' ? '' : `<h3>Penugasan khas</h3><div class="shop">${(Object.keys(PASUKAN) as Exclude<Pasukan, ''>[]).map(p => { const q = PASUKAN[p], why = s.pasukan === p ? 'Pasukan sekarang' : !s.courses.includes(q.need) ? `Perlu lulus ${COURSES.find(x => x.id === q.need)!.name}` : s.posting ? 'Sedang dalam posting' : null; return `<button data-u="${p}" ${why ? 'disabled' : ''}><b>${imgOf(formationCanvas(p, 64), 'kpatch')} ${q.name}</b><small>${q.desc}</small><em>${why ?? 'Mohon penugasan'}</em></button>`; }).join('')}${s.pasukan ? '<button data-u="tamat"><b>Kembali ke unit asal</b><small>Tamatkan penugasan khas.</small><em>Mohon</em></button>' : ''}</div>`;
   const rejWait = (s.rejDay ?? -99) + 1 - s.day;
   const rejs = REJIMEN[s.kor].map((r, i) => {
     const cur = (s.rejimen ?? 0) === i;
@@ -1497,7 +1513,7 @@ function openCareer(): void {
     <h3>Laluan kerjaya: ${s.path === 'pegawai' ? 'Pegawai' : 'Lain-lain Pangkat'}</h3><ol class="fine">${ladder}</ol>
     ${s.path === 'llp' ? '<p class="fine">Lain-lain Pangkat yang cemerlang boleh ditauliahkan sebagai pegawai melalui Kursus Pegawai Kadet (Lans Koperal ke atas, kepimpinan 42 dan disiplin 45).</p>' : ''}
     <h3>Kursus & lesen</h3><div class="shop">${courses}</div>
-    <h3>Pertukaran kor (sekarang: ${KOR[s.kor].name})</h3><div class="shop">${kors}</div>
+    <h3>Pertukaran kor (sekarang: ${KOR[s.kor].name})</h3>${kors}${pas}
     <h3>Pertukaran rejimen / batalion (Kor ${KOR[s.kor].name})</h3><div class="shop">${rejs}</div>
     <h3>Sambung belajar</h3><div class="shop">${studs}</div>
     <h3>Posting</h3><div class="shop">${posts}</div>
@@ -1506,10 +1522,16 @@ function openCareer(): void {
     root.querySelectorAll<HTMLButtonElement>('[data-c]').forEach(b => b.onclick = () => takeCourse(b.dataset.c!));
     root.querySelectorAll<HTMLButtonElement>('[data-k]').forEach(b => b.onclick = () => {
       const k = b.dataset.k as Kor;
-      s.kor = k; s.korDay = s.day; s.rejimen = 0; s.log.push({ day: s.day, text: `Bertukar ke Kor ${KOR[k].name}` });
-      player.setBeret(KOR[k].beret); npcs.setBeret(KOR[k].beret); applyFormation();
+      s.kor = k; s.pasukan = ''; s.korDay = s.day; s.rejimen = 0; s.log.push({ day: s.day, text: `Bertukar ke ${KOR[k].name}` });
+      s.done.push(...today().filter(i => i.at < s.time).map(i => i.id)); // the new unit's earlier items don't count against the player
+      player.setBeret(beretOf(s)); npcs.setBeret(beretOf(s)); applyFormation();
       writeSave(s); renderHud(); sfx.stamp();
       openModal(`<h2>Pertukaran kor diluluskan</h2><p>Anda kini anggota <b>${unitOf(s)}</b>. Beret ${KOR[k].beretName} dikeluarkan oleh stor.</p><button class="wide" data-close>Terima kasih, tuan!</button>`);
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-u]').forEach(b => b.onclick = () => {
+      s.pasukan = b.dataset.u === 'tamat' ? '' : b.dataset.u as Pasukan; s.log.push({ day: s.day, text: s.pasukan ? `Penugasan khas: ${PASUKAN[s.pasukan].name}` : 'Tamat penugasan khas' });
+      player.setBeret(beretOf(s)); npcs.setBeret(beretOf(s)); applyFormation(); writeSave(s); renderHud(); sfx.stamp();
+      openModal(`<h2>${s.pasukan ? 'Penugasan diluluskan' : 'Kembali ke unit asal'}</h2><p>Anda kini berkhidmat di <b>${unitOf(s)}</b>. Kor anda kekal ${KOR[s.kor].name}.</p><button class="wide" data-close>Terima kasih, {tuan}!</button>`);
     });
     root.querySelectorAll<HTMLButtonElement>('[data-r]').forEach(b => b.onclick = () => {
       s.rejimen = Number(b.dataset.r); s.rejDay = s.day; s.log.push({ day: s.day, text: `Bertukar ke ${unitOf(s)}` });
@@ -1787,7 +1809,8 @@ function frame(now: number): void {
     for (const it of today()) {
       if (s.done.includes(it.id)) continue;
       if (it.act && s.time > it.at + WINDOW_AFTER) {
-        s.done.push(it.id); addStat(s, 'disiplin', -6); s.late++; absent.push(it.label);
+        s.done.push(it.id); if (it.pilihan) continue;
+        addStat(s, 'disiplin', -6); s.late++; absent.push(it.label);
         toast(`Tidak hadir: ${it.label}! Disiplin -6, amaran +1`); sfx.bad(); renderHud();
       }
     }
@@ -1925,12 +1948,18 @@ function frame(now: number): void {
   startAct: (id: string) => { const it = today().find(i => i.act === id) ?? { id, act: id as ActId, place: 'padang', at: save!.time, dur: 30, label: id } as SchedItem; startAct(it); },
   openSquad, takeCourse,
   fireEvent: (k: string, arg = 0) => fireEvent({ kind: k as DayEvent['kind'], at: save!.time, arg }), get evt() { return evt; }, chooseAct: (id: string) => { const it = today().find(i => i.act === id); if (it) chooseAct(it); },
-  setTime: (m: number) => { save!.time = m; }, closeModal, endDay, newGame: (n: string, p: Path, k: Kor = 'infantri', g: 'L' | 'P' = 'L') => { save = newSave(n, p, 1, k); save.gender = g; startGame(false); },
+  setTime: (m: number) => { save!.time = m; }, closeModal, endDay, newGame: (n: string, p: Path, k: Kor = 'ramd', g: 'L' | 'P' = 'L') => { save = newSave(n, p, 1, k); save.gender = g; startGame(false); },
   setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; },
   vehicles, town, enterVehicle, exitVehicle, get driving() { return driving; }, get mission() { return mission; }, startMission: (id: string) => startMission(MISSIONS.find(m => m.id === id)!), openHQ, openCareer, openOps,
   doSalute, get salutePrompt() { return salutePrompt; }, get cer() { return cer; }, openSchedule, openFile,
-  findAction: () => action?.text, Soldier,
+  findAction: () => action?.text, Soldier, bukaDirektori,
 };
+
+Object.assign(hos, {
+  sfx, modal: openModal, tutup: closeModal, toast, tulis: () => { if (save) { writeSave(save); renderHud(); } },
+  bebas: () => mode !== 'free' ? 'Selesaikan aktiviti sekarang dahulu.' : driving ? 'Turun dari kenderaan dahulu.' : mission ? 'Selesaikan tugasan dahulu.' : null,
+});
+Object.defineProperty(hos, 'save', { get: () => save! });
 
 $('loading').hidden = true;
 showMenu();

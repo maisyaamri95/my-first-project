@@ -3,7 +3,7 @@ import {
 } from 'three';
 import { Activity, Ctx, Result, clamp, el, padBtn } from '../Activity';
 import { Soldier, SKINS } from '../../player/Soldier';
-import { KOR } from '../Career';
+import { beretOf } from '../Career';
 
 // Istiadat Perarakan Panji-Panji (Trooping the Colour): march on, royal salute,
 // inspection, the colour marched slowly along the ranks, then the march past.
@@ -93,7 +93,7 @@ export class PanjiAct implements Activity {
   }
 
   begin(): void {
-    const c = this.c, beret = KOR[c.save.kor].beret;
+    const c = this.c, beret = beretOf(c.save);
     for (const n of c.npcs) n.root.visible = false;
     c.player.setDress('istiadat'); c.player.rifle.visible = true;
     // two guards of 2 ranks x 5; the player is in Guard 1, front rank, second file

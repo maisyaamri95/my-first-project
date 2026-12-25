@@ -122,14 +122,31 @@ const M: Record<string, (g: G, col: string) => void> = {
   },
 };
 
-// ---------------------------------------------------------------- formation patches (one per kor, fictional)
-export const FORMATION: Record<Kor, { bg: string; fg: string; motif: string; short: string }> = {
-  infantri: { bg: '#23381c', fg: GOLD, motif: 'senapang', short: '27 RI' },
-  armor: { bg: '#141414', fg: '#d9d9d9', motif: 'rantai', short: '14 AR' },
-  artileri: { bg: '#1a2340', fg: '#e04a3a', motif: 'meriam', short: '9 ART' },
-  polis: { bg: '#8a1c1c', fg: WHITE, motif: 'perisai', short: '3 PT' },
-  para: { bg: '#6b1426', fg: '#9fc4e8', motif: 'sayap', short: '8 PARA' },
-  khas: { bg: '#2c6b2c', fg: GOLD, motif: 'belati', short: '5 PK' },
+// more motifs for the corps patches: all drawn for this game, none copied from an official crest
+Object.assign(M, {
+  jejak(g: G, col: string) { g.fillStyle = col; g.save(); g.rotate(0.25); g.beginPath(); g.ellipse(-10, -8, 11, 19, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(-10, 24, 9, 10, 0, 0, 7); g.fill(); g.restore(); g.beginPath(); g.moveTo(8, 34); g.quadraticCurveTo(44, 18, 34, -38); g.quadraticCurveTo(0, -18, 8, 34); g.fill(); g.strokeStyle = DARK; g.lineWidth = 3; g.beginPath(); g.moveTo(10, 32); g.quadraticCurveTo(24, 2, 32, -30); g.stroke(); },
+  menara(g: G, col: string) { g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 5; g.beginPath(); g.moveTo(-20, 40); g.lineTo(-10, -8); g.moveTo(20, 40); g.lineTo(10, -8); g.moveTo(-17, 24); g.lineTo(13, 6); g.moveTo(17, 24); g.lineTo(-13, 6); g.stroke(); g.fillRect(-20, -26, 40, 18); g.beginPath(); g.moveTo(-26, -26); g.lineTo(0, -44); g.lineTo(26, -26); g.fill(); g.lineWidth = 3; g.setLineDash([4, 5]); g.beginPath(); g.moveTo(-44, 40); g.lineTo(44, 40); g.stroke(); g.setLineDash([]); },
+  isyarat(g: G, col: string) { g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 5; g.beginPath(); g.moveTo(0, -14); g.lineTo(-18, 40); g.moveTo(0, -14); g.lineTo(18, 40); g.moveTo(-11, 18); g.lineTo(11, 18); g.stroke(); g.beginPath(); g.arc(0, -16, 6, 0, 7); g.fill(); for (const r of [18, 29, 40]) for (const s of [0, Math.PI]) { g.beginPath(); g.arc(0, -16, r, s - 0.6, s + 0.6); g.stroke(); } },
+  titi(g: G, col: string) { g.strokeStyle = col; g.lineWidth = 6; g.beginPath(); g.moveTo(-44, 12); g.lineTo(44, 12); g.moveTo(-44, -12); g.lineTo(44, -12); g.stroke(); g.lineWidth = 4; g.beginPath(); for (let i = -40; i < 40; i += 20) { g.moveTo(i, 12); g.lineTo(i + 10, -12); g.lineTo(i + 20, 12); } g.stroke(); g.lineWidth = 3; g.beginPath(); for (const y of [26, 36]) { g.moveTo(-40, y); for (let i = -40; i < 40; i += 20) g.quadraticCurveTo(i + 5, y - 7, i + 10, y), g.quadraticCurveTo(i + 15, y + 7, i + 20, y); } g.stroke(); },
+  kanta(g: G, col: string) { g.strokeStyle = col; g.lineWidth = 7; g.beginPath(); g.arc(-6, -8, 24, 0, 7); g.moveTo(12, 10); g.lineTo(34, 36); g.stroke(); g.lineWidth = 3; g.beginPath(); g.moveTo(-24, -2); g.lineTo(-12, -16); g.lineTo(-2, -6); g.lineTo(12, -20); g.stroke(); },
+  gear(g: G, col: string) { g.fillStyle = col; g.beginPath(); for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2, r = Math.floor(i / 3) % 2 ? 38 : 28; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fill(); g.fillStyle = DARK; g.beginPath(); g.arc(0, 0, 13, 0, 7); g.fill(); g.fillStyle = col; g.beginPath(); g.moveTo(3, -11); g.lineTo(-7, 2); g.lineTo(0, 2); g.lineTo(-3, 11); g.lineTo(7, -2); g.lineTo(0, -2); g.fill(); },
+  buku(g: G, col: string) { g.fillStyle = col; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(0, -20); g.quadraticCurveTo(s * 20, -34, s * 42, -24); g.lineTo(s * 42, 24); g.quadraticCurveTo(s * 20, 14, 0, 28); g.fill(); } g.strokeStyle = DARK; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -20); g.lineTo(0, 28); for (const y of [-12, 0, 11]) for (const s of [-1, 1]) { g.moveTo(s * 9, y); g.lineTo(s * 34, y - 4); } g.stroke(); },
+  stereng(g: G, col: string) { g.strokeStyle = col; g.lineWidth = 8; g.beginPath(); g.arc(0, 0, 34, 0, 7); g.stroke(); g.lineWidth = 7; g.beginPath(); for (const a of [Math.PI / 2, Math.PI + 0.35, -0.35]) { g.moveTo(0, 0); g.lineTo(Math.cos(a) * 32, Math.sin(a) * 32); } g.stroke(); g.fillStyle = col; g.beginPath(); g.arc(0, 0, 10, 0, 7); g.fill(); },
+  peti(g: G, col: string) { g.fillStyle = col; g.fillRect(-36, 2, 34, 32); g.fillRect(2, 2, 34, 32); g.fillRect(-17, -34, 34, 32); g.fillStyle = DARK; for (const [x, y] of [[-36, 2], [2, 2], [-17, -34]]) { g.fillRect(x, y + 13, 34, 4); g.fillRect(x + 15, y, 4, 32); } },
+  nadi(g: G, col: string) { g.fillStyle = col; g.beginPath(); g.moveTo(0, 36); g.bezierCurveTo(-56, -4, -34, -44, 0, -20); g.bezierCurveTo(34, -44, 56, -4, 0, 36); g.fill(); g.strokeStyle = DARK; g.lineWidth = 5; g.beginPath(); g.moveTo(-34, 0); g.lineTo(-12, 0); g.lineTo(-5, -14); g.lineTo(5, 14); g.lineTo(12, 0); g.lineTo(34, 0); g.stroke(); },
+  bulan(g: G, col: string) { g.fillStyle = col; g.beginPath(); g.arc(-4, -4, 34, 0.6, Math.PI * 2 - 0.6); g.arc(8, -4, 26, Math.PI * 2 - 0.75, 0.75, true); g.fill(); g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 5 : 13; g.lineTo(18 + Math.cos(a) * r, -4 + Math.sin(a) * r); } g.fill(); },
+  padi(g: G, col: string) { g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 4; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(0, 40); g.quadraticCurveTo(s * 34, 14, s * 26, -34); g.stroke(); for (let i = 0; i < 6; i++) { const t = 0.35 + i * 0.12, x = 2 * (1 - t) * t * s * 34 + t * t * s * 26, y = (1 - t) * (1 - t) * 40 + 2 * (1 - t) * t * 14 - t * t * 34; g.beginPath(); g.ellipse(x + s * 6, y, 4, 9, s * 0.5, 0, 7); g.fill(); } } g.fillRect(-3, -30, 6, 60); g.beginPath(); g.moveTo(-8, -20); g.lineTo(0, -42); g.lineTo(8, -20); g.fill(); },
+  sauh(g: G, col: string) { g.strokeStyle = col; g.lineWidth = 7; g.beginPath(); g.arc(0, -32, 9, 0, 7); g.moveTo(0, -23); g.lineTo(0, 38); g.moveTo(-20, -12); g.lineTo(20, -12); g.moveTo(-36, 8); g.quadraticCurveTo(-30, 38, 0, 38); g.quadraticCurveTo(30, 38, 36, 8); g.stroke(); g.fillStyle = col; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * 45, 14); g.lineTo(s * 34, -4); g.lineTo(s * 25, 16); g.fill(); } },
+  pesawat(g: G, col: string) { g.fillStyle = col; g.beginPath(); g.moveTo(0, -42); g.quadraticCurveTo(7, -26, 7, -10); g.lineTo(44, 14); g.lineTo(44, 22); g.lineTo(7, 12); g.lineTo(5, 30); g.lineTo(17, 39); g.lineTo(17, 44); g.lineTo(0, 39); g.lineTo(-17, 44); g.lineTo(-17, 39); g.lineTo(-5, 30); g.lineTo(-7, 12); g.lineTo(-44, 22); g.lineTo(-44, 14); g.lineTo(-7, -10); g.quadraticCurveTo(-7, -26, 0, -42); g.fill(); },
+});
+
+// ---------------------------------------------------------------- formation patches: illustrations for the corps, not the official badges
+export type Lambang = Kor | 'para' | 'khas';
+export const FORMATION: Record<Lambang, { bg: string; fg: string; motif: string; short: string }> = {
+  ramd: { bg: '#23381c', fg: GOLD, motif: 'senapang', short: 'RAMD' }, rrd: { bg: '#1f3d22', fg: '#e8e2c8', motif: 'jejak', short: 'RRD' }, rs: { bg: '#3a4a22', fg: GOLD, motif: 'menara', short: 'RS' }, kad: { bg: '#141414', fg: '#d9d9d9', motif: 'rantai', short: 'KAD' },
+  rsd: { bg: '#1c3a5a', fg: '#e8e2c8', motif: 'isyarat', short: 'RSD' }, rajd: { bg: '#7a1f1f', fg: '#e8d8a0', motif: 'titi', short: 'RAJD' }, rad: { bg: '#1a2340', fg: '#e04a3a', motif: 'meriam', short: 'RAD' }, kptd: { bg: '#8a1c1c', fg: WHITE, motif: 'perisai', short: 'KPTD' }, krd: { bg: '#243a2e', fg: '#cfe0a0', motif: 'kanta', short: 'KRD' },
+  kjljd: { bg: '#2a2f5a', fg: '#e8c547', motif: 'gear', short: 'KJLJD' }, kpa: { bg: '#4a2a5a', fg: '#f0e6d0', motif: 'buku', short: 'KPA' }, kpd: { bg: '#1c4a4a', fg: '#e8c547', motif: 'stereng', short: 'KPD' }, kod: { bg: '#5a3a1c', fg: '#f0e0b0', motif: 'peti', short: 'KOD' }, kkd: { bg: '#5a1c34', fg: '#f4e6e6', motif: 'nadi', short: 'KKD' }, kagat: { bg: '#14503a', fg: '#f0e6b0', motif: 'bulan', short: 'KAGAT' }, aw: { bg: '#3a4a1c', fg: '#e8c547', motif: 'padi', short: 'AW' },
+  tldm: { bg: '#10243f', fg: WHITE, motif: 'sauh', short: 'LAUT' }, tudm: { bg: '#2a4a7a', fg: WHITE, motif: 'pesawat', short: 'UDARA' }, para: { bg: '#6b1426', fg: '#9fc4e8', motif: 'sayap', short: 'PARA' }, khas: { bg: '#2c6b2c', fg: GOLD, motif: 'belati', short: 'KHAS' },
 };
 
 function shield(g: G, w: number, h: number): void {
@@ -137,7 +154,7 @@ function shield(g: G, w: number, h: number): void {
   g.quadraticCurveTo(w * 0.94, h * 0.85, w * 0.5, h * 0.96); g.quadraticCurveTo(w * 0.06, h * 0.85, w * 0.06, h * 0.55); g.closePath();
 }
 
-export function formationCanvas(kor: Kor, size = 256): HTMLCanvasElement {
+export function formationCanvas(kor: Lambang, size = 256): HTMLCanvasElement {
   const f = FORMATION[kor];
   const own = custom['f:' + kor];
   if (own) return cv(size, Math.round(size * 1.2), g => fitImg(g, own, size, size * 1.2));
