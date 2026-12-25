@@ -27,6 +27,7 @@ import { NavAct } from './game/acts/Nav';
 import { ClassAct } from './game/acts/Class';
 import { PanglimaAct } from './game/acts/Panglima';
 import { PangkatAct } from './game/acts/Pangkat';
+import { PtPagiAct } from './game/acts/PtPagi';
 import { LatihanAct } from './game/acts/Latihan';
 import { KecergasanAct } from './game/acts/Kecergasan';
 import { GuardAct } from './game/acts/Guard';
@@ -297,10 +298,10 @@ function startGame(fresh: boolean): void {
 }
 
 // ---------------------------------------------------------------- activities
-function makeAct(id: ActId): Activity {
+function makeAct(id: ActId, late = false): Activity {
   const c = ctx();
   switch (id) {
-    case 'larian': return c.save.day % 7 === 1 ? new KecergasanAct(c) : new RunAct(c);
+    case 'larian': { const wd = c.save.day % 7; return wd === 1 ? new KecergasanAct(c) : wd === 2 || wd === 4 ? new PtPagiAct(c, late) : new RunAct(c); }
     case 'kawad': return new DrillAct(c);
     case 'menembak': return new RangeAct(c);
     case 'navigasi': return new NavAct(c);
@@ -328,7 +329,7 @@ function startAct(it: SchedItem): void {
   if (cer) { cer = null; $('ceremony').hidden = true; player.pose = 'bebas'; }
   hudAct.innerHTML = ''; pad.innerHTML = '';
   document.body.classList.add('in-act');
-  act = makeAct(it.act);
+  act = makeAct(it.act, late);
   const dress: Partial<Record<ActId, Dress>> = { larian: 'pt', navigasi: 'hutan', menembak: 'tempur', panji: 'istiadat', para: 'tempur', komando: 'tempur', halangan: 'pt', rondaan: 'hutan', kelas: 'kerja', agama: 'kerja', panglima: 'istiadat', pangkat: 'istiadat' };
   player.setDress(dress[it.act] ?? 'celoreng');
   if (it.act === 'larian') npcs.list.slice(0, 5).forEach(n => n.setDress('pt'));
