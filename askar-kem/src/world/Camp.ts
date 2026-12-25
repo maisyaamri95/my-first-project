@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import {
   asphaltTex, camoTex, dirtTex, flagTex, glowTex, grassNormal, grassTex, plasterNormal, rng, roofNormal, roofTex, signTex, targetTex, trackTex, tuftTex, wallTex, fernTex, bushTex, litterTex,
 } from './Textures';
+import { model } from './Models';
 import { buildAssets, type AssetInfo } from './Assets';
 
 export interface Box { minX: number; maxX: number; minZ: number; maxZ: number }
@@ -933,27 +934,8 @@ function trackPoint(s: number): { x: number; z: number; nx: number; nz: number; 
 export const TRACK_LEN = 4 * TRACK.half + 2 * Math.PI * TRACK.r;
 export { trackPoint };
 
-/** generic 3-tonne army truck, olive drab, canvas back */
-export function truck(): Group {
-  const g = new Group();
-  const od = std({ color: 0x4b5232, roughness: 0.8 });
-  const canvasM = std({ map: camoTex(), color: 0x9aa070, roughness: 1 });
-  const black = std({ color: 0x1a1a1a, roughness: 0.8 });
-  const glass = std({ color: 0x223038, roughness: 0.1, metalness: 0.5 });
-  const cab = new Mesh(new BoxGeometry(2.3, 1.6, 1.8), od); cab.position.set(0, 1.9, 2.4); cab.castShadow = true; g.add(cab);
-  const hood = new Mesh(new BoxGeometry(2.2, 1.0, 1.3), od); hood.position.set(0, 1.5, 3.8); g.add(hood);
-  const ws = new Mesh(new PlaneGeometry(2.0, 0.7), glass); ws.position.set(0, 2.25, 3.31); g.add(ws);
-  const bed = new Mesh(new BoxGeometry(2.4, 0.3, 4.4), od); bed.position.set(0, 1.15, -0.8); g.add(bed);
-  const cover = new Mesh(new CylinderGeometry(1.2, 1.2, 4.4, 14, 1, false, 0, Math.PI), canvasM);
-  cover.rotation.set(Math.PI / 2, 0, Math.PI / 2); cover.scale.set(1, 1, 0.85); cover.position.set(0, 1.9, -0.8); cover.castShadow = true;
-  g.add(cover);
-  const side = new Mesh(new BoxGeometry(2.4, 0.6, 4.4), canvasM); side.position.set(0, 1.6, -0.8); g.add(side);
-  const wheelG = new CylinderGeometry(0.55, 0.55, 0.4, 16).rotateZ(Math.PI / 2);
-  for (const [x, z] of [[-1.1, 3.6], [1.1, 3.6], [-1.1, -0.2], [1.1, -0.2], [-1.1, -1.6], [1.1, -1.6]]) {
-    const w = new Mesh(wheelG, black); w.position.set(x, 0.55, z); w.castShadow = true; g.add(w);
-  }
-  return g;
-}
+/** the 3-tonne army truck (Blender model) */
+export function truck(): Group { return model('lori'); }
 
 export type Surface = 'hard' | 'grass' | 'gravel' | 'jungle' | 'wood';
 /** what the ground is made of at (x, z), for footstep sounds */

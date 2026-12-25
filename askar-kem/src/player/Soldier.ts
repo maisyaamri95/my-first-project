@@ -3,6 +3,7 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { model } from '../world/Models';
 import { camoTex, fabricNormal, feltNormal, feltTex, hairTex, oliveTex, skinNormal, skinTex } from '../world/Textures';
 
 /** what the soldier is wearing: field (beret), PT kit, jungle (bush hat + webbing), range/combat (helmet + vest) */
@@ -135,7 +136,7 @@ export class Soldier {
   private tab: Mesh;
   pack = new Group();
   /** direct joint angles for exercise poses; null = normal animation */
-  ovr: { a?: number; za?: number; f?: number; hip?: number; knee?: number; torso?: number } | null = null;
+  ovr: { a?: number; za?: number; f?: number; hip?: number; knee?: number; torso?: number; zh?: number; a2?: number; za2?: number; f2?: number } | null = null;
 
   constructor(scene: Scene, skin = SKINS[1], beret = 0x2f4a24, public radius = 0.32) {
     // skin: pore/blotch map multiplied by the tone, fine normal detail, slightly sheened
@@ -615,32 +616,5 @@ export class Soldier {
   }
 }
 
-/** bullpup rifle mesh shared by soldiers (and scaled up for the first-person view) */
-export function rifleModel(): Group {
-  const g = new Group();
-  const body = new MeshStandardMaterial({ color: 0x343a2c, roughness: 0.6, metalness: 0.1 });  // olive polymer stock
-  const metal = new MeshStandardMaterial({ color: 0x1b1d1c, roughness: 0.45, metalness: 0.6 });
-  const glass = new MeshStandardMaterial({ color: 0x0b1820, roughness: 0.05, metalness: 0.9 });
-  const stock = new Mesh(new BoxGeometry(0.06, 0.11, 0.42), body); stock.position.z = -0.12; g.add(stock);
-  const butt = new Mesh(new BoxGeometry(0.06, 0.15, 0.06), body); butt.position.set(0, -0.015, -0.33); g.add(butt);
-  const mag = new Mesh(new BoxGeometry(0.035, 0.15, 0.06), new MeshStandardMaterial({ color: 0x8c8c80, roughness: 0.4, transparent: true, opacity: 0.85 }));
-  mag.position.set(0, -0.12, -0.12); mag.rotation.x = -0.15; g.add(mag); // translucent magazine
-  const guard = new Mesh(new BoxGeometry(0.05, 0.03, 0.2), body); guard.position.set(0, -0.08, 0.06); g.add(guard);
-  const grip = new Mesh(new BoxGeometry(0.035, 0.11, 0.04), body); grip.position.set(0, -0.12, 0.05); grip.rotation.x = 0.2; g.add(grip);
-  const fgrip = new Mesh(new BoxGeometry(0.03, 0.12, 0.035), body); fgrip.position.set(0, -0.1, 0.2); fgrip.rotation.x = -0.15; g.add(fgrip);
-  const rec = new Mesh(new CylinderGeometry(0.022, 0.022, 0.3, 10), metal); rec.rotation.x = Math.PI / 2; rec.position.set(0, 0.03, 0.15); g.add(rec);
-  const brl = new Mesh(new CylinderGeometry(0.011, 0.011, 0.24, 8), metal); brl.rotation.x = Math.PI / 2; brl.position.set(0, 0.03, 0.42); g.add(brl);
-  const fh = new Mesh(new CylinderGeometry(0.016, 0.016, 0.05, 8), metal); fh.rotation.x = Math.PI / 2; fh.position.set(0, 0.03, 0.55); g.add(fh);
-  // carry handle with built-in 1.5x optic
-  const handle = new Mesh(new BoxGeometry(0.03, 0.05, 0.18), body); handle.position.set(0, 0.095, 0.0); g.add(handle);
-  const optic = new Mesh(new CylinderGeometry(0.025, 0.025, 0.2, 12), metal); optic.rotation.x = Math.PI / 2; optic.position.set(0, 0.13, 0.0); g.add(optic);
-  const lens = new Mesh(new CylinderGeometry(0.022, 0.022, 0.005, 12), glass); lens.rotation.x = Math.PI / 2; lens.position.set(0, 0.13, 0.1); g.add(lens);
-  // top rail with ribs, sling swivels and a slack sling under the rifle, bayonet lug, cheek rest
-  const rail = new Mesh(new BoxGeometry(0.022, 0.012, 0.16), metal); rail.position.set(0, 0.07, 0.3); g.add(rail);
-  for (let i = 0; i < 6; i++) { const rib = new Mesh(new BoxGeometry(0.026, 0.006, 0.008), metal); rib.position.set(0, 0.079, 0.23 + i * 0.028); g.add(rib); }
-  const slingM = new MeshStandardMaterial({ color: 0x2a2e20, roughness: 0.95 });
-  const sling = new Mesh(new TorusGeometry(0.33, 0.006, 4, 24, Math.PI), slingM); sling.rotation.set(0, Math.PI / 2, Math.PI); sling.scale.set(1, 0.35, 1); sling.position.set(0.035, -0.06, 0.05); g.add(sling);
-  const lug = new Mesh(new BoxGeometry(0.014, 0.02, 0.04), metal); lug.position.set(0, 0.0, 0.5); g.add(lug);
-  const cheek = new Mesh(new BoxGeometry(0.065, 0.035, 0.16), body); cheek.position.set(0, 0.07, -0.2); g.add(cheek);
-  return g;
-}
+/** bullpup rifle (Blender model) shared by soldiers and the first-person view */
+export function rifleModel(): Group { return model('senapang'); }

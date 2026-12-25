@@ -9,6 +9,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { loadModels } from './world/Models';
 import { buildCamp, PLACES, RANGE, TRACK, surfaceAt } from './world/Camp';
 import { Soldier, SKINS, type Dress } from './player/Soldier';
 import { Npcs, OFFICERS } from './game/Npcs';
@@ -91,6 +92,7 @@ composer.addPass(new ShaderPass({
 }));
 
 // ---------------------------------------------------------------- world
+await loadModels(() => { /* progress is shown by the loading screen */ });
 const camp = buildCamp(scene);
 const sfx = new Sfx();
 const npcs = new Npcs(scene);
