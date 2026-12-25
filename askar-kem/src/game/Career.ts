@@ -5,7 +5,7 @@ export type Stat = 'kecergasan' | 'disiplin' | 'menembak' | 'navigasi' | 'kepimp
 export const STATS: [Stat, string][] = [
   ['kecergasan', 'Kecergasan'], ['disiplin', 'Disiplin'], ['menembak', 'Menembak'], ['navigasi', 'Navigasi'], ['kepimpinan', 'Kepimpinan'],
 ];
-export type ActId = 'larian' | 'kawad' | 'menembak' | 'navigasi' | 'kelas' | 'kawalan' | 'periksa' | 'panji' | 'para' | 'komando' | 'halangan' | 'rondaan' | 'agama' | 'panglima' | 'latihan' | 'pangkat';
+export type ActId = 'larian' | 'kawad' | 'menembak' | 'navigasi' | 'kelas' | 'kawalan' | 'periksa' | 'panji' | 'para' | 'komando' | 'halangan' | 'rondaan' | 'agama' | 'panglima' | 'latihan' | 'pangkat' | 'kor';
 export type Kor = 'infantri' | 'armor' | 'artileri' | 'polis' | 'para' | 'khas';
 
 /** corps (kor) the player joins: beret colour and a small starting bonus. Unit names are fictional. */
@@ -73,7 +73,7 @@ export const CHAIN = [
   { role: 'Sarjan Mejar Rejimen', rank: 'PW I', name: 'Zulkifli bin Omar' },
   { role: 'Sarjan Platun', rank: 'Sarjan', name: 'Wong Kah Meng' },
 ];
-export type Place = 'trek' | 'padang' | 'sasar' | 'hutan' | 'pejabat' | 'pintu' | 'dewan' | 'berek' | 'kantin' | 'halangan' | 'masjid' | 'surau' | 'kompeni';
+export type Place = 'trek' | 'padang' | 'sasar' | 'hutan' | 'pejabat' | 'pintu' | 'dewan' | 'berek' | 'kantin' | 'halangan' | 'masjid' | 'surau' | 'kompeni' | 'aset';
 
 export const RANKS: Record<Path, { name: string; short: string; pay: number; need: number }[]> = {
   pegawai: [
@@ -148,6 +148,7 @@ export function scheduleFor(day: number): SchedItem[] {
       : odd
       ? { id: 'menembak', act: 'menembak', place: 'sasar', at: 10 * 60, dur: 60, label: 'Latihan menembak', dress: 'Celoreng, topi keledar & vest' }
       : { id: 'navigasi', act: 'navigasi', place: 'hutan', at: 10 * 60, dur: 90, label: 'Navigasi hutan', dress: 'Celoreng, topi hutan & webbing' },
+    ...(wd >= 1 && wd <= 4 ? [{ id: 'kor', act: 'kor', place: 'aset', at: 11 * 60 + 45, dur: 40, label: 'Latihan kor (ikut kor anda)', dress: 'Celoreng, topi keledar & vest' } as SchedItem] : []),
     isFriday(day)
       ? { id: 'tghari', meal: true, place: 'dewan', at: 12 * 60, dur: 30, label: 'Makan tengah hari (awal, hari Jumaat)' }
       : { id: 'tghari', meal: true, place: 'dewan', at: 12 * 60 + 30, dur: 30, label: 'Makan tengah hari' },

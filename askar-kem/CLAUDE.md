@@ -276,3 +276,15 @@ The camp, units and names are fictional, with no official crests. The UI languag
   - Pejabat Kompeni: "Bantu audit stor / akaun" once a day (kind by `day % 3`, 45 min).
   - Event `audit`: surprise audit, report to the kompeni within 120 s.
 - Officer cadets are commissioned automatically at lights out on day 1 (`endDay`); that night report has a button to attend the ceremony next morning. Debug: `askar.endDay(false)`.
+
+## Phase 19: full rank ladder, PT pagi with denda, corps training
+- **Ranks:** pegawai up to Jeneral (LtM, Lt, Kapt, Mej, LtKol, Kol, BrigJen, MejJen, LtJen, Jen); llp up to PW I. `RANK_COURSE` pegawai adds `kpk` (Kursus Pertahanan Kebangsaan) before Brigedier Jeneral. Insignia.ts draws stars on a red slide with crossed lines for general officers and the emblem in a circle for PW I.
+- **PT pagi** (`acts/PtPagi.ts`, act id `larian` on Tue/Thu at the track, X0 35, Z0 -46): squad of 9 + instructor. Lompat bintang (Space, 10), tekan tubi (S/W, 10), bangkit tubi (W/S, 10), guling sisi (A/D as called, 8). Timing window ±0.38 s; 3 mistakes = denda of 10 push-ups; arriving late starts with a denda. Score = accuracy − 8 per denda.
+- **Latihan kor** (`acts/Kor.ts`, act id `kor`, Mon–Thu 1145 at place `aset` (-68, 100)): one drill per corps.
+  - armor: tank gunnery (1 APFSDS / 2 HE, A/D aim, Space fire, 6 targets);
+  - khas: CQB doors 1/2/3, don't shoot hostages (14 targets);
+  - infantri: GERAK/LINDUNG/TEMBAK commands (W/S/Space, 12) + 2 drill questions;
+  - artileri: elevation from a range table, bearing switch, "tambah/kurang 1000" correction;
+  - polis: 6 roadblock decisions;
+  - para: order 8 jump steps.
+  Stats by corps, halved below 60.

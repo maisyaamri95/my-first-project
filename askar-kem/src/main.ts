@@ -28,6 +28,7 @@ import { ClassAct } from './game/acts/Class';
 import { PanglimaAct } from './game/acts/Panglima';
 import { PangkatAct } from './game/acts/Pangkat';
 import { PtPagiAct } from './game/acts/PtPagi';
+import { KorAct } from './game/acts/Kor';
 import { LatihanAct } from './game/acts/Latihan';
 import { KecergasanAct } from './game/acts/Kecergasan';
 import { GuardAct } from './game/acts/Guard';
@@ -160,7 +161,7 @@ const placePos = (p: Place) => PLACES[p];
 const PLACE_NAME: Record<Place, string> = {
   trek: 'Trek larian', padang: 'Padang kawad', sasar: 'Lapang sasar', hutan: 'Pintu hutan', pejabat: 'Ibu pejabat',
   pintu: 'Pos kawalan', dewan: 'Dewan makan', berek: 'Berek A', kantin: 'Kedai kantin', halangan: 'Kawasan halangan',
-  masjid: 'Masjid Al-Hidayah', surau: 'Surau Al-Ikhlas', kompeni: 'Pejabat Kompeni A',
+  masjid: 'Masjid Al-Hidayah', surau: 'Surau Al-Ikhlas', kompeni: 'Pejabat Kompeni A', aset: 'Kawasan Aset',
 };
 
 /** next thing on today's timetable that isn't done yet */
@@ -237,8 +238,8 @@ function showMenu(): void {
     <h3>Rekrut baru</h3>
     <label class="fld">Nama<input id="mName" maxlength="24" placeholder="contoh: Hafiz" value=""></label>
     <div class="paths">
-      <button data-p="llp" aria-pressed="true"><b>Lain-lain Pangkat</b><small>Mula sebagai Rekrut. Kecergasan, disiplin dan menembak paling penting. Naik sampai Pegawai Waran II.</small></button>
-      <button data-p="pegawai"><b>Pegawai</b><small>Mula sebagai Kadet Pegawai. Kepimpinan dan navigasi paling penting. Naik sampai Leftenan Kolonel.</small></button>
+      <button data-p="llp" aria-pressed="true"><b>Lain-lain Pangkat</b><small>Mula sebagai Rekrut. Kecergasan, disiplin dan menembak paling penting. Naik sampai Pegawai Waran I.</small></button>
+      <button data-p="pegawai"><b>Pegawai</b><small>Mula sebagai Kadet Pegawai. Kepimpinan dan navigasi paling penting. Naik sampai Jeneral.</small></button>
     </div>
     <h3>Kor</h3>
     <div class="kors">${(Object.keys(KOR) as Kor[]).map((k, i) => `<button data-k="${k}" aria-pressed="${i === 0}"><b>${imgOf(formationCanvas(k, 64), 'kpatch', 'f:' + k)}${KOR[k].name}</b><small>${KOR[k].desc} Beret ${KOR[k].beretName}.</small></button>`).join('')}</div>
@@ -310,6 +311,7 @@ function makeAct(id: ActId, late = false): Activity {
     case 'panglima': return new PanglimaAct(c);
     case 'latihan': return new LatihanAct(c);
     case 'pangkat': return new PangkatAct(c);
+    case 'kor': return new KorAct(c);
     case 'kawalan': return new GuardAct(c);
     case 'periksa': return new PeriksaAct(c);
     case 'panji': return new PanjiAct(c);
@@ -372,7 +374,7 @@ function finishAct(r: Result): void {
     navigasi: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2], kelas: [PLACES.pejabat.x, PLACES.pejabat.z - 2.5, Math.PI], kawalan: [3, 112, Math.PI],
     periksa: [PLACES.berek.x + 2.5, PLACES.berek.z, Math.PI / 2],
     panji: [31, 64, 0], para: [TRACK.cx, TRACK.cz, 0], komando: [PLACES.trek.x, PLACES.trek.z + 3, Math.PI],
-    halangan: [PLACES.halangan.x, PLACES.halangan.z + 5, Math.PI], agama: [PLACES.masjid.x + 1.5, PLACES.masjid.z, Math.PI / 2], panglima: [34, 60, 0], pangkat: [34, 58, 0], latihan: [62, 89, Math.PI], rondaan: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2],
+    halangan: [PLACES.halangan.x, PLACES.halangan.z + 5, Math.PI], agama: [PLACES.masjid.x + 1.5, PLACES.masjid.z, Math.PI / 2], panglima: [34, 60, 0], pangkat: [34, 58, 0], kor: [-68, 102, 0], latihan: [62, 89, Math.PI], rondaan: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2],
   };
   const [bx, bz, bh] = back[it.act!];
   player.place(bx, bz, bh); player.pose = 'bebas'; player.marching = false; player.rifle.visible = false; player.root.visible = true; player.setDress('celoreng'); updateTab();
@@ -1188,7 +1190,7 @@ function updateMission(): void {
 
 
 // ---------------------------------------------------------------- quick finish (skip an activity you've done before)
-const QUICK_STAT: Partial<Record<ActId, Stat>> = { larian: 'kecergasan', kawad: 'disiplin', menembak: 'menembak', navigasi: 'navigasi', kelas: 'kepimpinan', agama: 'disiplin', kawalan: 'disiplin', periksa: 'disiplin', panji: 'disiplin', halangan: 'kecergasan', rondaan: 'navigasi', latihan: 'disiplin' };
+const QUICK_STAT: Partial<Record<ActId, Stat>> = { larian: 'kecergasan', kawad: 'disiplin', menembak: 'menembak', navigasi: 'navigasi', kelas: 'kepimpinan', agama: 'disiplin', kawalan: 'disiplin', periksa: 'disiplin', panji: 'disiplin', halangan: 'kecergasan', rondaan: 'navigasi', latihan: 'disiplin', kor: 'menembak' };
 function chooseAct(it: SchedItem): void {
   const s = save!, st = it.act ? QUICK_STAT[it.act] : undefined;
   if (!it.act || !st) { startAct(it); return; }

@@ -29,6 +29,7 @@ export const PLACES = {
   masjid: new Vector3(96.5, 0, 100),        // east door of the camp mosque
   surau: new Vector3(-33, 0, 24.6),         // door of the surau beside the barracks
   kompeni: new Vector3(62, 0, 93.6),        // company office door
+  aset: new Vector3(-68, 0, 100),           // asset park gathering point (corps training)
 };
 
 export const TRACK = { cx: 35, cz: -60, half: 40, r: 25 }; // straights along x, radius at the ends
