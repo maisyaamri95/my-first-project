@@ -190,7 +190,8 @@ function today(): SchedItem[] {
     jadV.push(...pemanduItems(s)); }
   return jadV;
 }
-const JENERAL_ACT = new Set<string>(['kelas', 'panglima', 'panji', 'agama']);
+// generals keep classes, command briefings and chaplaincy. No marching ceremony: they review parades from the saluting dais instead.
+const JENERAL_ACT = new Set<string>(['kelas', 'panglima', 'agama']);
 /** field officers of Mejar and above have an official driver on weekdays: pick-up in the morning, drop-off in the evening */
 function pemanduItems(s: Save): SchedItem[] {
   if (s.path !== 'pegawai' || s.day % 7 === 0 || s.day % 7 === 6 || sedangCuti(s)) return [];
@@ -202,21 +203,28 @@ function pemanduItems(s: Save): SchedItem[] {
   // generals chair the brigade's morning meeting at headquarters
   if (s.rank >= brig) out.push(
     { id: `mesy-${s.day}`, chore: true, place: 'pejabat', at: 9 * 60, dur: 60, label: 'Mesyuarat Markas Briged' },
+    { id: `periksa-parad-${s.day}`, chore: true, place: 'padang', at: 10 * 60, dur: 40, label: 'Pemeriksaan perbarisan kompeni' },
     { id: `lawat-${s.day}`, chore: true, place: 'padang', at: 14 * 60 + 30, dur: 60, label: 'Lawatan pemeriksaan unit' });
   return out;
 }
 /** a general's day: chair the morning meeting, then inspect a unit. No drill, no range. */
 function jeneralChore(it: SchedItem): void {
-  const s = save!, mesy = it.id.startsWith('mesy-');
-  s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
-  s.energy = Math.max(0, s.energy - (mesy ? 6 : 10));
-  addStat(s, mesy ? 'kepimpinan' : 'disiplin', 1);
+  const s = save!, id = it.id;
+  const mesy = id.startsWith('mesy-'), parad = id.startsWith('periksa-parad-');
+  const stat: Stat = mesy ? 'kepimpinan' : 'disiplin', tenaga = mesy ? 6 : parad ? 4 : 10;
+  const tajuk = mesy ? 'Mesyuarat Markas' : parad ? 'Pemeriksaan perbarisan' : 'Lawatan pemeriksaan unit';
+  const teks = mesy
+    ? 'Anda mempengerusikan mesyuarat. Agenda: laporan kesiapsiagaan setiap batalion, peruntukan latihan minggu ini, dan kedudukan anak buah yang ditugaskan ke luar kem. Keputusan direkod dan diedarkan kepada ketua kompeni.'
+    : parad
+      ? 'Anda berdiri di pentas kehormat. Kompeni berbaris di hadapan anda, dan anda menerima tabik hormat komander. Anda memeriksa barisan, peralatan dan kekemasan, kemudian memberi ucapan ringkas. Anda tidak berbaris.'
+      : 'Anda meninjau kompeni dan memeriksa kesiapsiagaan peralatan. Anda bercakap dengan pegawai dan anggota, dan menyemak laporan kebajikan sebelum pulang.';
+  s.done.push(id); s.time = Math.max(s.time, it.at) + it.dur;
+  s.energy = Math.max(0, s.energy - tenaga);
+  addStat(s, stat, 1);
   writeSave(s); renderHud(); sfx.ok();
-  openModal(`<small class="kicker">${it.label}</small><h2>${mesy ? 'Mesyuarat Markas' : 'Lawatan pemeriksaan unit'}</h2>
-    <p>${mesy
-      ? 'Anda mempengerusikan mesyuarat. Agenda: laporan kesiapsiagaan setiap batalion, peruntukan latihan minggu ini, dan kedudukan anak buah yang ditugaskan ke luar kem. Keputusan direkod dan diedarkan kepada ketua kompeni.'
-      : 'Anda meninjau kompeni dan memeriksa kesiapsiagaan peralatan. Anda bercakap dengan pegawai dan anggota, dan menyemak laporan kebajikan sebelum pulang.'}</p>
-    <p class="chg"><span class="up">${mesy ? 'Kepimpinan' : 'Disiplin'} +1</span> <span class="fine">Tenaga -${mesy ? 6 : 10}</span></p>
+  openModal(`<small class="kicker">${it.label}</small><h2>${tajuk}</h2>
+    <p>${teks}</p>
+    <p class="chg"><span class="up">${stat === 'kepimpinan' ? 'Kepimpinan' : 'Disiplin'} +1</span> <span class="fine">Tenaga -${tenaga}</span></p>
     <button class="go2 wide" data-close>Teruskan</button>`);
 }
 function pemanduChore(it: SchedItem): void {
@@ -569,7 +577,7 @@ function messNight(it: SchedItem): void {
 
 function chore(it: SchedItem): void {
   if (it.id.startsWith('pandu-')) { pemanduChore(it); return; }
-  if (it.id.startsWith('mesy-') || it.id.startsWith('lawat-')) { jeneralChore(it); return; }
+  if (it.id.startsWith('mesy-') || it.id.startsWith('lawat-') || it.id.startsWith('periksa-parad-')) { jeneralChore(it); return; }
   const s = save!;
   s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
   s.energy = Math.max(0, s.energy - 15);
