@@ -348,6 +348,27 @@ export const MISI = 'Melatih dan menyediakan anggota yang cergas, berkemahiran d
 export const NILAI = ['Taat setia kepada Raja dan Negara', 'Berani dan sanggup berkorban', 'Amanah dan berintegriti', 'Disiplin dan profesional', 'Setia kawan'];
 
 /** courses on the career ladder. needRank applies to the player's current path */
+/** each rank has its own daily duty and tempat, from the lowest rank to the highest (simulation, not verified) */
+export const TUGAS_PANGKAT: Record<string, { tugas: string; tempat: Place; masa: number; teks: string }> = {
+  'pegawai:Kadet Pegawai': { tugas: 'Kelas teori kepimpinan asas', tempat: 'pejabat', masa: 7 * 60 + 30, teks: 'Kadet belajar asas kepimpinan dan prosedur pentadbiran di bilik kelas.' },
+  'pegawai:Leftenan Muda': { tugas: 'Belajar prosedur platun dari sarjan', tempat: 'padang', masa: 8 * 60, teks: 'Leftenan Muda mengikut sarjan memeriksa latihan platun di padang.' },
+  'pegawai:Leftenan': { tugas: 'Pegang rekod kehadiran seksyen', tempat: 'pejabat', masa: 10 * 60, teks: 'Leftenan menyemak kehadiran dan rekod peralatan seksyen.' },
+  'pegawai:Kapten': { tugas: 'Pimpin latihan platun di lapangan', tempat: 'trek', masa: 9 * 60, teks: 'Kapten memimpin platun di trek dan memantau kedudukan setiap anggota.' },
+  'pegawai:Mejar': { tugas: 'Selaras jadual kompeni', tempat: 'pejabat', masa: 10 * 60, teks: 'Mejar menyusun jadual latihan dan tugas jaga kompeni untuk minggu ini.' },
+  'pegawai:Leftenan Kolonel': { tugas: 'Pantau latihan batalion', tempat: 'padang', masa: 8 * 60 + 30, teks: 'Leftenan Kolonel memantau latihan semua kompeni dari padang batalion.' },
+  'pegawai:Kolonel': { tugas: 'Sedia laporan staf briged', tempat: 'pejabat', masa: 9 * 60 + 30, teks: 'Kolonel menyediakan laporan staf briged untuk dibentang kepada Panglima Briged.' },
+  'pegawai:Brigedier Jeneral': { tugas: 'Pengerusi mesyuarat briged', tempat: 'pejabat', masa: 9 * 60, teks: 'Brigedier Jeneral mempengerusikan mesyuarat briged dan menetapkan keutamaan.' },
+  'pegawai:Mejar Jeneral': { tugas: 'Semak perancangan divisyen', tempat: 'pejabat', masa: 9 * 60, teks: 'Mejar Jeneral menyemak perancangan latihan dan operasi divisyen.' },
+  'pegawai:Leftenan Jeneral': { tugas: 'Selaras tiga perkhidmatan', tempat: 'pejabat', masa: 9 * 60, teks: 'Leftenan Jeneral menyelaras keperluan tentera darat, laut dan udara.' },
+  'llp:Rekrut': { tugas: 'Kawad asas dan latihan fizikal', tempat: 'padang', masa: 6 * 60 + 30, teks: 'Rekrut berlatih kawad asas dan larian pagi di padang kawad.' },
+  'llp:Prebet': { tugas: 'Kemas barak dan beg peribadi', tempat: 'berek', masa: 8 * 60, teks: 'Prebet mengemas barak dan memeriksa beg peribadi mengikut arahan.' },
+  'llp:Lans Koperal': { tugas: 'Ketua kumpulan kecil semasa kawad', tempat: 'padang', masa: 8 * 60 + 30, teks: 'Lans Koperal memimpin kumpulan kecil semasa kawad di padang.' },
+  'llp:Koperal': { tugas: 'Ajar anggota baharu kemahiran asas', tempat: 'padang', masa: 9 * 60, teks: 'Koperal mengajar anggota baharu kemahiran asas senjata dan pergerakan.' },
+  'llp:Sarjan': { tugas: 'Pantau tugas harian seksyen', tempat: 'berek', masa: 8 * 60, teks: 'Sarjan memantau tugas harian seksyen dan kebersihan berek.' },
+  'llp:Staf Sarjan': { tugas: 'Urus stor dan kebajikan platun', tempat: 'pejabat', masa: 9 * 60, teks: 'Staf Sarjan menguruskan stor peralatan dan kebajikan anggota platun.' },
+  'llp:Pegawai Waran II': { tugas: 'Penasihat disiplin kompeni', tempat: 'pejabat', masa: 9 * 60, teks: 'Pegawai Waran II memberi nasihat disiplin kepada komander kompeni.' },
+  'llp:Pegawai Waran I': { tugas: 'Penasihat utama kompeni dan bahagian', tempat: 'pejabat', masa: 9 * 60, teks: 'Pegawai Waran I memberi nasihat utama tentang kebajikan dan disiplin seluruh kompeni.' },
+};
 export const COURSES: { id: string; name: string; desc: string; path: Path | 'semua'; minRank: number; need: Partial<Record<Stat, number>>; days: number; unlock: string }[] = [
   { id: 'lesen', name: 'Lesen Memandu Tentera', desc: 'Ujian memandu dalam kem. Wajib untuk memandu lori 3 tan dan kenderaan perisai.', path: 'semua', minRank: 0, need: {}, days: 0, unlock: 'Pandu lori & kenderaan perisai, misi konvoi' },
   { id: 'kkb', name: 'Kursus Kepimpinan Bintara', desc: 'Kursus untuk Koperal yang mahu jadi Sarjan.', path: 'llp', minRank: 3, need: { kepimpinan: 34, disiplin: 36 }, days: 1, unlock: 'Syarat naik pangkat Sarjan' },

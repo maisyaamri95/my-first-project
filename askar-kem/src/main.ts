@@ -24,7 +24,7 @@ import {
   KOR_TDM, REJIMEN, PASUKAN, beretOf, cabangOf, STUDIES, unitOf, dayName, isFriday, addStat, onSaveWrite, VISI, MISI, NILAI, COURSES, RANK_COURSE, POSTINGS, clearSave, fmtClock, fmtTime, loadSave, newSave, nextRank, promoScore, rankOf, scheduleFor, writeSave,
   setGender, honify,
 } from './game/Career';
-import { pangkatPermulaan, makeSquad, elaunPangkat, gelaran, anugerahPangkat, PERANAN, tierJawatan, setSapaan, lepasiKursus, JAWATAN } from './game/Career';
+import { pangkatPermulaan, makeSquad, elaunPangkat, gelaran, anugerahPangkat, PERANAN, TUGAS_PANGKAT, tierJawatan, setSapaan, lepasiKursus, JAWATAN } from './game/Career';
 import type { Activity, Ctx, Result } from './game/Activity';
 import { hos, tanya } from './ui/Hos';
 import { bukaDirektori } from './ui/Direktori';
@@ -226,6 +226,9 @@ function today(): SchedItem[] {
       const tajuk = ['', 'Mesyuarat kepimpinan tertinggi ATM', 'Pengurusan dan kesiapsiagaan', 'Lawatan kerja ke kem', 'Hubungan diplomatik', 'Kebajikan dan sumber manusia'][wd];
       jadV.push({ id: `patj-${wd}-${s.day}`, chore: true, place: wd === 3 ? 'padang' : 'pejabat', at: 10 * 60, dur: 50, label: `${tajuk} (simulasi)` });
     }
+    // every rank has its own duty on weekdays
+    const tg = TUGAS_PANGKAT[`${s.path}:${RANKS[s.path][s.rank]?.name}`];
+    if (tg && wd >= 1 && wd <= 5) jadV.push({ id: `tugas-${s.day}`, chore: true, place: tg.tempat, at: tg.masa, dur: 45, label: tg.tugas });
     // follow-up items for promises made in earlier scenes
     if (wd !== 0 && wd !== 6) for (const j of s.janji ?? []) jadV.push({ id: `susulan-${j}`, chore: true, place: 'pejabat', at: 9 * 60, dur: 30, label: j === 'polis-sekatan' ? 'Tindakan susulan: permintaan balai polis' : j === 'pdrm-latihan' ? 'Tindakan susulan: latihan bersama PDRM' : 'Tindakan susulan: jambatan kampung' });
     if (c?.nama) jadV.push({ id: `perayaan-${s.day}`, chore: true, place: 'padang', at: 19 * 60, dur: 60, label: `Sambutan ${c.nama}` }); }
@@ -654,6 +657,24 @@ function scenePAT(it: SchedItem): void {
   const L = cerita[hari];
   if (!L) return;
   sceneLangkah(it, L, 0);
+}
+
+/** the rank's own duty: the rank gives its instructions to the people under it */
+function sceneTugasPangkat(it: SchedItem): void {
+  const s = save!, tg = TUGAS_PANGKAT[`${s.path}:${RANKS[s.path][s.rank]?.name}`];
+  if (!tg) return;
+  const nm = RANKS[s.path][s.rank]?.name ?? '';
+  sceneLangkah(it, [
+    { kicker: nm, tajuk: tg.tugas, teks: `${tg.teks} Anda perlu memberi arahan kepada anggota di bawah anda.`, pilihan: [
+      ['Beri arahan jelas', 'Terangkan tugas, tempoh dan hasil yang dikehendaki.', st => { addStat(st, 'kepimpinan', 1); }, 'Arahan jelas diterima anggota. Kepimpinan +1.', 1],
+      ['Biar anggota berdikari', 'Serah tugas dan beri ruang untuk mereka menyelesaikannya.', st => { st.imej = Math.min(100, st.imej + 1); }, 'Anggota berasa dipercayai. Imej +1.', 1],
+      ['Periksa hasil kerja sendiri', 'Semak setiap perkara sebelum dilaporkan.', st => { addStat(st, 'disiplin', 1); st.energy = Math.max(0, st.energy - 4); }, 'Hasil kerja diperiksa dengan teliti. Disiplin +1.'],
+    ] },
+    { kicker: nm, tajuk: 'Laporan tugas', teks: 'Tugas hari ini hampir selesai. Anda perlu memutuskan apa yang dilaporkan kepada atasan.', pilihan: [
+      ['Laporkan dengan lengkap', 'Sertakan masalah dan cadangan.', st => { addStat(st, 'kepimpinan', 1); }, 'Laporan lengkap dihantar. Kepimpinan +1.'],
+      ['Laporkan ringkas sahaja', 'Hanya perkara utama.', () => {}, 'Laporan ringkas dihantar.'],
+    ] },
+  ], 0);
 }
 
 /** a call from the operations room: a flood at a village near the camp, and what the officer does with the unit */
@@ -1096,6 +1117,7 @@ function chore(it: SchedItem): void {
   if (it.id.startsWith('hormat-')) { sceneHormat(it); return; }
   if (it.id.startsWith('susulan-')) { sceneSusulan(it); return; }
   if (it.id.startsWith('patj-')) { scenePAT(it); return; }
+  if (it.id.startsWith('tugas-')) { sceneTugasPangkat(it); return; }
   if (it.id.startsWith('denda-kawad-')) { sceneDendaKawad(it); return; }
   if (it.id.startsWith('kawadp-')) { sceneKawadPlatun(it); return; }
   if (it.id.startsWith('mesyk-')) { sceneMesyuarat(it); return; }
