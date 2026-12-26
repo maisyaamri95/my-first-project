@@ -314,6 +314,7 @@ function perananChore(it: SchedItem): void {
   const s = save!;
   const cut = it.id.lastIndexOf('-'), tier = it.id.slice('peranan-'.length, cut), idx = Number(it.id.slice(cut + 1));
   const d = PERANAN[tier][idx];
+  if (d.scene) { pejabatScene(it, d.label, d.teks, d.stat, d.tenaga); return; }
   s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
   s.energy = Math.max(0, s.energy - d.tenaga);
   addStat(s, d.stat, 1);
@@ -322,6 +323,31 @@ function perananChore(it: SchedItem): void {
     <p>${d.teks}</p>
     <p class="chg"><span class="up">${d.stat === 'kepimpinan' ? 'Kepimpinan' : 'Disiplin'} +1</span> <span class="fine">Tenaga -${d.tenaga}</span></p>
     <button class="go2 wide" data-close>Teruskan</button>`);
+}
+
+/** an office scene: a member comes in and the officer decides how to handle it. The member is the one with the lowest morale. */
+function pejabatScene(it: SchedItem, tajuk: string, teks: string, stat: Stat, tenaga: number): void {
+  const s = save!;
+  const m = [...s.squad].sort((a, b) => a.moral - b.moral)[0];
+  const selesai = (efek: () => void, msg: string) => {
+    efek(); s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur; s.energy = Math.max(0, s.energy - tenaga);
+    writeSave(s); renderHud(); closeModal(); toast(msg);
+  };
+  const pilihan: [string, string, () => void, string][] = [
+    ['Tegur dengan baik', 'Nasihat dan beri peluang memperbaiki diri.', () => { m && (m.moral = Math.min(100, m.moral + 2)); addStat(s, 'kepimpinan', 1); }, `${m?.name ?? 'Anggota'}: "Baik, tuan. Saya akan perbaiki."`],
+    ['Beri arahan tegas', 'Nyatakan apa yang perlu dibuat dan bila mesti siap.', () => { m && (m.moral = Math.min(100, m.moral + 1)); addStat(s, 'kepimpinan', 1); addStat(s, 'disiplin', 1); }, `${m?.name ?? 'Anggota'}: "Faham, tuan. Dilaksanakan."`],
+    ['Denda', 'Denda kerana lalai. Anggota kurang semangat tapi disiplin meningkat.', () => { m && (m.moral = Math.max(0, m.moral - 6)); addStat(s, 'disiplin', 1); }, `${m?.name ?? 'Anggota'}: denda dikenakan.`],
+    ['Marah di depan anggota lain', 'Teguran keras. Disiplin naik, tapi semangat jatuh teruk.', () => { m && (m.moral = Math.max(0, m.moral - 12)); addStat(s, 'disiplin', 1); }, `${m?.name ?? 'Anggota'}: semangat jatuh teruk.`],
+  ];
+  openModal(`<small class="kicker">${tajuk}</small><h2>Di pejabat</h2>
+    <p>${teks}</p>
+    <p><b>${m ? m.rank + ' ' + m.name : 'Anggota'}</b> datang melapor diri. Semangat: ${m ? m.moral : '-'}. Anda perlu memutuskan apa yang dilakukan.</p>
+    <div class="opts">${pilihan.map((p, k) => `<button data-k="${k}"><b>${p[0]}</b><small>${p[1]}</small></button>`).join('')}</div>`, root => {
+    root.querySelectorAll<HTMLButtonElement>('[data-k]').forEach(b => b.onclick = () => {
+      const p = pilihan[Number(b.dataset.k)];
+      selesai(p[2], p[3]);
+    });
+  });
 }
 
 /** an official engagement: a police or agency visit, or an opening ceremony */
