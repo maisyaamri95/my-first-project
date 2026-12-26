@@ -88,11 +88,15 @@ export const PERANAN: Record<string, { label: string; teks: string; stat: 'disip
     { label: 'Pemeriksaan kompeni', teks: 'Periksa seluruh kompeni: kebersihan berek, peralatan dan kesihatan anggota.', stat: 'disiplin', tenaga: 7, tempat: 'kompeni' },
     { label: 'Urusan logistik kompeni', teks: 'Sahkan keperluan makanan, peralatan dan kenderaan kompeni untuk minggu ini.', stat: 'kepimpinan', tenaga: 5, tempat: 'pejabat' },
     { label: 'Taklimat pegawai muda', teks: 'Beri taklimat kepada pegawai muda tentang tugas dan arahan terkini batalion.', stat: 'kepimpinan', tenaga: 5, tempat: 'pejabat' },
+    { label: 'Tandatangan dokumen kompeni', teks: 'Semak dan tandatangani permohonan cuti, pembelian dan laporan kompeni sebelum dihantar ke batalion.', stat: 'kepimpinan', tenaga: 6, tempat: 'pejabat' },
+    { label: 'Arahan ketua platun', teks: 'Keluarkan arahan bertulis untuk latihan dan tugas minggu hadapan. Pastikan setiap ketua platun faham tanggungjawabnya.', stat: 'kepimpinan', tenaga: 7, tempat: 'pejabat' },
   ],
   'pegawai-markas': [
     { label: 'Urusan markas', teks: 'Semak fail, surat dan laporan yang masuk dari batalion. Buat keputusan untuk tindakan segera.', stat: 'kepimpinan', tenaga: 5, tempat: 'pejabat' },
     { label: 'Mesyuarat perancangan', teks: 'Bincang perancangan latihan dan peruntukan bersama pegawai kanan.', stat: 'kepimpinan', tenaga: 6, tempat: 'pejabat' },
     { label: 'Lawatan kompeni', teks: 'Lawat satu kompeni, tinjau keadaan dan dengar masalah anggota secara langsung.', stat: 'disiplin', tenaga: 6, tempat: 'kompeni' },
+    { label: 'Belanjawan dan tandatangan', teks: 'Semak anggaran belanjawan, peruntukan dan pesanan tugas. Tandatangan dokumen yang memerlukan kuasa markas.', stat: 'kepimpinan', tenaga: 7, tempat: 'pejabat' },
+    { label: 'Arahan kepada batalion', teks: 'Keluarkan arahan kepada komander batalion. Tetapkan keutamaan latihan dan semak balasan mereka.', stat: 'kepimpinan', tenaga: 8, tempat: 'pejabat' },
   ],
   'lp-kanan': [
     { label: 'Ketua kumpulan', teks: 'Ketuai kumpulan dalam latihan. Betulkan teknik anggota yang lemah dan beri contoh yang betul.', stat: 'kepimpinan', tenaga: 7, tempat: 'kompeni' },
@@ -103,6 +107,7 @@ export const PERANAN: Record<string, { label: string; teks: string; stat: 'disip
     { label: 'Urus kompeni', teks: 'Uruskan jadual kerja dan jaga kebajikan anggota kompeni dengan adil.', stat: 'kepimpinan', tenaga: 6, tempat: 'pejabat' },
     { label: 'Latih pegawai muda', teks: 'Bimbing pegawai muda dalam prosedur harian dan tatacara tentera.', stat: 'kepimpinan', tenaga: 6, tempat: 'pejabat' },
     { label: 'Laporan disiplin', teks: 'Siasat aduan disiplin dan sediakan laporan untuk pegawai kanan.', stat: 'disiplin', tenaga: 5, tempat: 'pejabat' },
+    { label: 'Tugas pentadbiran harian', teks: 'Isi daftar kehadiran, rekod senjata dan buku keluar masuk berek. Serahkan kepada pegawai sebelum pukul empat.', stat: 'disiplin', tenaga: 6, tempat: 'pejabat' },
   ],
 };
 
