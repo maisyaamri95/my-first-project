@@ -391,7 +391,7 @@ function startAct(it: SchedItem): void {
   if (it.act === 'babak' && !setSiapKah()) { toast('Memuatkan set…'); muatSet().then(() => startAct(it), () => toast('Set gagal dimuat, cuba semula')); return; }
   if (it.act !== 'babak' && it.act !== 'pangkat' && !it.dicuba) { pilihAktiviti(it); return; }
   const s = save!;
-  const late = s.time > it.at + LATE_AFTER;
+  const late = !it.latihan && s.time > it.at + LATE_AFTER;
   if (late) { addStat(s, 'disiplin', -2); sfx.talk('r_lambat', 1, true); toast(`Lewat ${Math.round(s.time - it.at)} minit! Disiplin -2`); }
   actItem = it; actStartTime = s.time;
   if (cer) { cer = null; $('ceremony').hidden = true; player.pose = 'bebas'; }
@@ -452,7 +452,9 @@ function finishAct(r: Result): void {
     <p>${r.lines.join('<br>')}</p>
     <p class="chg">${changes.join(' ') || 'Tiada perubahan statistik'}</p>${medal}
     <p class="fine">Tenaga ${r.energy < 0 ? "+" + -r.energy : "-" + r.energy} · masa sekarang ${fmtClock(s.time)}</p>
-    <button class="go2 wide" data-close>Teruskan</button>`);
+    ${it.latihan ? '<button class="go2 wide" data-mula>▶ Mula sebenar sekarang</button><button class="wide" data-close>Tutup</button>' : '<button class="go2 wide" data-close>Teruskan</button>'}`, root => {
+    root.querySelector<HTMLButtonElement>('[data-mula]')?.addEventListener('click', () => { closeModal(); startAct({ ...it, latihan: false, dicuba: true }); });
+  });
 }
 
 // ---------------------------------------------------------------- places: meal, shop, office, sleep
