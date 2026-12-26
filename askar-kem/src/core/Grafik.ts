@@ -11,7 +11,8 @@ const isTouch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coars
 function baca(): Mutu {
   let v: string | null = null; try { v = localStorage.getItem('askar_q'); } catch { /* storage blocked */ }
   if (v === 'lite') return 'rendah'; if (v === 'hd') return 'tinggi';
-  return v && v in PRESET ? v as Mutu : isTouch ? 'sederhana' : 'tinggi';
+  // telefon dan tablet bermula di Rendah supaya lancar; pilihan yang disimpan pemain sentiasa diutamakan
+  return v && v in PRESET ? v as Mutu : isTouch ? 'rendah' : 'tinggi';
 }
 export const grafik = { mutu: baca(), get p(): Preset { return PRESET[this.mutu]; } };
 const hooks: (() => void)[] = [];
