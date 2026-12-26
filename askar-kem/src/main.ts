@@ -24,7 +24,7 @@ import {
   KOR_TDM, REJIMEN, PASUKAN, beretOf, cabangOf, STUDIES, unitOf, dayName, isFriday, addStat, onSaveWrite, VISI, MISI, NILAI, COURSES, RANK_COURSE, POSTINGS, clearSave, fmtClock, fmtTime, loadSave, newSave, nextRank, promoScore, rankOf, scheduleFor, writeSave,
   setGender, honify,
 } from './game/Career';
-import { pangkatPermulaan, makeSquad } from './game/Career';
+import { pangkatPermulaan, makeSquad, elaunPangkat } from './game/Career';
 import type { Activity, Ctx, Result } from './game/Activity';
 import { hos, tanya } from './ui/Hos';
 import { bukaDirektori } from './ui/Direktori';
@@ -204,9 +204,42 @@ function pemanduItems(s: Save): SchedItem[] {
   if (s.rank >= brig) out.push(
     { id: `mesy-${s.day}`, chore: true, place: 'pejabat', at: 9 * 60, dur: 60, label: 'Mesyuarat Markas Briged' },
     { id: `periksa-parad-${s.day}`, chore: true, place: 'padang', at: 10 * 60, dur: 40, label: 'Pemeriksaan perbarisan kompeni' },
+    { id: `arahan-${s.day}`, chore: true, place: 'pejabat', at: 11 * 60, dur: 30, label: 'Arahan kepada anak buah' },
     { id: `lawat-${s.day}`, chore: true, place: 'padang', at: 14 * 60 + 30, dur: 60, label: 'Lawatan pemeriksaan unit' });
   return out;
 }
+/** a general gives orders to the staff: praise, a firm order, or a reprimand. Each member can be dealt with once. */
+function jeneralArahan(it: SchedItem): void {
+  const s = save!;
+  const done = new Set<number>();
+  const rows = () => s.squad.map((m, i) => `<div class="card" style="padding:10px;margin:6px 0;border-top-color:#4fb6ff"><b>${m.rank} ${esc(m.name)}</b> <small class="fine">Semangat ${m.moral}</small>
+    <div class="opts" style="flex-direction:row;flex-wrap:wrap;gap:6px;margin-top:6px">
+      <button data-a="${i}:arah" ${done.has(i) ? 'disabled' : ''}>Beri arahan tegas</button>
+      <button data-a="${i}:puji" ${done.has(i) ? 'disabled' : ''}>Puji</button>
+      <button data-a="${i}:marah" ${done.has(i) ? 'disabled' : ''} class="no">Marah</button>
+    </div></div>`).join('');
+  openModal(`<small class="kicker">${it.label}</small><h2>Arahan jeneral</h2>
+    <p>Anda memanggil ketua staf dan anak buah ke pejabat. Setiap anggota boleh diberi satu tindakan hari ini.</p>
+    <div id="arahanRows">${rows()}</div>
+    <button class="go2 wide" id="arahanTutup">Selesai</button>`, root => {
+    const wire = () => root.querySelectorAll<HTMLButtonElement>('[data-a]').forEach(b => b.onclick = () => {
+      const [idx, aksi] = b.dataset.a!.split(':'), i = Number(idx), m = s.squad[i];
+      if (done.has(i)) return;
+      done.add(i);
+      if (aksi === 'arah') { m.moral = Math.min(100, m.moral + 2); addStat(s, 'kepimpinan', 1); toast(`${m.name}: arahan diterima, akur.`); }
+      if (aksi === 'puji') { m.moral = Math.min(100, m.moral + 8); addStat(s, 'kepimpinan', 1); toast(`${m.name}: semangat naik.`); }
+      if (aksi === 'marah') { m.moral = Math.max(0, m.moral - 10); addStat(s, 'disiplin', 1); toast(`${m.name}: teguran diberi. Semangat turun.`); }
+      s.energy = Math.max(0, s.energy - 2);
+      writeSave(s); renderHud();
+      root.querySelector('#arahanRows')!.innerHTML = rows(); wire();
+    });
+    wire();
+    root.querySelector('#arahanTutup')!.addEventListener('click', () => closeModal());
+  });
+  s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
+  writeSave(s);
+}
+
 /** a general's day: chair the morning meeting, then inspect a unit. No drill, no range. */
 function jeneralChore(it: SchedItem): void {
   const s = save!, id = it.id;
@@ -577,6 +610,7 @@ function messNight(it: SchedItem): void {
 
 function chore(it: SchedItem): void {
   if (it.id.startsWith('pandu-')) { pemanduChore(it); return; }
+  if (it.id.startsWith('arahan-')) { jeneralArahan(it); return; }
   if (it.id.startsWith('mesy-') || it.id.startsWith('lawat-') || it.id.startsWith('periksa-parad-')) { jeneralChore(it); return; }
   const s = save!;
   s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
@@ -930,8 +964,8 @@ function endDay(forced: boolean): void {
   missed.forEach(() => { addStat(s, 'disiplin', -6); s.late++; });
   const absentAll = [...absent, ...missed.map(m => m.label)]; absent = [];
   if (forced) addStat(s, 'disiplin', -5);
-  const pay = rankOf(s).pay;
-  s.money += pay;
+  const pay = rankOf(s).pay, el = elaunPangkat(s), elJ = el.reduce((a, b) => a + b.jumlah, 0);
+  s.money += pay + elJ;
   let postLine = '';
   if (s.posting) {
     const p = POSTINGS.find(x => x.id === s.posting!.id)!;
@@ -965,7 +999,7 @@ function endDay(forced: boolean): void {
   openModal(`<small class="kicker">Laporan Hari ${day}</small><h2>${forced ? 'Lewat tidur!' : 'Lampu padam. Selamat malam.'}</h2>
     <p>${forced ? 'Anda tak masuk berek sebelum 2300. Disiplin -5.<br>' : ''}${absentAll.length ? `Tidak hadir: ${absentAll.join(', ')} (disiplin -6 setiap satu)<br>` : 'Semua aktiviti dihadiri. Bagus!<br>'}</p>
     <p class="chg">${chg || 'Tiada perubahan statistik hari ini'}</p>
-    <p>${squadLine}${postLine}Gaji harian masuk: <b>+${rm(pay)}</b> · Duit: ${rm(s.money)}</p>${commLine}
+    <p>${squadLine}${postLine}Gaji harian masuk: <b>+${rm(pay + elJ)}</b> (gaji pangkat ${rm(pay)}${el.map(e => ` + ${e.nama} ${rm(e.jumlah)}`).join('')}) · Duit: ${rm(s.money)}</p>${commLine}
     <button class="go2 wide" data-close>Bangun: Hari ${s.day}, 0530</button>`, root => {
       sfx.bugle();
       const c2 = root.querySelector('#bCer2') as HTMLElement | null;

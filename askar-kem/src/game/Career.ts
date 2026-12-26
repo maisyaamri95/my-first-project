@@ -232,6 +232,15 @@ export const COURSES: { id: string; name: string; desc: string; path: Path | 'se
   { id: 'staf', name: 'Kursus Staf', desc: 'Perancangan operasi peringkat briged.', path: 'pegawai', minRank: 3, need: { kepimpinan: 46, navigasi: 38 }, days: 1, unlock: 'Syarat naik pangkat Mejar' },
 ];
 /** course required to be promoted INTO a rank (path, rank index) */
+/** allowances paid on top of the daily pay, by rank: staff officers and headquarters generals get more */
+export function elaunPangkat(s: Save): { nama: string; jumlah: number }[] {
+  if (s.path !== 'pegawai') return [];
+  const L = RANKS.pegawai, mejar = L.findIndex(r => r.name === 'Mejar'), brig = L.findIndex(r => r.name === 'Brigedier Jeneral');
+  const out: { nama: string; jumlah: number }[] = [];
+  if (s.rank >= mejar) out.push({ nama: 'elaun pegawai kanan', jumlah: 20 });
+  if (s.rank >= brig) out.push({ nama: 'elaun markas', jumlah: 60 });
+  return out;
+}
 /** start at a chosen rank: the stats are raised to that rank's level, and the courses it needs count as done */
 export function pangkatPermulaan(s: Save, idx: number): void {
   const list = RANKS[s.path];
