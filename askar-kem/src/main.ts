@@ -2163,21 +2163,6 @@ $('bFail').onclick = panel(openFile);
 $('tSalute').addEventListener('pointerdown', e => { e.preventDefault(); if (save) doSalute(); });
 $('bWait').onclick = () => save && mode === 'free' && waitSkip();
 $('bHelp').onclick = () => openHelp();
-// test mode: set the rank directly, to check the later ranks. Not part of normal play.
-$('bUji').onclick = () => {
-  if (!save || mode !== 'free') return;
-  setMenu(false);
-  const s = save, list = RANKS[s.path];
-  openModal(`<div class="kicker">Mod uji</div><h2>Tetapkan pangkat</h2>
-    <p class="fine">Untuk menguji skrin pangkat sahaja. Statistik tidak berubah.</p>
-    <div class="opts">${list.map((r, i) => `<button data-r="${i}"${i === s.rank ? ' aria-pressed="true"' : ''}><b>${r.name}</b>${i === s.rank ? ' · semasa' : ''}</button>`).join('')}</div>`, root => {
-    root.querySelectorAll<HTMLButtonElement>('[data-r]').forEach(b => b.addEventListener('click', () => {
-      s.rank = Number(b.dataset.r); s.squad = makeSquad(s.path, s.rank);
-      writeSave(s); renderHud(); applyFormation(); closeModal();
-      toast(`Pangkat ditetapkan: ${list[s.rank].name}`);
-    }));
-  });
-};
 $('bMute').onclick = () => { sfx.start(); sfx.setMuted(!sfx.muted); $('bMute').textContent = sfx.muted ? 'SENYAP' : 'BUNYI'; };
 const qBtn = $('bQual');
 const setQ = () => { qBtn.textContent = grafik.p.nama; };
