@@ -882,6 +882,33 @@ function talkResident(pp: Person): void {
   if (pp.role === 'cikgu') { openSekolah(); return; }
   toast(`<b>${pp.name}:</b> ${pp.lines[Math.floor(Math.random() * pp.lines.length)]}`);
 }
+/** you pass a member of your unit: you decide how to speak to him, whatever your rank */
+function encounter(i: number): void {
+  const s = save!, m = s.squad[i % s.squad.length];
+  const jawatanKu = JAWATAN[RANKS.pegawai[s.rank]?.name ?? '']?.nama ?? '';
+  const sapaan = honify('{tuan}');
+  type Ahli = (typeof s.squad)[number];
+  const pilihan: [string, string, (m: Ahli) => void, string][] = [
+    ['Tegur, tanya khabar', 'Bertanya khabar dan dengar masalah anggota.', mm => { mm.moral = Math.min(100, mm.moral + 3); addStat(s, 'kepimpinan', 1); }, `"Sihat, ${sapaan}. Terima kasih tanya."`],
+    ['Puji kerja baik', 'Akui usaha dan semangatnya.', mm => { mm.moral = Math.min(100, mm.moral + 6); addStat(s, 'kepimpinan', 1); }, `"Terima kasih, ${sapaan}!"`],
+    ['Beri arahan', 'Nyatakan tugas yang perlu dibuat sekarang.', mm => { mm.moral = Math.min(100, mm.moral + 1); addStat(s, 'kepimpinan', 1); addStat(s, 'disiplin', 1); }, `"Baik, ${sapaan}. Dilaksanakan."`],
+    ['Denda', 'Denda kerana lalai tugas atau pakaian tidak kemas.', mm => { mm.moral = Math.max(0, mm.moral - 6); addStat(s, 'disiplin', 1); }, `"Maaf, ${sapaan}. Saya akan perbetulkan."`],
+    ['Marah dan jerit', 'Teguran keras di depan orang lain. Disiplin naik, semangat jatuh.', mm => { mm.moral = Math.max(0, mm.moral - 12); addStat(s, 'disiplin', 1); s.imej = Math.max(0, s.imej - 1); }, `"Ya, ${sapaan}!" (wajah pucat)`],
+    ['Lalu sahaja', 'Tiada tindakan.', () => {}, ''],
+  ];
+  openModal(`<small class="kicker">Berselisih di kem${jawatanKu ? ' · ' + jawatanKu : ''}</small><h2>${m ? m.rank + ' ' + m.name : 'Anggota'}</h2>
+    <p class="fine">Semangat ${m ? m.moral : '-'}. Anda berselisih dengan anggota ini. Apa yang anda lakukan?</p>
+    <div class="opts">${pilihan.map((p, k) => `<button data-k="${k}"><b>${p[0]}</b><small>${p[1]}</small></button>`).join('')}</div>`, root => {
+    root.querySelectorAll<HTMLButtonElement>('[data-k]').forEach(b => b.onclick = () => {
+      const p = pilihan[Number(b.dataset.k)];
+      if (m) p[2](m);
+      s.energy = Math.max(0, s.energy - 1);
+      writeSave(s); renderHud(); closeModal();
+      if (p[3]) toast(`<b>${m ? m.name : 'Anggota'}:</b> ${p[3]}`);
+    });
+  });
+}
+
 function openHome(): void {
   const s = save!;
   if (s.rank === 0) { openModal(`<h2>Rumah Keluarga (RKAT)</h2><p>Rumah ini diperuntukkan kepada anggota yang telah tamat latihan. Semasa latihan asas, ${s.path === 'pegawai' ? 'kadet' : 'rekrut'} tinggal di <b>berek</b>.</p><p class="fine">Naik pangkat dahulu untuk mendapat kuarters keluarga di RKAT.</p><button class="wide" data-close>Faham</button>`); return; }
@@ -1919,6 +1946,7 @@ function updateChatter(dt: number): void {
       sfx.talk('a_salam', 0.75); toast(`<b>Anggota:</b> "${ayat}"`);
       chatT = 35 + Math.random() * 25; return;
     }
+    if (s.squad.length && Math.random() < 0.6) { encounter(i); chatT = 45; return; }
     const k = meal ? 'a_makan' : h >= 17 && Math.random() < 0.6 ? 'a_penat' : save!.gender === 'P' ? 'a_salam_k' : 'a_salam';
     sfx.talk(k as 'a_salam', 0.75); toast(`<b>Rakan sepasukan:</b> "${CHAT[k]}"`);
     chatT = 35 + Math.random() * 25; return;
