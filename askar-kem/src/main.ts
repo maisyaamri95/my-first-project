@@ -2043,7 +2043,10 @@ function updateMission(): void {
     if (driving && driving.kmh > 3) return;
     mission.talking = true;
     const sc = SCRIPTS[st.script];
-    runScript(sc.title, sc.intro, sc.lines, (r, t, im) => { if (mission) { mission.right += r; mission.total += t; mission.imej += im; mission.talking = false; next(); } });
+    // at the police station the nearest officer salutes the soldier while the script runs
+    const polis = st.script === 'balai' ? town.civs.filter(c => c.kind === 'polis').sort((a, b) => Math.hypot(a.s.pos.x - p.x, a.s.pos.z - p.z) - Math.hypot(b.s.pos.x - p.x, b.s.pos.z - p.z))[0] : undefined;
+    if (polis) { polis.s.pose = 'hormat'; polis.s.targetHeading = Math.atan2(p.x - polis.s.pos.x, p.z - polis.s.pos.z); }
+    runScript(sc.title, sc.intro, sc.lines, (r, t, im) => { if (polis) polis.s.pose = 'senang'; if (mission) { mission.right += r; mission.total += t; mission.imej += im; mission.talking = false; next(); } });
   } else if (st.k === 'park' && !driving && lastVehicle) {
     const a = camp.assets.find(x => x.mesh === lastVehicle!.mesh)!;
     if (Math.hypot(lastVehicle.x - a.home[0], lastVehicle.z - a.home[1]) < 18) { parkHome(lastVehicle); next(); }

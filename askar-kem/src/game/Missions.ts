@@ -72,6 +72,18 @@ export const MISSIONS: Mission[] = [
     ok: () => null,
   },
   {
+    id: 'balai', name: 'Lawatan Hormat ke Balai Polis Pekan', kind: 'Kerjasama agensi (belum disahkan)',
+    brief: 'Pandu 4x4 ke Balai Polis di pekan. Sampaikan kunjungan hormat dan bincang kerjasama keselamatan kampung. Pulang selepas selesai.',
+    steps: [
+      { k: 'board', want: ['4x4'], text: 'Naik Kenderaan Utiliti 4x4 di Kawasan Aset' },
+      { k: 'goto', x: TOWN.balai.x, z: TOWN.balai.z - 18, r: 8, text: 'Pandu ke Balai Polis pekan', drive: true },
+      { k: 'talk', script: 'balai', text: 'Kunjungan hormat kepada ketua balai' },
+      { k: 'park', text: 'Pulang dan letak 4x4 di Kawasan Aset' },
+    ],
+    reward: { stats: { kepimpinan: 2, disiplin: 1 }, money: 20, imej: 5 }, maxHits: 4,
+    ok: () => null,
+  },
+  {
     id: 'kerjaya', name: 'Hari Kerjaya: Jom Sertai Pasukan', kind: 'Perhubungan awam',
     brief: 'Jaga reruai kerjaya di Dewan Orang Ramai. Jawab soalan orang awam dengan jujur dan sopan. Boleh berjalan kaki atau memandu.',
     steps: [
@@ -124,6 +136,15 @@ export const SCRIPTS: Record<string, { title: string; intro: string; lines: Line
       { who: 'Kenderaan 2', q: 'Van tingkap gelap. Pemandu gelisah, enggan buka pintu belakang.', a: ['Biar lalu, malas nak susah', 'Maklumkan polis dan kawal kawasan sementara polis memeriksa'], ok: 1, why: 'Laporkan kepada polis. Tentera kawal keselamatan sementara polis bertindak.' },
       { who: 'Kenderaan 3', q: 'Lori sayur. Pemandu tawarkan "duit kopi" supaya cepat lepas.', a: ['Tolak dengan tegas dan maklumkan polis', 'Ambil, kecil saja'], ok: 0, why: 'Rasuah ialah kesalahan. Tolak dan laporkan. Integriti tidak boleh dijual.', imej: 3 },
       { who: 'Kenderaan 4', q: 'Motosikal cuba berpatah balik laju bila nampak sekatan.', a: ['Kejar dan halang dengan kenderaan tentera', 'Laporkan nombor plat dan arah kepada polis melalui radio'], ok: 1, why: 'Jangan buat kejaran berbahaya. Beri maklumat kepada polis yang mempunyai unit peronda.' },
+    ],
+  },
+  balai: {
+    title: 'Balai Polis Pekan', intro: 'Ketua balai berdiri di pintu hadapan dan tabik hormat kepada anggota ATM.',
+    lines: [
+      { who: 'Ketua Balai', q: '"Selamat datang, tuan. Pihak polis berbesar hati menerima kunjungan ATM."', a: ['Balas tabik hormat dan terangkan hajat kunjungan', 'Biarkan dia tabik tanpa balas', 'Jawab sambil berpeluk tubuh'], ok: 0, why: 'Polis dan tentera saling menghormati. Balas tabik ialah tanda hormat kepada pihak berkuasa awam.', imej: 2 },
+      { who: 'Ketua Balai', q: '"Selamat datang, tuan. Apa hajat kunjungan ini?"', a: ['Terangkan kunjungan hormat dan cadang kerjasama latihan serta sekatan jalan', 'Terus minta bantuan tanpa perbincangan', 'Diam dan tunggu dia bercakap dulu'], ok: 0, why: 'Kunjungan hormat dengan tujuan jelas mengukuhkan kerjasama antara agensi.', imej: 2 },
+      { who: 'Ketua Balai', q: '"Kami perlukan kawalan tambahan di jalan utama waktu malam. Boleh bantu?"', a: ['Setuju dengan had jelas: tentera bantu kawalan, polis yang menahan dan memeriksa', 'Setuju tanpa had, biar polis faham sendiri', 'Tolak terus'], ok: 0, why: 'Peranan tentera dan polis mesti jelas dalam sebarang kerjasama.', imej: 2 },
+      { who: 'Konstabel', q: '"Boleh bagi kami nombor talian untuk pegawai bertugas?"', a: ['Beri nombor pegawai bertugas dan minta mereka hubungi kem jika perlu', 'Kata tak tahu', 'Beri nombor peribadi'], ok: 0, why: 'Laluan komunikasi rasmi lebih selamat dan teratur.' },
     ],
   },
   rekrut: {
