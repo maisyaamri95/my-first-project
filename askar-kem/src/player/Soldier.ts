@@ -205,6 +205,12 @@ export class Soldier {
   /** motorcycle helmet on or off (off restores the headdress) */
   helmet(on: boolean): void { if (on) this.hat('topi'); else this.redress(); }
 
+  /** swap the field camouflage for another cloth pattern (e.g. navy); only this soldier's uniform changes */
+  setCamoMap(tex: Texture): void {
+    const base = G.camo as MeshStandardMaterial, mat = base.clone();
+    mat.map = tex; mat.needsUpdate = true;
+    this.root.traverse(o => { const m = o as Mesh; if (m.isMesh && m.material === base) m.material = mat; });
+  }
   private patch: Mesh | null = null;
   /** formation patch on the left sleeve (hidden in PT kit) */
   setPatch(tex: Texture | null): void {

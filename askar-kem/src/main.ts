@@ -35,6 +35,7 @@ import { cutiPada, tarikh } from './game/Kalendar';
 import type { Pasukan } from './game/Kor';
 import { RunAct } from './game/acts/Run';
 import { slideTex } from './game/acts/Pangkat';
+import { lorengTex } from './world/Textures';
 import { DrillAct } from './game/acts/Drill';
 import { RangeAct } from './game/acts/Range';
 import { NavAct } from './game/acts/Nav';
@@ -389,6 +390,8 @@ function showMenu(): void {
 /** formation patch on every soldier's sleeve and on the board outside the berek */
 function applyFormation(): void {
   player.setSlides(slideTex(save!.path, save!.rank));
+  // navy personnel wear the navy operational camouflage, not the army woodland pattern
+  if (cabangOf(save!.kor) === 'laut') player.setCamoMap(lorengTex('celoreng_laut', ['#3b4a5c', '#9fb8cc', '#1a1c22', '#7b8793']));
   const k = save!.pasukan || save!.kor, t = emblemTex('f:' + k, () => formationCanvas(k, 256));
   player.setPatch(t);
   npcs.list.forEach((n, i) => { if (i !== 10) n.setPatch(t); });
