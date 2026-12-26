@@ -66,7 +66,7 @@ export const WEIGHTS: Record<Path, Record<Stat, number>> = {
   llp: { kecergasan: 1.5, disiplin: 1.5, menembak: 1.3, navigasi: 0.9, kepimpinan: 0.8 },
 };
 
-export interface SchedItem { id: string; act?: ActId; meal?: boolean; chore?: boolean; place: Place; at: number; dur: number; label: string; dress?: string; /** scene id for act 'babak' */ babak?: string; /** missing it costs nothing */ pilihan?: boolean }
+export interface SchedItem { id: string; act?: ActId; meal?: boolean; chore?: boolean; place: Place; at: number; dur: number; label: string; dress?: string; /** practice run chosen: no score, no time, no stats */ latihan?: boolean; /** choice already made before start */ dicuba?: boolean; /** scene id for act 'babak' */ babak?: string; /** missing it costs nothing */ pilihan?: boolean }
 
 /** where each corps reports for its own work */
 const TEMPAT_KOR: Record<Kor, Place> = { ramd: 'padang', rrd: 'hutan', rs: 'hutan', kad: 'aset', rsd: 'kompeni', rajd: 'aset', rad: 'aset', kptd: 'pintu', krd: 'pejabat', kjljd: 'aset', kpa: 'kompeni', kpd: 'aset', kod: 'kompeni', kkd: 'kompeni', kagat: 'surau', aw: 'pintu', tldm: 'aset', tudm: 'aset' };

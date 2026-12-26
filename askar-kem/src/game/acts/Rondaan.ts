@@ -8,7 +8,7 @@ import { bearing } from './Nav';
 // compass, spot the hidden OPFOR with the night-vision goggles, freeze under flares,
 // and don't run near the enemy (noise). Six minutes, back to the jungle gate.
 
-const LIMIT = 360;
+const LIMIT = 150;
 const ROUTE = [
   { id: 'R1', x: -142, z: 48 },
   { id: 'R2', x: -196, z: 22 },

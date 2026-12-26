@@ -359,10 +359,37 @@ function mainBabak(id: string, o: { minit?: number; item?: string; selesai?: (sk
   const d = BABAK[id]; if (!d) throw new Error('babak ' + id); if (modalOpen) closeModal(); setMenu(false); selepasBabak = o.selesai ?? null;
   startAct({ id: o.item ?? 'b:' + id + ':' + Math.round(save!.time), act: 'babak', babak: id, place: 'padang', at: save!.time, dur: o.minit ?? d.minit ?? 45, label: d.nama } as SchedItem);
 }
+// before any activity: start for real, try it as practice (no score or time), or skip it
+function pilihAktiviti(it: SchedItem): void {
+  openModal(`<div class="kicker">${it.label}</div><h2>Sebelum mula</h2>
+    <p class="fine">Pilih cara anda untuk aktiviti ini.</p>
+    <div class="opts">
+      <button data-p="mula"><b>▶</b>Mula sebenar<small style="display:block;font-weight:400;color:#a4aa98">Dikira markah, pangkat dan disiplin.</small></button>
+      <button data-p="cuba"><b>🎯</b>Cuba dulu<small style="display:block;font-weight:400;color:#a4aa98">Latihan percuma. Tiada markah dan masa tidak bergerak.</small></button>
+      <button data-p="langkau"><b>⏭</b>Langkau<small style="display:block;font-weight:400;color:#a4aa98">Tiada markah dan tiada ganjaran. Disiplin -1.</small></button>
+    </div>`, root => {
+    root.querySelectorAll<HTMLButtonElement>('[data-p]').forEach(b => b.addEventListener('click', () => {
+      const v = b.dataset.p!;
+      closeModal();
+      if (v === 'langkau') langkauAct(it);
+      else startAct({ ...it, dicuba: true, latihan: v === 'cuba' });
+    }));
+  });
+}
+function langkauAct(it: SchedItem): void {
+  const s = save!;
+  addStat(s, 'disiplin', -1);
+  s.done.push(it.id);
+  s.time = Math.max(s.time, it.at + it.dur);
+  s.log.push({ day: s.day, text: `${it.label}: dilangkau` });
+  writeSave(s); renderHud();
+  toast(`${it.label} dilangkau. Disiplin -1`);
+}
 function startAct(it: SchedItem): void {
   if (!it.act) return;
   // a scene needs its set models; fetch them first, then start the same item again
   if (it.act === 'babak' && !setSiapKah()) { toast('Memuatkan set…'); muatSet().then(() => startAct(it), () => toast('Set gagal dimuat, cuba semula')); return; }
+  if (it.act !== 'babak' && it.act !== 'pangkat' && !it.dicuba) { pilihAktiviti(it); return; }
   const s = save!;
   const late = s.time > it.at + LATE_AFTER;
   if (late) { addStat(s, 'disiplin', -2); sfx.talk('r_lambat', 1, true); toast(`Lewat ${Math.round(s.time - it.at)} minit! Disiplin -2`); }
@@ -381,6 +408,7 @@ function startAct(it: SchedItem): void {
 
 function finishAct(r: Result): void {
   const s = save!, it = actItem!;
+  if (it.latihan) r = { ...r, stats: {}, energy: 0, medal: undefined } as Result;
   act?.end();
   act = null; toastEl.classList.remove('on'); hudAct.innerHTML = ''; pad.innerHTML = '';
   document.body.classList.remove('in-act', 'act-free');
@@ -393,18 +421,17 @@ function finishAct(r: Result): void {
   }
   if (it.act === 'kelas' && s.posting?.id === 'briged') { const x = addStat(s, 'kepimpinan', 1); if (x) changes.push('<span class="up">Kepimpinan +1 (markas)</span>'); }
   s.energy = Math.min(100, Math.max(0, s.energy - r.energy));
-  s.time = Math.max(actStartTime, it.at) + it.dur;
-  s.done.push(it.id);
-  if (it.act !== 'babak') s.best[it.act!] = Math.max(s.best[it.act!] ?? 0, r.score);
+  if (!it.latihan) { s.time = Math.max(actStartTime, it.at) + it.dur; s.done.push(it.id); }
+  if (it.act !== 'babak' && !it.latihan) s.best[it.act!] = Math.max(s.best[it.act!] ?? 0, r.score);
   let medal = '';
   if (r.medal && !s.medals.includes(r.medal)) { s.medals.push(r.medal); medal = `<p class="medal medal-img">${imgOf(badgeCanvas(r.medal, 120))}<span>🎖 Pingat baru: <b>${r.medal}</b></span></p>`; sfx.cash(); }
-  if (it.act === 'para' && r.title.includes('berjaya')) {
+  if (it.act === 'para' && !it.latihan && r.title.includes('berjaya')) {
     s.paraJumps++;
     if (s.paraJumps >= 1 && !s.courses.includes('para')) { s.courses.push('para'); s.medals.push('Sayap Payung Terjun'); medal += '<p class="medal">🪂 <b>Sayap Payung Terjun</b> dianugerahkan. Anda boleh memohon ke Briged Para.</p>'; sfx.bugle(); }
   }
   if (it.act === 'komando' && r.medal && !s.courses.includes('komando')) { s.courses.push('komando'); medal += '<p class="medal">🟩 Anda boleh memohon penugasan ke <b>Pasukan Khas</b> di Pejabat Kerjaya.</p>'; }
-  if ((it.act === 'kawad' || it.act === 'panji') && hasSquad(s) && squadMoral(s) >= 70) { const x = addStat(s, 'kepimpinan', 1); if (x) changes.push('<span class="up">Kepimpinan +1 (anak buah bersemangat)</span>'); }
-  s.log.push({ day: s.day, text: `${it.label}: ${r.score}%` });
+  if ((it.act === 'kawad' || it.act === 'panji') && !it.latihan && hasSquad(s) && squadMoral(s) >= 70) { const x = addStat(s, 'kepimpinan', 1); if (x) changes.push('<span class="up">Kepimpinan +1 (anak buah bersemangat)</span>'); }
+  if (!it.latihan) s.log.push({ day: s.day, text: `${it.label}: ${r.score}%` });
   writeSave(s);
   renderHud();
   // put the player back near where the activity happened
