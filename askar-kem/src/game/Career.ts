@@ -248,6 +248,11 @@ export function pangkatPermulaan(s: Save, idx: number): void {
   s.rank = idx;
   for (const k of Object.keys(s.stats) as Stat[]) s.stats[k] = Math.max(s.stats[k], list[idx].need);
   for (const [r, c] of Object.entries(RANK_COURSE[s.path])) if (idx >= Number(r) && !s.courses.includes(c)) s.courses.push(c);
+  // a officer who starts this high has already been through every course and study open to that rank
+  for (const c of COURSES) if (c.path === s.path && (c.minRank ?? 0) <= idx && !s.courses.includes(c.id)) s.courses.push(c.id);
+  s.studies = s.studies ?? [];
+  for (const st of STUDIES) if ((st.minRank[s.path] ?? 0) <= idx && !s.studies.includes(st.id)) s.studies.push(st.id);
+  s.money = 200 + list[idx].pay * 5;
   s.squad = makeSquad(s.path, idx);
 }
 export const RANK_COURSE: Record<Path, Record<number, string>> = { llp: { 4: 'kkb' }, pegawai: { 3: 'kapm', 4: 'staf', 7: 'kpk' } };
