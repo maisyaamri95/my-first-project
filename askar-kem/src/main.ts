@@ -1299,6 +1299,10 @@ function findAction(): Action {
   if (driving) return driving.kmh < 3 ? { text: `turun dari ${driving.name}`, fn: exitVehicle } : null;
   for (const v of vehicles) if (Math.hypot(p.x - v.x, p.z - v.z) < v.spec.len + 1.6) return { text: `naik ${v.name}`, fn: () => enterVehicle(v) };
   for (const c of town.civs) if (Math.hypot(p.x - c.s.pos.x, p.z - c.s.pos.z) < 2.4) return { text: `bercakap dengan ${c.name}`, fn: () => talkCiv(c) };
+  if (s.squad.length) for (let i = 0; i < npcs.list.length; i++) {
+    const n = npcs.list[i];
+    if (n.root.visible && Math.hypot(p.x - n.pos.x, p.z - n.pos.z) < 2.6) return { text: `bertegur dengan ${s.squad[i % s.squad.length].rank} ${s.squad[i % s.squad.length].name}`, fn: () => encounter(i) };
+  }
   const near = (pl: Place, r = 5) => { const q = placePos(pl); return Math.hypot(p.x - q.x, p.z - q.z) < r; };
   for (const it of today()) {
     if (!it.act || s.done.includes(it.id)) continue;
