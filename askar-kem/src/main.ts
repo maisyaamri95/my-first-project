@@ -184,7 +184,7 @@ let jadK = '', jadV: SchedItem[] = [];
 function today(): SchedItem[] {
   const s = save!, h = H(s), t = tarikh(s.day, h.tahun), c = cutiPada(t.k, h.negeri).find(x => x.am), balik = sedangCuti(s), k = [s.day, s.kor, h.tahun, h.negeri, balik, s.done.length > 40, s.path, s.rank].join();
   if (k !== jadK) { jadK = k; // scenes not written yet are left out of the timetable, so no day can stop on a missing scene
-    jadV = scheduleFor(s.day, s.kor, { cuti: c?.nama, balik, tier: tierOf(s.path, s.rank) ?? undefined }).filter(i => i.act !== 'babak' || !!BABAK[i.babak ?? '']);
+    jadV = scheduleFor(s.day, s.kor, { cuti: c?.nama, balik, tier: tierOf(s.path, s.rank) ?? undefined, path: s.path }).filter(i => i.act !== 'babak' || !!BABAK[i.babak ?? '']);
     // generals no longer drill: only the classes, ceremonies and chaplaincy stay on their timetable
     if (s.path === 'pegawai' && s.rank >= RANKS.pegawai.findIndex(r => r.name === 'Brigedier Jeneral'))
       jadV = jadV.filter(i => i.act ? JENERAL_ACT.has(i.act) : i.id !== 'kerjaam');
@@ -199,8 +199,8 @@ function pemanduItems(s: Save): SchedItem[] {
   const L = RANKS.pegawai, mejar = L.findIndex(r => r.name === 'Mejar'), brig = L.findIndex(r => r.name === 'Brigedier Jeneral');
   const out: SchedItem[] = [];
   if (s.rank >= mejar) out.push(
-    { id: `pandu-pagi-${s.day}`, chore: true, place: 'berek', at: 7 * 60, dur: 25, label: 'Pemandu ambil pegawai di pintu berek' },
-    { id: `pandu-petang-${s.day}`, chore: true, place: 'berek', at: 17 * 60 + 30, dur: 25, label: 'Pemandu hantar pegawai pulang' });
+    { id: `pandu-pagi-${s.day}`, chore: true, place: 'rumah', at: 7 * 60, dur: 25, label: 'Pemandu ambil pegawai di kuarters' },
+    { id: `pandu-petang-${s.day}`, chore: true, place: 'rumah', at: 17 * 60 + 30, dur: 25, label: 'Pemandu hantar pegawai pulang ke kuarters' });
   // generals chair the brigade's morning meeting at headquarters
   if (s.rank >= brig) {
     // the general's week rotates: three different orders of the same duties, so no two days run alike

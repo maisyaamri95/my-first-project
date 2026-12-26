@@ -73,7 +73,7 @@ const TEMPAT_KOR: Record<Kor, Place> = { ramd: 'padang', rrd: 'hutan', rs: 'huta
 export const SUKAN = ['sukan_bola', 'sukan_badminton', 'sukan_voli', 'sukan_takraw', 'sukan_keranjang'] as const;
 const H = (h: number, m = 0) => h * 60 + m;
 const CEL = 'Celoreng No. 5, beret';
-export interface PilihanJadual { /** public holiday today (name) */ cuti?: string; /** the player is on approved leave */ balik?: boolean; /** duty tier from tierOf() */ tier?: string }
+export interface PilihanJadual { /** public holiday today (name) */ cuti?: string; /** the player is on approved leave */ balik?: boolean; /** duty tier from tierOf() */ tier?: string; /** the player's path: officers sleep in their quarters, not the barracks */ path?: Path }
 
 /** courses for ranks the player has already passed are done: a senior is not sent back to junior classes.
  *  Practical courses (parachute, commando) stay optional, since they are chosen for the body and the skill. */
@@ -137,7 +137,8 @@ export function tierOf(path: Path, rank: number): string | null {
 /** daily timetable (minutes from midnight). Every corps has its own weekly pattern (Kor.minggu); weekends and holidays are shared. */
 export function scheduleFor(day: number, kor: Kor = 'ramd', o: PilihanJadual = {}): SchedItem[] {
   const wd = day % 7, minggu = Math.floor(day / 7), odd = day % 2 === 1, K = KOR[kor], tk = TEMPAT_KOR[kor];
-  const tidur: SchedItem = { id: 'tidur', place: 'berek', at: H(22, 30), dur: 0, label: 'Lampu padam: tidur di berek' };
+  const pegawai = o.path === 'pegawai';
+  const tidur: SchedItem = pegawai ? { id: 'tidur', place: 'rumah', at: H(22, 30), dur: 0, label: 'Lampu padam: tidur di kuarters pegawai' } : { id: 'tidur', place: 'berek', at: H(22, 30), dur: 0, label: 'Lampu padam: tidur di berek' };
   const makan = (id: string, at: number, label: string, dress?: string): SchedItem => ({ id, meal: true, place: 'dewan', at, dur: 30, label, dress });
   if (o.balik) return [{ ...tidur, place: 'rumah', label: 'Tidur (bercuti)' }];
   if (wd === 0 || o.cuti) { // rest day or public holiday: outing allowed
@@ -147,7 +148,7 @@ export function scheduleFor(day: number, kor: Kor = 'ramd', o: PilihanJadual = {
     return [
       { id: 'larian', act: 'larian', place: 'trek', at: H(6), dur: 30, label: 'Latihan fizikal: larian 2.4 km', dress: 'Baju PT' },
       makan('sarapan', H(7), 'Sarapan'),
-      { id: 'periksa', act: 'periksa', place: 'berek', at: H(8, 30), dur: 60, label: 'Pemeriksaan berek oleh SMR', dress: 'Celoreng No. 5' },
+      { id: 'periksa', act: 'periksa', place: pegawai ? 'kompeni' : 'berek', at: H(8, 30), dur: 60, label: pegawai ? 'Pemeriksaan kompeni oleh pegawai kanan' : 'Pemeriksaan berek oleh SMR', dress: 'Celoreng No. 5' },
       kor === 'aw' ? { id: 'menembak', act: 'menembak', place: 'sasar', at: H(10, 30), dur: 60, label: 'Latihan hujung minggu Wataniah: menembak', dress: 'Celoreng, topi keledar & vest' }
         : { id: 'kerjaam', chore: true, place: 'padang', at: H(10, 30), dur: 120, label: 'Kerja am: gotong-royong kawasan kem', dress: 'Baju kerja (No. 4)' },
       makan('tghari', H(12, 30), 'Makan tengah hari'),
