@@ -226,6 +226,8 @@ function today(): SchedItem[] {
       const tajuk = ['', 'Mesyuarat kepimpinan tertinggi ATM', 'Pengurusan dan kesiapsiagaan', 'Lawatan kerja ke kem', 'Hubungan diplomatik', 'Kebajikan dan sumber manusia'][wd];
       jadV.push({ id: `patj-${wd}-${s.day}`, chore: true, place: wd === 3 ? 'padang' : 'pejabat', at: 10 * 60, dur: 50, label: `${tajuk} (simulasi)` });
     }
+    // every Monday the camp receives new recruits: llp players, and Leftenan Muda for pegawai
+    if (wd === 1 && (s.path === 'llp' || (s.path === 'pegawai' && s.rank === 1))) jadV.push({ id: `terima-${s.day}`, chore: true, place: s.path === 'llp' ? 'padang' : 'pejabat', at: 8 * 60, dur: 40, label: 'Penerimaan anggota baru' });
     // an interruption every hour in working time, so the day is never empty
     if (((s.path === 'pegawai' && s.rank >= 2) || s.path === 'llp') && wd >= 1 && wd <= 5) {
       for (let h = 8; h <= 16; h++) jadV.push({ id: `gangguan-${s.day}-${h}`, chore: true, place: 'pejabat', at: h * 60 + 30, dur: 20, label: 'Gangguan: anggota datang melapor' });
@@ -675,6 +677,28 @@ function sceneGangguan(it: SchedItem): void {
   pejabatScene(it, 'Gangguan harian', `${g[0]}.`, g[1] as Stat, 2);
 }
 
+/** new recruits arrive at the camp: the player welcomes them and decides how they join the unit */
+const ANGGOTA_BARU = ['Hakimi bin Razak', 'Nabil a/l Suresh', 'Farhan bin Yusof', 'Chong Wei Jie'];
+function sceneTerima(it: SchedItem): void {
+  const s = save!, nm = RANKS[s.path][s.rank]?.name ?? '', baru = ANGGOTA_BARU[Math.floor(s.day / 7) % ANGGOTA_BARU.length];
+  const tambah = (st: Save) => {
+    if (st.squad.length >= 8) return;
+    st.squad.push({ name: baru, rank: 'Rekrut', moral: 60, cergas: 50, note: 'Anggota baru, baru tiba di kem' } as Save['squad'][number]);
+  };
+  sceneLangkah(it, [
+    { kicker: nm, tajuk: 'Penerimaan anggota baru', teks: `Anggota baru tiba di kem pagi ini. ${baru} dan rakan-rakannya berbaris di hadapan anda.`, pilihan: [
+      ['Ucap alu-aluan', 'Sambut mereka dengan ucapan ringkas.', st => { st.imej = Math.min(100, st.imej + 2); addStat(st, 'kepimpinan', 1); }, 'Anggota baru tersenyum. Imej +2, kepimpinan +1.', 1],
+      ['Terus beri taklimat ringkas', 'Terangkan peraturan kem dengan segera.', st => { addStat(st, 'disiplin', 1); }, 'Peraturan difahami. Disiplin +1.', 1],
+      ['Serah kepada sarjan', 'Biar sarjan uruskan penerimaan.', st => { addStat(st, 'kepimpinan', 1); }, 'Sarjan mengambil alih. Kepimpinan +1.'],
+    ] },
+    { kicker: nm, tajuk: 'Pembahagian anggota baru', teks: 'Anggota baru perlu dibahagikan ke dalam kumpulan. Keputusan ini akan menentukan siapa yang menjadi ahli pasukan anda.', pilihan: [
+      ['Tempatkan dalam pasukan anda', 'Anggota baru menyertai pasukan dan dipantau.', st => { tambah(st); addStat(st, 'kepimpinan', 1); }, `${baru} menyertai pasukan anda. Kepimpinan +1.`],
+      ['Kumpulkan mengikut kemahiran', 'Setiap orang diletak ikut kelebihan masing-masing.', st => { tambah(st); addStat(st, 'disiplin', 1); st.energy = Math.max(0, st.energy - 3); }, `${baru} disusun mengikut kemahiran. Disiplin +1.`],
+      ['Tangguh pembahagian', 'Biar mereka tinggal di berek buat masa ini.', st => { st.imej = Math.max(0, st.imej - 1); }, 'Anggota baru menunggu di berek. Imej -1.'],
+    ] },
+  ], 0);
+}
+
 /** the rank's own duty: the rank gives its instructions to the people under it */
 function sceneTugasPangkat(it: SchedItem): void {
   const s = save!, tg = TUGAS_PANGKAT[`${s.path}:${RANKS[s.path][s.rank]?.name}`];
@@ -1121,7 +1145,7 @@ function messNight(it: SchedItem): void {
 }
 
 /** scenes that open by themselves when their time comes, so the player does not have to walk to a place to find them */
-const SCENE_AUTO = /^(gangguan|peranan|kecemasan|perayaan|kereta|hormat|susulan|patj|tugas|denda-kawad|kawadp|mesyk|taklimat|lapangan|bomba|jpj|apm|hospital|pdrm|imigresen|perhutanan)-/;
+const SCENE_AUTO = /^(terima|gangguan|peranan|kecemasan|perayaan|kereta|hormat|susulan|patj|tugas|denda-kawad|kawadp|mesyk|taklimat|lapangan|bomba|jpj|apm|hospital|pdrm|imigresen|perhutanan)-/;
 const autoDone = new Set<string>();
 function autoScene(): void {
   const s = save!;
@@ -1148,6 +1172,7 @@ function chore(it: SchedItem): void {
   if (it.id.startsWith('patj-')) { scenePAT(it); return; }
   if (it.id.startsWith('tugas-')) { sceneTugasPangkat(it); return; }
   if (it.id.startsWith('gangguan-')) { sceneGangguan(it); return; }
+  if (it.id.startsWith('terima-')) { sceneTerima(it); return; }
   if (it.id.startsWith('denda-kawad-')) { sceneDendaKawad(it); return; }
   if (it.id.startsWith('kawadp-')) { sceneKawadPlatun(it); return; }
   if (it.id.startsWith('mesyk-')) { sceneMesyuarat(it); return; }
