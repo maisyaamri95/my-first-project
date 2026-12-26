@@ -2704,6 +2704,7 @@ pasangHaptik();
   startAct: (id: string) => { const it = today().find(i => i.act === id) ?? { id, act: id as ActId, place: 'padang', at: save!.time, dur: 30, label: id } as SchedItem; startAct(it); },
   openSquad, takeCourse,
   fireEvent: (k: string, arg = 0) => fireEvent({ kind: k as DayEvent['kind'], at: save!.time, arg }), get evt() { return evt; }, chooseAct: (id: string) => { const it = today().find(i => i.act === id); if (it) chooseAct(it); },
+  today: () => today().map(i => ({ id: i.id, at: i.at, label: i.label, act: i.act ?? null, chore: !!i.chore })),
   setTime: (m: number) => { save!.time = m; }, closeModal, endDay, newGame: (n: string, p: Path, k: Kor = 'ramd', g: 'L' | 'P' = 'L') => { save = newSave(n, p, 1, k); save.gender = g; startGame(false); },
   setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; },
   vehicles, town, enterVehicle, exitVehicle, get driving() { return driving; }, get mission() { return mission; }, startMission: (id: string) => startMission(MISSIONS.find(m => m.id === id)!), openHQ, openCareer, openOps,
