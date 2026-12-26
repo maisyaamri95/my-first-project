@@ -1,4 +1,5 @@
 import './ui/ui.css';
+import { pasangHaptik } from './ui/Haptik';
 import './ui/babak.css';
 import {
   ACESFilmicToneMapping, HalfFloatType, PCFShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, Vector2, Vector3,
@@ -1958,6 +1959,7 @@ function frame(now: number): void {
 }
 
 // debug handle for tests
+pasangHaptik();
 (window as unknown as { askar: unknown }).askar = {
   scene, camera, camp, get player() { return player; }, get save() { return save; }, npcs, input, sfx,
   get mode() { return mode; }, get act() { return act; },
