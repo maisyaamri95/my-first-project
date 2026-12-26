@@ -1104,6 +1104,19 @@ function messNight(it: SchedItem): void {
   show();
 }
 
+/** scenes that open by themselves when their time comes, so the player does not have to walk to a place to find them */
+const SCENE_AUTO = /^(peranan|kecemasan|perayaan|kereta|hormat|susulan|patj|tugas|denda-kawad|kawadp|mesyk|taklimat|lapangan|bomba|jpj|apm|hospital|pdrm|imigresen|perhutanan)-/;
+const autoDone = new Set<string>();
+function autoScene(): void {
+  const s = save!;
+  for (const it of today()) {
+    if (!SCENE_AUTO.test(it.id) || s.done.includes(it.id)) continue;
+    if (s.time < it.at || s.time > it.at + WINDOW_AFTER) continue;
+    const key = `${s.day}|${it.id}`;
+    if (autoDone.has(key)) continue;
+    autoDone.add(key); chore(it); return;
+  }
+}
 function chore(it: SchedItem): void {
   if (it.id.startsWith('pandu-')) { pemanduChore(it); return; }
   if (it.id.startsWith('arahan-')) { jeneralArahan(it); return; }
@@ -2549,7 +2562,7 @@ function frame(now: number): void {
   const officersOn = !!s && s.time > 7 * 60 && s.time < 18 * 60 + 20 && s.day % 7 !== 0;
   if (!bbk) {
   if (mode !== 'act' || (act?.id !== 'kawad' && act?.id !== 'larian')) npcs.update(dt, world, dayInfo.night > 0.6 && (s?.time ?? 0) > 21 * 60 + 30, officersOn);
-  if (s && mode === 'free' && !modalOpen) { updateSalutes(dt, officersOn && !driving); if (!driving && !evt) updateChatter(dt); }
+  if (s && mode === 'free' && !modalOpen) { updateSalutes(dt, officersOn && !driving); if (!driving && !evt) updateChatter(dt); if (!driving && !evt) autoScene(); }
   town.update(dt, dayInfo.night, driving ? { x: driving.x, z: driving.z, r: driving.spec.len } : { x: player.pos.x, z: player.pos.z, r: 0.6 }, camera.position, basah.value, fog.far);
   if (s) town.warga.update(dt, clock, player.pos.x, player.pos.z, s.time, s.day % 7, camp.cuaca.hujan, '', mode === 'free' && player.pos.x < 300);
   rkat.update(dt, player.pos);
