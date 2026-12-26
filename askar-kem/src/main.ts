@@ -208,6 +208,12 @@ function today(): SchedItem[] {
       if (s.day % 6 === 4) jadV.push({ id: `apm-${s.day}`, chore: true, place: 'padang', at: 15 * 60 + 30, dur: 40, label: 'Latihan bersama APM kawasan kem (belum disahkan)' });
     }
     if (s.path === 'pegawai' && s.rank >= 2 && wd !== 0 && wd !== 6 && s.day % 7 === 5) jadV.push({ id: `hospital-${s.day}`, chore: true, place: 'dewan', at: 11 * 60, dur: 40, label: 'Lawatan ke Hospital Tentera berdekatan (belum disahkan)' });
+    // rank-specific drill and meetings: each post gets its own scene
+    if (s.path === 'llp' || (s.path === 'pegawai' && s.rank <= 3)) {
+      if (wd !== 0 && wd !== 6 && s.day % 2 === 1) jadV.push({ id: `kawadp-${s.day}`, chore: true, place: 'padang', at: 7 * 60 + 30, dur: 40, label: 'Latihan kawad platun di padang kawad' });
+    }
+    if (s.path === 'pegawai' && s.rank >= 3 && s.rank <= 5 && wd !== 0 && wd !== 6 && s.day % 3 === 0) jadV.push({ id: `mesyk-${s.day}`, chore: true, place: 'pejabat', at: 14 * 60, dur: 35, label: 'Mesyuarat bersama komander kompeni dan platun' });
+    if (s.path === 'pegawai' && s.rank >= 7 && wd !== 0 && wd !== 6 && s.day % 4 === 1) jadV.push({ id: `taklimat-${s.day}`, chore: true, place: 'pejabat', at: 9 * 60 + 30, dur: 40, label: 'Taklimat kepada pegawai markas briged' });
     if (c?.nama) jadV.push({ id: `perayaan-${s.day}`, chore: true, place: 'padang', at: 19 * 60, dur: 60, label: `Sambutan ${c.nama}` }); }
   return jadV;
 }
@@ -416,6 +422,33 @@ function sceneAgensi(it: SchedItem): void {
   };
   const [tajuk, teks, pilihan] = cerita[k];
   sceneTerpilih(it, tajuk, 'Kerjasama agensi · belum disahkan', teks, pilihan);
+}
+
+/** platoon drill: the officer or senior NCO takes the squad through the drill square */
+function sceneKawadPlatun(it: SchedItem): void {
+  sceneTerpilih(it, 'Latihan kawad platun', 'Latihan', 'Platun berkumpul di padang kawad. Pergerakan kawad belum rapi dan sebahagian anggota masih keliru dengan arahan.', [
+    ['Ulang arahan satu persatu', 'Perlahan dan jelas, sehingga semua faham.', st => { addStat(st, 'kepimpinan', 1); st.energy = Math.max(0, st.energy - 6); }, 'Platun mula bergerak dengan betul. Kepimpinan +1.'],
+    ['Teruskan dengan kadar biasa', 'Pergerakan dipercepatkan supaya cepat siap.', st => { addStat(st, 'disiplin', 1); st.imej = Math.max(0, st.imej - 1); }, 'Beberapa anggota ketinggalan. Disiplin +1, imej -1.'],
+    ['Minta sarjan latih pergerakan', 'Serahkan latihan kepada sarjan dan pantau dari jauh.', st => { addStat(st, 'kepimpinan', 1); st.energy = Math.min(100, st.energy + 3); }, 'Sarjan memimpin dengan baik. Kepimpinan +1.'],
+  ]);
+}
+
+/** a meeting with the company commander and platoon leaders on the day's problems */
+function sceneMesyuarat(it: SchedItem): void {
+  sceneTerpilih(it, 'Mesyuarat komander dan ketua platun', 'Pentadbiran', 'Ketua platun membawa tiga isu: peralatan rosak, cuti yang bertindih dan kehadiran rendah untuk latihan malam.', [
+    ['Lulus cuti dengan syarat', 'Benarkan cuti asalkan ada pengganti tugas jaga.', st => { addStat(st, 'kepimpinan', 1); st.imej = Math.min(100, st.imej + 1); }, 'Keputusan diterima baik. Kepimpinan +1, imej +1.'],
+    ['Tangguh semua keputusan', 'Minta laporan lengkap dahulu.', st => { addStat(st, 'disiplin', 1); }, 'Laporan lengkap dijanjikan minggu depan. Disiplin +1.'],
+    ['Beri tanggungjawab kepada ketua platun', 'Setiap ketua platun uruskan isunya sendiri.', st => { addStat(st, 'kepimpinan', 2); st.energy = Math.max(0, st.energy - 4); }, 'Isu diselesaikan dengan cepat. Kepimpinan +2.'],
+  ]);
+}
+
+/** a briefing for the brigade staff: the commander sets the week's priority */
+function sceneTaklimat(it: SchedItem): void {
+  sceneTerpilih(it, 'Taklimat pegawai markas briged', 'Pentadbiran', 'Pegawai markas menunggu arahan minggu ini. Latihan lapangan, belanjawan dan kebajikan anggota semuanya perlu diputuskan.', [
+    ['Utamakan latihan lapangan', 'Tambah dua sesi latihan di hutan latihan minggu ini.', st => { addStat(st, 'disiplin', 2); st.energy = Math.max(0, st.energy - 8); }, 'Jadual latihan diubah. Disiplin +2.'],
+    ['Utamakan kebajikan anggota', 'Peruntukkan masa untuk cuti dan kemudahan asrama.', st => { st.imej = Math.min(100, st.imej + 3); }, 'Anggota berterima kasih. Imej +3.'],
+    ['Teruskan jadual sedia ada', 'Tiada perubahan kepada jadual.', st => { addStat(st, 'kepimpinan', 1); }, 'Jadual kekal. Kepimpinan +1.'],
+  ]);
 }
 
 /** a call from the operations room: a flood at a village near the camp, and what the officer does with the unit */
@@ -863,6 +896,9 @@ function chore(it: SchedItem): void {
   if (it.id.startsWith('kereta-')) { sceneKereta(it); return; }
   if (it.id.startsWith('hormat-')) { sceneHormat(it); return; }
   if (it.id.startsWith('denda-kawad-')) { sceneDendaKawad(it); return; }
+  if (it.id.startsWith('kawadp-')) { sceneKawadPlatun(it); return; }
+  if (it.id.startsWith('mesyk-')) { sceneMesyuarat(it); return; }
+  if (it.id.startsWith('taklimat-')) { sceneTaklimat(it); return; }
   if (it.id.startsWith('bomba-') || it.id.startsWith('jpj-') || it.id.startsWith('apm-') || it.id.startsWith('hospital-')) { sceneAgensi(it); return; }
   if (it.id.startsWith('agensi-') || it.id.startsWith('rasmi-')) { jeneralAcara(it); return; }
   const s = save!;
