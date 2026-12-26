@@ -49,6 +49,21 @@ async function loadModelsFrom(files: Record<string, string>, progress: (k: numbe
   }));
 }
 
+let setMuat: Promise<void> | null = null, setSiap = false;
+/** true once the models only scene sets use are in memory */
+export const setSiapKah = (): boolean => setSiap;
+/** loads the set-only models once (retried if it fails); the first scene waits for it */
+export function muatSet(): Promise<void> {
+  if (!setMuat) setMuat = (async () => {
+    try {
+      const data = await import('./ModelData');
+      const files = Object.fromEntries(await Promise.all(Object.entries(data.MODEL_SET).map(async ([k, f]) => [k, await f()] as const)));
+      await loadModelsFrom(files, () => { /* quiet: the scene shows its own notice */ }); setSiap = true;
+    } catch (e) { setMuat = null; throw e; }
+  })();
+  return setMuat;
+}
+
 /** a fresh copy (geometry shared). paint = colour of the `cat` parts */
 export function model(id: ModelId, paint = 0xb3221c): Group {
   const src = store.get(id); if (!src) throw new Error('model ' + id);

@@ -10,7 +10,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
-import { loadModels } from './world/Models';
+import { loadModels, muatSet, setSiapKah } from './world/Models';
 import { PRESET, bilaMutu, grafik, setMutu, type Mutu } from './core/Grafik';
 import { basah } from './world/Bahan';
 import { buildCamp, PLACES, RANGE, TRACK, surfaceAt } from './world/Camp';
@@ -359,6 +359,8 @@ function mainBabak(id: string, o: { minit?: number; item?: string; selesai?: (sk
 }
 function startAct(it: SchedItem): void {
   if (!it.act) return;
+  // a scene needs its set models; fetch them first, then start the same item again
+  if (it.act === 'babak' && !setSiapKah()) { toast('Memuatkan set…'); muatSet().then(() => startAct(it), () => toast('Set gagal dimuat, cuba semula')); return; }
   const s = save!;
   const late = s.time > it.at + LATE_AFTER;
   if (late) { addStat(s, 'disiplin', -2); sfx.talk('r_lambat', 1, true); toast(`Lewat ${Math.round(s.time - it.at)} minit! Disiplin -2`); }
@@ -1968,11 +1970,11 @@ function frame(now: number): void {
   doSalute, get salutePrompt() { return salutePrompt; }, get cer() { return cer; }, openSchedule, openFile,
   findAction: () => action?.text, Soldier, bukaDirektori, BABAK, babak: mainBabak, H: () => H(save!), hos,
   /** run a scene to the end without a player; returns its result (used by the tests) */
-  ujiBabak(id: string, cabang = 0) { if (modalOpen) closeModal(); mainBabak(id); const b = act as Babak; b.uji = b.auto = true; b.d.ujiCabang = cabang; let r: Result | null = null, n = 0; while (!r && n++ < 6000) r = b.update(0.05); if (!r) throw new Error(`babak ${id} tidak tamat (${(b as unknown as { i: number }).i})`); finishAct(r); closeModal(); return { score: r.score, n, lines: r.lines.length }; },
+  async ujiBabak(id: string, cabang = 0) { await muatSet(); if (modalOpen) closeModal(); mainBabak(id); const b = act as Babak; b.uji = b.auto = true; b.d.ujiCabang = cabang; let r: Result | null = null, n = 0; while (!r && n++ < 6000) r = b.update(0.05); if (!r) throw new Error(`babak ${id} tidak tamat (${(b as unknown as { i: number }).i})`); finishAct(r); closeModal(); return { score: r.score, n, lines: r.lines.length }; },
 };
 
 Object.assign(hos, {
-  babak: mainBabak, sfx, modal: openModal, tutup: closeModal, toast, tulis: () => { if (save) { writeSave(save); renderHud(); } },
+  babak: mainBabak, muatSet, sfx, modal: openModal, tutup: closeModal, toast, tulis: () => { if (save) { writeSave(save); renderHud(); } },
   bebas: () => mode !== 'free' ? 'Selesaikan aktiviti sekarang dahulu.' : driving ? 'Turun dari kenderaan dahulu.' : mission ? 'Selesaikan tugasan dahulu.' : null,
 });
 Object.defineProperty(hos, 'save', { get: () => save! });
