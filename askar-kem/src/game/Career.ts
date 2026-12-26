@@ -126,6 +126,31 @@ export const PERANAN: Record<string, { label: string; teks: string; stat: 'disip
     { label: 'Belanjawan dan tandatangan', teks: 'Semak anggaran belanjawan, peruntukan dan pesanan tugas. Tandatangan dokumen yang memerlukan kuasa markas.', stat: 'kepimpinan', tenaga: 7, tempat: 'pejabat' },
     { label: 'Arahan kepada batalion', teks: 'Keluarkan arahan kepada komander batalion. Tetapkan keutamaan latihan dan semak balasan mereka.', stat: 'kepimpinan', tenaga: 8, tempat: 'pejabat' },
   ],
+  'jen-pat': [
+    { label: 'Di pejabat: terima laporan tiga perkhidmatan', teks: 'Laporan kesiapsiagaan dari TDM, TLDM dan TUDM sampai ke meja anda. Pilih sama ada anda bertindak segera atau minta penjelasan.', stat: 'kepimpinan', tenaga: 7, tempat: 'pejabat', scene: true },
+    { label: 'Taklimat kepada Kementerian Pertahanan', teks: 'Terangkan keutamaan ATM dan keperluan belanjawan kepada pegawai kementerian. Jawab soalan dengan tepat.', stat: 'kepimpinan', tenaga: 8, tempat: 'pejabat' },
+    { label: 'Semak kesiapsiagaan sempadan', teks: 'Dengar laporan komander sempadan. Tetapkan keutamaan rondaan dan sokongan udara serta laut.', stat: 'disiplin', tenaga: 7, tempat: 'pejabat' },
+    { label: 'Tandatangan arahan operasi', teks: 'Semak dan tandatangani arahan operasi sebelum dihantar kepada komander. Pastikan butirannya betul.', stat: 'kepimpinan', tenaga: 6, tempat: 'pejabat' },
+    { label: 'Taklimat kepada panglima perkhidmatan', teks: 'Bincang strategi bersama Panglima TDM, TLDM dan TUDM. Tetapkan pembahagian sumber.', stat: 'kepimpinan', tenaga: 8, tempat: 'pejabat' },
+  ],
+  'jen-panglima': [
+    { label: 'Di pejabat: terima komander', teks: 'Komander batalion atau kompeni datang melapor. Dengar laporan mereka dan beri keputusan.', stat: 'kepimpinan', tenaga: 6, tempat: 'pejabat', scene: true },
+    { label: 'Semak perancangan latihan briged', teks: 'Lihat jadual latihan minggu hadapan dan pastikan tiada unit bertindih.', stat: 'kepimpinan', tenaga: 6, tempat: 'pejabat' },
+    { label: 'Lawatan latihan lapangan', teks: 'Pergi ke padang atau hutan latihan. Lihat sendiri kesediaan anggota dan tegur bila perlu.', stat: 'disiplin', tenaga: 8, tempat: 'padang' },
+    { label: 'Mesyuarat dengan komander unit', teks: 'Bincang masalah bekalan, kebajikan dan disiplin bersama komander batalion.', stat: 'kepimpinan', tenaga: 6, tempat: 'pejabat' },
+  ],
+  'komander-kompeni': [
+    { label: 'Mesyuarat ketua platun', teks: 'Dengar laporan setiap ketua platun. Tetapkan keutamaan latihan dan tugas jaga minggu ini.', stat: 'kepimpinan', tenaga: 6, tempat: 'pejabat' },
+    { label: 'Pemeriksaan kompeni', teks: 'Berjalan di hadapan barisan kompeni. Periksa pakaian, senjata dan kesediaan anggota.', stat: 'disiplin', tenaga: 7, tempat: 'kompeni' },
+    { label: 'Di pejabat: terima anggota', teks: 'Anggota datang melapor kepada anda. Dengar masalah dan beri keputusan.', stat: 'kepimpinan', tenaga: 5, tempat: 'pejabat', scene: true },
+    { label: 'Hantar laporan kepada batalion', teks: 'Susun laporan harian kompeni: kehadiran, kecederaan, peralatan rosak dan latihan yang dibuat.', stat: 'kepimpinan', tenaga: 4, tempat: 'pejabat' },
+  ],
+  'komander-batalion': [
+    { label: 'Mesyuarat komander kompeni', teks: 'Pengerusikan mesyuarat komander kompeni. Selaraskan latihan dan tugas antara kompeni.', stat: 'kepimpinan', tenaga: 7, tempat: 'pejabat' },
+    { label: 'Di pejabat: terima komander kompeni', teks: 'Komander kompeni melapor kepada anda. Dengar masalah dan beri arahan.', stat: 'kepimpinan', tenaga: 6, tempat: 'pejabat', scene: true },
+    { label: 'Lawatan latihan batalion', teks: 'Pergi ke lapangan latihan batalion. Lihat sendiri latihan setiap kompeni.', stat: 'disiplin', tenaga: 8, tempat: 'padang' },
+    { label: 'Laporan batalion kepada briged', teks: 'Sediakan laporan kesiapsiagaan batalion untuk Panglima Briged.', stat: 'kepimpinan', tenaga: 5, tempat: 'pejabat' },
+  ],
   kerani: [
     { label: 'Daftar kehadiran anggota', teks: 'Rekod kehadiran setiap anggota kompeni ke dalam daftar. Semak yang tiada rekod.', stat: 'disiplin', tenaga: 4, tempat: 'pejabat' },
     { label: 'Rekod inventori', teks: 'Kemas kini senarai peralatan dan pakaian yang dikeluarkan dan dipulangkan.', stat: 'disiplin', tenaga: 4, tempat: 'pejabat' },
@@ -160,6 +185,13 @@ export const PERANAN: Record<string, { label: string; teks: string; stat: 'disip
   ],
 };
 
+/** the duty tier of a post where it has its own duties (komander kompeni, komander batalion), else the rank's tier */
+export function tierJawatan(path: Path, rank: number): string | null {
+  if (path === 'pegawai' && rank === 4) return 'komander-kompeni';
+  if (path === 'pegawai' && rank === 5) return 'komander-batalion';
+  return tierOf(path, rank);
+}
+
 /** the duty tier of a rank: null for the rank and file who train as usual, and for generals who have their own day */
 export function tierOf(path: Path, rank: number): string | null {
   if (path === 'pegawai') return rank >= 2 && rank <= 3 ? 'pegawai-muda' : rank >= 4 && rank <= 5 ? 'pegawai-kanan' : rank === 6 ? 'pegawai-markas' : null;
@@ -192,7 +224,7 @@ export function scheduleFor(day: number, kor: Kor = 'ramd', o: PilihanJadual = {
   const isi = (c: string, i: number): SchedItem => {
     const at = slot[i];
     const tier = o.jawatan ?? o.tier, duti = tier ? PERANAN[tier] : undefined;
-    if (duti && !'KPSNCLHGUX'.includes(c)) { const d = duti[(wd + i) % duti.length]; return { id: `peranan-${tier}-${(wd + i) % duti.length}`, chore: true, place: d.tempat, at, dur: 50, label: d.label }; }
+    if (duti && !'KPSNCLHGUX'.includes(c)) { const d = duti[(wd + i) % duti.length]; return { id: `peranan-${tier}-${(wd + i) % duti.length}#${day}`, chore: true, place: d.tempat, at, dur: 50, label: d.label }; }
     switch (c) {
       case 'K': return { id: 'kawad', act: 'kawad', place: 'padang', at, dur: 60, label: 'Kawad kaki', dress: CEL };
       case 'P': return { id: 'panji', act: 'panji', place: 'padang', at, dur: 90, label: 'Istiadat Perarakan Panji-Panji', dress: 'Pakaian Istiadat No. 3, beret & senapang' };

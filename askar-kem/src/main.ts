@@ -24,7 +24,7 @@ import {
   KOR_TDM, REJIMEN, PASUKAN, beretOf, cabangOf, STUDIES, unitOf, dayName, isFriday, addStat, onSaveWrite, VISI, MISI, NILAI, COURSES, RANK_COURSE, POSTINGS, clearSave, fmtClock, fmtTime, loadSave, newSave, nextRank, promoScore, rankOf, scheduleFor, writeSave,
   setGender, honify,
 } from './game/Career';
-import { pangkatPermulaan, makeSquad, elaunPangkat, gelaran, anugerahPangkat, PERANAN, tierOf, setSapaan, lepasiKursus, JAWATAN } from './game/Career';
+import { pangkatPermulaan, makeSquad, elaunPangkat, gelaran, anugerahPangkat, PERANAN, tierOf, tierJawatan, setSapaan, lepasiKursus, JAWATAN } from './game/Career';
 import type { Activity, Ctx, Result } from './game/Activity';
 import { hos, tanya } from './ui/Hos';
 import { bukaDirektori } from './ui/Direktori';
@@ -184,7 +184,7 @@ let jadK = '', jadV: SchedItem[] = [];
 function today(): SchedItem[] {
   const s = save!, h = H(s), t = tarikh(s.day, h.tahun), c = cutiPada(t.k, h.negeri).find(x => x.am), balik = sedangCuti(s), k = [s.day, s.kor, h.tahun, h.negeri, balik, s.done.length > 40, s.path, s.rank].join();
   if (k !== jadK) { jadK = k; // scenes not written yet are left out of the timetable, so no day can stop on a missing scene
-    jadV = scheduleFor(s.day, s.kor, { cuti: c?.nama, balik, tier: tierOf(s.path, s.rank) ?? undefined, path: s.path, jawatan: ['kerani', 'guru', 'jurulatih'].includes(s.posting?.id ?? '') ? s.posting!.id : undefined }).filter(i => i.act !== 'babak' || !!BABAK[i.babak ?? '']);
+    jadV = scheduleFor(s.day, s.kor, { cuti: c?.nama, balik, tier: tierJawatan(s.path, s.rank) ?? undefined, path: s.path, jawatan: ['kerani', 'guru', 'jurulatih'].includes(s.posting?.id ?? '') ? s.posting!.id : undefined }).filter(i => i.act !== 'babak' || !!BABAK[i.babak ?? '']);
     // generals no longer drill: only the classes, ceremonies and chaplaincy stay on their timetable
     if (s.path === 'pegawai' && s.rank >= RANKS.pegawai.findIndex(r => r.name === 'Brigedier Jeneral'))
       jadV = jadV.filter(i => i.act ? JENERAL_ACT.has(i.act) : i.id !== 'kerjaam');
@@ -212,6 +212,8 @@ function pemanduItems(s: Save): SchedItem[] {
     const pantau = (at: number) => tugas('pantau', at, 'kompeni', 30, 'Pantau anak buah dan tugas mereka');
     const agensi = (at: number) => tugas('agensi', at, 'pintu', 60, 'Lawatan PDRM dan agensi lain');
     const rasmi = (at: number) => tugas('rasmi', at, 'padang', 40, 'Hadir perasmian');
+    const jk = RANKS.pegawai[s.rank]?.name === 'Jeneral' ? 'jen-pat' : 'jen-panglima', jl = PERANAN[jk], pr = (at: number, n: number): SchedItem => ({ id: `peranan-${jk}-${(d + n) % jl.length}#${d}`, chore: true, place: jl[(d + n) % jl.length].tempat, at, dur: 45, label: jl[(d + n) % jl.length].label });
+    out.push(pr(15 * 60 + 30, 0));
     out.push(...(k === 0 ? [pantau(8 * 60), cadang(10 * 60), arah(11 * 60), agensi(14 * 60 + 30)]
       : k === 1 ? [pantau(8 * 60), arah(9 * 60 + 30), lawat(11 * 60), rasmi(16 * 60)]
       : [mesy(10 * 60), cadang(13 * 60), agensi(15 * 60), pantau(16 * 60 + 30)]));
@@ -312,7 +314,7 @@ function jeneralPantau(it: SchedItem): void {
 /** a duty for the rank: the role of the day, with its effect on discipline or leadership */
 function perananChore(it: SchedItem): void {
   const s = save!;
-  const cut = it.id.lastIndexOf('-'), tier = it.id.slice('peranan-'.length, cut), idx = Number(it.id.slice(cut + 1));
+  const base = it.id.split('#')[0], cut = base.lastIndexOf('-'), tier = base.slice('peranan-'.length, cut), idx = Number(base.slice(cut + 1));
   const d = PERANAN[tier][idx];
   if (d.scene) { pejabatScene(it, d.label, d.teks, d.stat, d.tenaga); return; }
   s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
