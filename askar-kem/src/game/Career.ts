@@ -367,7 +367,8 @@ export function setSapaan(path: Path, rank: number, g: 'L' | 'P' | undefined): v
   if (path === 'pegawai') SAPAAN = rank >= 7 ? `${tt} ${nama}` : tt;
   else SAPAAN = rank >= 3 ? nama : tt;
 }
-export const honify = (t: string): string => t.replace(/\{tuan\}|\{Tuan\}/g, SAPAAN);
+/** every address to the player: the {tuan} placeholder, and the bare word tuan in older dialogue (not the title Tuan Yang di-Pertuan) */
+export const honify = (t: string): string => t.replace(/\{tuan\}|\{Tuan\}|\btuan\b(?!\s+Yang)/gi, SAPAAN);
 
 export function newSave(name: string, path: Path, skin: number, kor: Kor = 'ramd'): Save {
   const base = path === 'pegawai' ? 32 : 30;

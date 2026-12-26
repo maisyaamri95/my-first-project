@@ -1,6 +1,7 @@
 import { Group, Vector3 } from 'three';
 import { Activity, Ctx, Result, clamp, el, padBtn } from '../Activity';
 import { Soldier, SKINS } from '../../player/Soldier';
+import { honify } from '../Career';
 import { sedan } from '../../world/Town';
 
 // Lawatan Panglima: a guard of honour for the visiting commander. Stand still, salute on
@@ -190,7 +191,7 @@ export class PanglimaAct implements Activity {
     const q = this.qs[this.qi];
     this.box.querySelectorAll<HTMLButtonElement>('[data-k]').forEach((b, j) => { b.disabled = true; if (j === q.ok) b.classList.add('ok'); else if (j === k) b.classList.add('no'); });
     const why = this.box.querySelector('.why') as HTMLElement; why.hidden = false;
-    why.textContent = (k === q.ok ? 'Panglima tersenyum. ' : 'Panglima mengerutkan dahi. ') + q.why;
+    why.textContent = honify((k === q.ok ? 'Panglima tersenyum. ' : 'Panglima mengerutkan dahi. ') + q.why);
     if (k === q.ok) { this.right++; this.c.sfx.ok(); } else this.c.sfx.bad();
     this.waitT = 2.8;
   }
