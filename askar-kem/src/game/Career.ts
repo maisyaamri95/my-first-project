@@ -302,6 +302,7 @@ export interface Save {
   late: number;           // warnings this rank
   owned: string[];
   medals: string[];
+  janji?: string[];      // permintaan dan janji yang perlu disusuli (contoh: 'polis-sekatan')
   lastEval: number;       // day of last promotion board
   log: { day: number; text: string }[];
   best: Partial<Record<ActId, number>>;

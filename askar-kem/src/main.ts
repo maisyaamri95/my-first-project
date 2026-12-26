@@ -182,7 +182,7 @@ const ctx = (): Ctx => ({
 let jadK = '', jadV: SchedItem[] = [];
 /** today's timetable: depends on the corps, the calendar of the chosen state and approved leave */
 function today(): SchedItem[] {
-  const s = save!, h = H(s), t = tarikh(s.day, h.tahun), c = cutiPada(t.k, h.negeri).find(x => x.am), balik = sedangCuti(s), k = [s.day, s.kor, h.tahun, h.negeri, balik, s.done.length > 40, s.path, s.rank].join();
+  const s = save!, h = H(s), t = tarikh(s.day, h.tahun), c = cutiPada(t.k, h.negeri).find(x => x.am), balik = sedangCuti(s), k = [s.day, s.kor, h.tahun, h.negeri, balik, s.done.length > 40, s.path, s.rank, (s.janji ?? []).join('+')].join();
   if (k !== jadK) { jadK = k; // scenes not written yet are left out of the timetable, so no day can stop on a missing scene
     jadV = scheduleFor(s.day, s.kor, { cuti: c?.nama, balik, tier: tierJawatan(s.path, s.rank) ?? undefined, path: s.path, jawatan: ['kerani', 'guru', 'jurulatih'].includes(s.posting?.id ?? '') ? s.posting!.id : undefined }).filter(i => i.act !== 'babak' || !!BABAK[i.babak ?? '']);
     // generals no longer drill: only the classes, ceremonies and chaplaincy stay on their timetable
@@ -218,6 +218,8 @@ function today(): SchedItem[] {
     if (s.path === 'pegawai' && s.rank >= 7 && wd !== 0 && wd !== 6 && s.day % 4 === 1) jadV.push({ id: `taklimat-${s.day}`, chore: true, place: 'pejabat', at: 9 * 60 + 30, dur: 40, label: 'Taklimat kepada pegawai markas briged' });
     if (s.path === 'pegawai' && (s.rank === 3 || s.rank === 2) && wd !== 0 && wd !== 6 && s.day % 4 === 2) jadV.push({ id: `lapangan-${s.day}`, chore: true, place: 'trek', at: 13 * 60, dur: 40, label: 'Pemeriksaan latihan lapangan di trek' });
     if (s.path === 'pegawai' && s.rank >= 9 && wd === 3 && s.day % 7 === 3) jadV.push({ id: `sidang-${s.day}`, chore: true, place: 'pejabat', at: 10 * 60, dur: 50, label: 'Sidang Majlis Tertinggi ATM' });
+    // follow-up items for promises made in earlier scenes
+    if (wd !== 0 && wd !== 6) for (const j of s.janji ?? []) jadV.push({ id: `susulan-${j}`, chore: true, place: 'pejabat', at: 9 * 60, dur: 30, label: j === 'polis-sekatan' ? 'Tindakan susulan: permintaan balai polis' : 'Tindakan susulan: jambatan kampung' });
     if (c?.nama) jadV.push({ id: `perayaan-${s.day}`, chore: true, place: 'padang', at: 19 * 60, dur: 60, label: `Sambutan ${c.nama}` }); }
   return jadV;
 }
@@ -372,22 +374,83 @@ function sceneTerpilih(it: SchedItem, tajuk: string, kicker: string, teks: strin
   });
 }
 
+/** a promise made in a scene: it comes back as a follow-up item on the timetable */
+function janjiTambah(st: Save, id: string): void { st.janji = [...(st.janji ?? []).filter(x => x !== id), id]; }
+
+type Langkah = { kicker: string; tajuk: string; teks: string; pilihan: [string, string, (st: Save) => void, string, number?][] };
+/** a scene with several steps: a choice can lead to the next step; the last step ends the activity */
+function sceneLangkah(it: SchedItem, langkah: Langkah[], mula: number, selesai?: (st: Save) => void): void {
+  const tunjuk = (i: number): void => {
+    const L = langkah[i];
+    openModal(`<small class="kicker">${L.kicker}</small><h2>${L.tajuk}</h2>
+      <p>${L.teks}</p>
+      <div class="opts">${L.pilihan.map((p, k) => `<button data-k="${k}"><b>${p[0]}</b><small>${p[1]}</small></button>`).join('')}</div>`, root => {
+      root.querySelectorAll<HTMLButtonElement>('[data-k]').forEach(b => b.onclick = () => {
+        const p = L.pilihan[Number(b.dataset.k)], st = save!;
+        p[2](st); toast(p[3]);
+        if (p[4] !== undefined) { writeSave(st); renderHud(); tunjuk(p[4]); return; }
+        selesai?.(st); st.done.push(it.id); st.time = Math.max(st.time, it.at) + it.dur;
+        writeSave(st); renderHud(); closeModal(); sfx.ok();
+      });
+    });
+  };
+  tunjuk(mula);
+}
+
+/** follow-up scenes for promises: each one ends by removing its promise */
+const SUSULAN: Record<string, Langkah[]> = {
+  'polis-sekatan': [{ kicker: 'Susulan · balai polis', tajuk: 'Permintaan sekatan jalan', teks: 'Ketua balai polis menghantar surat meminta anggota membantu sekatan jalan malam ini.', pilihan: [
+    ['Hantar 10 anggota', 'Bantuan penuh.', st => { addStat(st, 'disiplin', 1); st.energy = Math.max(0, st.energy - 8); }, 'Sekatan berjalan lancar. Disiplin +1, tenaga -8.'],
+    ['Hantar 4 anggota', 'Bantuan separa.', st => { st.imej = Math.max(0, st.imej - 1); }, 'Ketua balai kurang berpuas hati. Imej -1.'],
+    ['Tangguhkan', 'Tidak dapat membantu minggu ini.', st => { st.imej = Math.max(0, st.imej - 2); }, 'Permintaan ditangguh. Imej -2.'],
+  ] }],
+  'kampung-bantuan': [{ kicker: 'Susulan · kampung', tajuk: 'Jambatan kayu di kampung', teks: 'Penduduk yang melambai minggu lepas datang semula. Jambatan kayu makin rosak dan kanak-kanak sudah mula melintas.', pilihan: [
+    ['Arah pasukan kejuruteraan', 'Hantar sapper membaiki jambatan.', st => { addStat(st, 'kepimpinan', 2); st.imej = Math.min(100, st.imej + 3); }, 'Jambatan dibaiki. Kepimpinan +2, imej +3.'],
+    ['Beri bahan binaan sahaja', 'Serah papan dan paku, biar penduduk buat sendiri.', st => { st.imej = Math.min(100, st.imej + 1); st.money = Math.max(0, st.money - 40); }, 'Penduduk berterima kasih. Imej +1, RM40.'],
+    ['Tangguhkan', 'Belum ada peruntukan.', st => { st.imej = Math.max(0, st.imej - 2); }, 'Penduduk kecewa. Imej -2.'],
+  ] }],
+};
+function sceneSusulan(it: SchedItem): void {
+  const j = it.id.slice('susulan-'.length), L = SUSULAN[j];
+  if (!L) return;
+  sceneLangkah(it, L, 0, st => { st.janji = (st.janji ?? []).filter(x => x !== j); });
+}
+
 /** a ride to the office with a driver: time to read the file, talk with the driver, or rest */
 function sceneKereta(it: SchedItem): void {
-  sceneTerpilih(it, 'Dalam kereta bersama pemandu', 'Perjalanan', 'Pemandu membawa anda dari pejabat ke kuarters. Tingkap terbuka, lalu lintas sesak di jalan utama. Apa yang anda buat dalam perjalanan?', [
-    ['Baca fail dan semak arahan', 'Gunakan masa perjalanan untuk membaca laporan.', st => { addStat(st, 'kepimpinan', 1); st.energy = Math.max(0, st.energy - 4); }, 'Anda habis membaca dua laporan. Kepimpinan +1.'],
-    ['Berbual dengan pemandu', 'Tanya khabar dan dengar cerita pemandu tentang keluarganya.', st => { st.imej = Math.min(100, st.imej + 2); st.energy = Math.min(100, st.energy + 4); }, 'Pemandu bercerita tentang anak-anaknya. Imej +2.'],
-    ['Tidur sebentar', 'Pejamkan mata sehingga sampai.', st => { st.energy = Math.min(100, st.energy + 12); }, 'Anda terlelap dan tiba dengan segar. Tenaga +12.'],
-  ]);
+  sceneLangkah(it, [
+    { kicker: 'Perjalanan', tajuk: 'Dalam kereta bersama pemandu', teks: 'Pemandu bertanya jalan mana patut diambil. Jalan utama sesak, jalan kampung lebih lama tapi lengang.', pilihan: [
+      ['Ikut jalan utama', 'Lebih cepat tetapi sesak.', () => {}, 'Kereta bergerak perlahan di jalan utama.', 1],
+      ['Ikut jalan kampung', 'Lebih lama tetapi boleh bertemu penduduk.', st => { st.energy = Math.max(0, st.energy - 2); }, 'Anda melalui kampung kecil. Tenaga -2.', 2],
+    ] },
+    { kicker: 'Perjalanan', tajuk: 'Kesesakan di simpang', teks: 'Sebuah kereta cuba mencelah. Pemandu menekan hon dan kelihatan geram.', pilihan: [
+      ['Tenangkan pemandu', 'Minta pemandu bertenang.', st => { st.imej = Math.min(100, st.imej + 2); }, 'Pemandu mengangguk. Imej +2.'],
+      ['Biarkan', 'Teruskan membaca fail.', st => { addStat(st, 'kepimpinan', 1); }, 'Kepimpinan +1.'],
+    ] },
+    { kicker: 'Perjalanan', tajuk: 'Penduduk kampung melambai', teks: 'Seorang penduduk melambai dari tepi jalan. Dia seperti mahu bercakap dengan anda.', pilihan: [
+      ['Berhenti dan dengar', 'Minta pemandu berhenti sebentar.', st => { st.imej = Math.min(100, st.imej + 4); janjiTambah(st, 'kampung-bantuan'); }, 'Penduduk minta bantuan membaiki jambatan kayu. Imej +4. Permintaan direkod.'],
+      ['Teruskan perjalanan', 'Tidak sempat berhenti.', st => { st.imej = Math.max(0, st.imej - 1); }, 'Penduduk itu kecewa. Imej -1.'],
+    ] },
+  ], 0);
 }
 
 /** a courtesy visit to the police post near camp: the officer greets the OC and sets out the cooperation */
 function sceneHormat(it: SchedItem): void {
-  sceneTerpilih(it, 'Kunjungan hormat ke Balai Polis', 'Kerjasama agensi', 'Ketua balai menyambut anda di pintu. Kerjasama antara kem dan balai polis diperlukan untuk sekatan jalan dan keselamatan kampung. Apa yang anda sampaikan?', [
-    ['Terangkan kerjasama latihan dan keselamatan', 'Tawarkan latihan bersama dan bantuan semasa sekatan jalan.', st => { addStat(st, 'kepimpinan', 2); st.imej = Math.min(100, st.imej + 3); }, 'Ketua balai bersetuju. Kepimpinan +2, imej +3.'],
-    ['Serah cenderamata ringkas', 'Sekadar tanda hormat tanpa perbincangan panjang.', st => { st.imej = Math.min(100, st.imej + 2); st.money = Math.max(0, st.money - 20); }, 'Cenderamata diterima dengan senyuman. Imej +2, RM20.'],
-    ['Ucap salam dan beredar', 'Kunjungan singkat sebagai tanda hormat.', st => { st.imej = Math.min(100, st.imej + 1); }, 'Kunjungan singkat. Imej +1.'],
-  ]);
+  const k = 'Kerjasama agensi · belum disahkan';
+  sceneLangkah(it, [
+    { kicker: k, tajuk: 'Kunjungan hormat ke Balai Polis', teks: 'Ketua balai menyambut anda di pintu. Apa yang anda bawa ke perbincangan?', pilihan: [
+      ['Terangkan kerjasama latihan dan keselamatan', 'Tawarkan latihan bersama dan bantuan sekatan.', st => { addStat(st, 'kepimpinan', 1); }, 'Ketua balai tertarik dengan cadangan ini. Kepimpinan +1.', 1],
+      ['Serah cenderamata ringkas', 'Sekadar tanda hormat.', st => { st.imej = Math.min(100, st.imej + 1); st.money = Math.max(0, st.money - 20); }, 'Cenderamata diterima dengan senyuman. Imej +1, RM20.', 2],
+      ['Ucap salam dan beredar', 'Kunjungan singkat.', st => { st.imej = Math.min(100, st.imej + 1); }, 'Kunjungan singkat. Imej +1.'],
+    ] },
+    { kicker: k, tajuk: 'Permintaan bantuan', teks: 'Ketua balai bertanya sama ada kem boleh membantu sekatan jalan malam ini. Jawapan anda akan direkod sebagai janji.', pilihan: [
+      ['Setuju hantar bantuan', 'Ia menjadi tugas susulan.', st => { addStat(st, 'kepimpinan', 2); janjiTambah(st, 'polis-sekatan'); }, 'Janji direkod. Kepimpinan +2.'],
+      ['Tawar latihan bersama dahulu', 'Bantuan selepas latihan.', st => { addStat(st, 'disiplin', 1); }, 'Ketua balai bersetuju dengan syarat. Disiplin +1.'],
+    ] },
+    { kicker: k, tajuk: 'Penutup', teks: 'Sebelum beredar, ketua balai mengucapkan terima kasih.', pilihan: [
+      ['Beredar dengan hormat', 'Tamat kunjungan.', st => { st.imej = Math.min(100, st.imej + 1); }, 'Imej +1.'],
+    ] },
+  ], 0);
 }
 
 /** punishment drill: a sloppy turnout on the square is answered with drill */
@@ -495,26 +558,20 @@ function scenePerayaan(it: SchedItem): void {
 /** an office scene: a member comes in and the officer decides how to handle it. The member is the one with the lowest morale. */
 function pejabatScene(it: SchedItem, tajuk: string, teks: string, stat: Stat, tenaga: number): void {
   const s = save!;
-  const m = [...s.squad].sort((a, b) => a.moral - b.moral)[0];
-  const selesai = (efek: () => void, msg: string) => {
-    efek(); s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur; s.energy = Math.max(0, s.energy - tenaga);
-    writeSave(s); renderHud(); closeModal(); toast(msg);
-  };
-  const pilihan: [string, string, () => void, string][] = [
-    ['Tegur dengan baik', 'Nasihat dan beri peluang memperbaiki diri.', () => { m && (m.moral = Math.min(100, m.moral + 2)); addStat(s, 'kepimpinan', 1); }, `${m?.name ?? 'Anggota'}: "Baik, tuan. Saya akan perbaiki."`],
-    ['Beri arahan tegas', 'Nyatakan apa yang perlu dibuat dan bila mesti siap.', () => { m && (m.moral = Math.min(100, m.moral + 1)); addStat(s, 'kepimpinan', 1); addStat(s, 'disiplin', 1); }, `${m?.name ?? 'Anggota'}: "Faham, tuan. Dilaksanakan."`],
-    ['Denda', 'Denda kerana lalai. Anggota kurang semangat tapi disiplin meningkat.', () => { m && (m.moral = Math.max(0, m.moral - 6)); addStat(s, 'disiplin', 1); }, `${m?.name ?? 'Anggota'}: denda dikenakan.`],
-    ['Marah di depan anggota lain', 'Teguran keras. Disiplin naik, tapi semangat jatuh teruk.', () => { m && (m.moral = Math.max(0, m.moral - 12)); addStat(s, 'disiplin', 1); }, `${m?.name ?? 'Anggota'}: semangat jatuh teruk.`],
-  ];
-  openModal(`<small class="kicker">${tajuk}</small><h2>Di pejabat</h2>
-    <p>${teks}</p>
-    <p><b>${m ? m.rank + ' ' + m.name : 'Anggota'}</b> datang melapor diri. Semangat: ${m ? m.moral : '-'}. Anda perlu memutuskan apa yang dilakukan.</p>
-    <div class="opts">${pilihan.map((p, k) => `<button data-k="${k}"><b>${p[0]}</b><small>${p[1]}</small></button>`).join('')}</div>`, root => {
-    root.querySelectorAll<HTMLButtonElement>('[data-k]').forEach(b => b.onclick = () => {
-      const p = pilihan[Number(b.dataset.k)];
-      selesai(p[2], p[3]);
-    });
-  });
+  const m = [...s.squad].sort((x, y) => x.moral - y.moral)[0], nm = m?.name ?? 'Anggota';
+  sceneLangkah(it, [
+    { kicker: tajuk, tajuk: 'Di pejabat', teks: `${teks} ${m ? m.rank + ' ' + m.name : 'Anggota'} datang melapor diri. Semangat: ${m ? m.moral : '-'}.`, pilihan: [
+      ['Tegur dengan baik', 'Nasihat dan beri peluang memperbaiki diri.', () => { if (m) m.moral = Math.min(100, m.moral + 2); addStat(s, 'kepimpinan', 1); }, `${nm}: "Baik, tuan. Saya akan perbaiki."`, 1],
+      ['Beri arahan tegas', 'Nyatakan apa yang perlu dibuat dan bila mesti siap.', () => { if (m) m.moral = Math.min(100, m.moral + 1); addStat(s, 'kepimpinan', 1); addStat(s, 'disiplin', 1); }, `${nm}: "Faham, tuan. Dilaksanakan."`, 1],
+      ['Denda', 'Denda kerana lalai. Semangat turun, disiplin naik.', () => { if (m) m.moral = Math.max(0, m.moral - 6); addStat(s, 'disiplin', 1); }, `${nm}: denda dikenakan.`, 1],
+      ['Marah di depan anggota lain', 'Teguran keras. Disiplin naik, semangat jatuh teruk.', () => { if (m) m.moral = Math.max(0, m.moral - 12); addStat(s, 'disiplin', 1); }, `${nm}: semangat jatuh teruk.`, 1],
+    ] },
+    { kicker: tajuk, tajuk: 'Susulan', teks: `Selepas perbincangan, ${nm} menunggu tindakan anda seterusnya.`, pilihan: [
+      ['Pantau prestasinya', 'Semak dia dalam seminggu.', () => { addStat(s, 'kepimpinan', 1); }, 'Anda akan memantau prestasinya. Kepimpinan +1.'],
+      ['Serah kepada sarjan', 'Biar sarjan uruskan.', () => { addStat(s, 'disiplin', 1); }, 'Sarjan mengambil alih. Disiplin +1.'],
+      ['Tutup fail', 'Tiada tindakan lanjut.', () => {}, 'Fail ditutup.'],
+    ] },
+  ], 0, st => { st.energy = Math.max(0, st.energy - tenaga); });
 }
 
 /** an official engagement: a police or agency visit, or an opening ceremony */
@@ -917,6 +974,7 @@ function chore(it: SchedItem): void {
   if (it.id.startsWith('perayaan-')) { scenePerayaan(it); return; }
   if (it.id.startsWith('kereta-')) { sceneKereta(it); return; }
   if (it.id.startsWith('hormat-')) { sceneHormat(it); return; }
+  if (it.id.startsWith('susulan-')) { sceneSusulan(it); return; }
   if (it.id.startsWith('denda-kawad-')) { sceneDendaKawad(it); return; }
   if (it.id.startsWith('kawadp-')) { sceneKawadPlatun(it); return; }
   if (it.id.startsWith('mesyk-')) { sceneMesyuarat(it); return; }
