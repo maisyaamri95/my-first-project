@@ -188,6 +188,8 @@ function today(): SchedItem[] {
     // generals no longer drill: only the classes, ceremonies and chaplaincy stay on their timetable
     if (s.path === 'pegawai' && s.rank >= RANKS.pegawai.findIndex(r => r.name === 'Brigedier Jeneral'))
       jadV = jadV.filter(i => i.act ? JENERAL_ACT.has(i.act) : i.id !== 'kerjaam');
+    // pegawai kanan and above do not join the leadership class: that slot is their time to give orders
+    if (s.path === 'pegawai' && s.rank >= 4) jadV = jadV.map(i => i.act === 'kelas' ? { id: `arahan-kelas-${s.day}`, chore: true, place: 'pejabat' as Place, at: i.at, dur: i.dur, label: 'Beri arahan kepada anak buah' } : i);
     jadV.push(...pemanduItems(s));
     // scenes of the day: a flood or emergency call for officers on weekdays, and a national celebration on a public holiday
     const wd = s.day % 7;
