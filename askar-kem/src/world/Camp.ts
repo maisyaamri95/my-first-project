@@ -824,15 +824,15 @@ export function buildCamp(scene: Scene): Camp {
   const C = (h: number) => new Color(h);
   const keys: [number, Color, Color, Color, number, number][] = [
     // hour, top, horizon, sun colour, sun intensity, hemi intensity
-    [0, C(0x060b16), C(0x141e32), C(0x000000), 0, 0.16],
-    [5.5, C(0x1a2a50), C(0x56607a), C(0x000000), 0, 0.32],
+    [0, C(0x1a2640), C(0x2c3a58), C(0x6a7fb0), 0.3, 0.42],
+    [5.5, C(0x24345e), C(0x5c6a88), C(0x7d8fc0), 0.3, 0.45],
     [6.5, C(0x3a5a8f), C(0xf0a470), C(0xff9a5a), 1.0, 0.45],
     [8, C(0x4f86c6), C(0xc9dbe6), C(0xfff0d8), 2.4, 0.85],
     [12, C(0x3d78c4), C(0xcfe0ea), C(0xffffff), 2.8, 0.95],
     [17, C(0x4a7dbd), C(0xd6d8cf), C(0xfff0d0), 2.4, 0.85],
     [18.8, C(0x2f4a7d), C(0xf08a50), C(0xff8040), 1.1, 0.5],
-    [19.6, C(0x0f1a38), C(0x3a3050), C(0x000000), 0, 0.2],
-    [24, C(0x060b16), C(0x141e32), C(0x000000), 0, 0.16],
+    [19.6, C(0x1c2a52), C(0x4a4670), C(0x7d8fc0), 0.25, 0.42],
+    [24, C(0x1a2640), C(0x2c3a58), C(0x6a7fb0), 0.3, 0.42],
   ];
   const tmpC = new Color();
   const setTime = (hour: number) => {

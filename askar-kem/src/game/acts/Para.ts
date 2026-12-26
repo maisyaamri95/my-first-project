@@ -76,7 +76,7 @@ export class ParaAct implements Activity {
   private checked = false;
   private flareT = -1;
   private landing = '';
-  private wind = new Vector3(0.9, 0, 0.5);
+  private wind = new Vector3(0.45, 0, 0.25);
   private hudEl!: HTMLElement;
   private pending: string | null = null;
   private camPos = new Vector3();
@@ -170,7 +170,7 @@ export class ParaAct implements Activity {
       if (this.t > 2.8 && (pE || this.t > 5.2)) {
         this.checked = pE;
         if (!pE) { c.toast('Tidak memeriksa payung! Markah ditolak.'); }
-        this.twist = Math.random() < 0.3 ? 6 : 0;
+        this.twist = Math.random() < 0.15 ? 4 : 0;
         if (this.twist) { c.toast('TALI TERBELIT! Tekan A dan D berselang-seli (kayuh) untuk lepaskan.'); c.sfx.bad(); }
         else c.sfx.ok();
         this.phase = 'canopy'; this.t = 0; this.light(null);
@@ -184,12 +184,12 @@ export class ParaAct implements Activity {
         this.heading += dt * 2.5;
         this.hint(`Tali terbelit! Kayuh <b>A</b>/<b>D</b> berselang-seli (${this.twist} lagi)`);
       } else {
-        this.heading += steer * dt * 0.9;
+        this.heading += steer * dt * 1.3;
         const d = Math.round(Math.hypot(this.pos.x - DZ.x, this.pos.z - DZ.z));
         if (this.phase === 'canopy') this.hint(`Kemudi <b>A / D</b>, <b>W</b> laju, <b>S</b> perlahan. Angin dari barat daya. Sasar silang putih (${d} m)`);
       }
       const spd = 4.2 + fwd * 1.6;
-      const sink = this.twist ? 7 : 4.6 - (fwd < 0 ? 0.6 : 0);
+      const sink = this.twist ? 6 : 3.9 - (fwd < 0 ? 0.6 : 0);
       this.pos.x += (Math.sin(this.heading) * spd + this.wind.x) * dt;
       this.pos.z += (Math.cos(this.heading) * spd + this.wind.z) * dt;
       this.pos.y -= sink * dt * (this.phase === 'flare' ? 0.45 : 1);
@@ -255,12 +255,12 @@ export class ParaAct implements Activity {
   private finish(): Result {
     const d = Math.hypot(this.pos.x - DZ.x, this.pos.z - DZ.z);
     const good = this.landing.startsWith('Pendaratan');
-    let score = clamp(100 - d * 2.2, 10, 100);
+    let score = clamp(100 - d * 1.4, 10, 100);
     if (!good) score -= 25;
     if (!this.checked) score -= 10;
     if (this.exitLate > 1.5) score -= 10;
     score = Math.round(clamp(score, 0, 100));
-    const pass = score >= 50 && d < 60;
+    const pass = score >= 50 && d < 80;
     const res: Result = {
       score,
       title: pass ? 'Terjunan berjaya' : 'Terjunan tidak diterima',
