@@ -214,6 +214,8 @@ function today(): SchedItem[] {
     }
     if (s.path === 'pegawai' && s.rank >= 3 && s.rank <= 5 && wd !== 0 && wd !== 6 && s.day % 3 === 0) jadV.push({ id: `mesyk-${s.day}`, chore: true, place: 'pejabat', at: 14 * 60, dur: 35, label: 'Mesyuarat bersama komander kompeni dan platun' });
     if (s.path === 'pegawai' && s.rank >= 7 && wd !== 0 && wd !== 6 && s.day % 4 === 1) jadV.push({ id: `taklimat-${s.day}`, chore: true, place: 'pejabat', at: 9 * 60 + 30, dur: 40, label: 'Taklimat kepada pegawai markas briged' });
+    if (s.path === 'pegawai' && (s.rank === 3 || s.rank === 2) && wd !== 0 && wd !== 6 && s.day % 4 === 2) jadV.push({ id: `lapangan-${s.day}`, chore: true, place: 'trek', at: 13 * 60, dur: 40, label: 'Pemeriksaan latihan lapangan di trek' });
+    if (s.path === 'pegawai' && s.rank >= 9 && wd === 3 && s.day % 7 === 3) jadV.push({ id: `sidang-${s.day}`, chore: true, place: 'pejabat', at: 10 * 60, dur: 50, label: 'Sidang Majlis Tertinggi ATM' });
     if (c?.nama) jadV.push({ id: `perayaan-${s.day}`, chore: true, place: 'padang', at: 19 * 60, dur: 60, label: `Sambutan ${c.nama}` }); }
   return jadV;
 }
@@ -448,6 +450,24 @@ function sceneTaklimat(it: SchedItem): void {
     ['Utamakan latihan lapangan', 'Tambah dua sesi latihan di hutan latihan minggu ini.', st => { addStat(st, 'disiplin', 2); st.energy = Math.max(0, st.energy - 8); }, 'Jadual latihan diubah. Disiplin +2.'],
     ['Utamakan kebajikan anggota', 'Peruntukkan masa untuk cuti dan kemudahan asrama.', st => { st.imej = Math.min(100, st.imej + 3); }, 'Anggota berterima kasih. Imej +3.'],
     ['Teruskan jadual sedia ada', 'Tiada perubahan kepada jadual.', st => { addStat(st, 'kepimpinan', 1); }, 'Jadual kekal. Kepimpinan +1.'],
+  ]);
+}
+
+/** a field exercise inspection on the training track: the officer checks the squad's endurance and safety */
+function sceneLapangan(it: SchedItem): void {
+  sceneTerpilih(it, 'Pemeriksaan latihan lapangan', 'Latihan lapangan', 'Anggota sedang berlari di trek dengan beg galas. Seorang anggota kelihatan letih dan tidak minum air.', [
+    ['Hentikan sebentar dan beri air', 'Pastikan anggota itu selamat sebelum sambung latihan.', st => { addStat(st, 'kepimpinan', 1); st.imej = Math.min(100, st.imej + 2); }, 'Anggota itu pulih. Kepimpinan +1, imej +2.'],
+    ['Teruskan latihan mengikut jadual', 'Latihan tidak boleh tertangguh.', st => { addStat(st, 'disiplin', 1); st.energy = Math.max(0, st.energy - 5); }, 'Latihan selesai tepat pada masa. Disiplin +1.'],
+    ['Lapor kepada sarjan dan rehat', 'Serah kepada sarjan dan pastikan rekod kesihatan dikemas kini.', st => { addStat(st, 'kepimpinan', 1); }, 'Rekod dikemas kini. Kepimpinan +1.'],
+  ]);
+}
+
+/** the Armed Forces Council meets on the first Wednesday of the cycle: the Panglima presents the priorities */
+function sceneSidang(it: SchedItem): void {
+  sceneTerpilih(it, 'Sidang Majlis Tertinggi ATM', 'Keputusan strategik', 'Ahli majlis menunggu keputusan Panglima Angkatan Tentera tentang keutamaan belanjawan, latihan dan kerjasama dengan agensi.', [
+    ['Utamakan latihan dan kesiapsiagaan', 'Peruntukkan lebih banyak untuk latihan lapangan dan peralatan.', st => { addStat(st, 'kepimpinan', 2); st.energy = Math.max(0, st.energy - 8); }, 'Majlis bersetuju. Kepimpinan +2.'],
+    ['Utamakan kebajikan anggota', 'Peruntukkan untuk kemudahan kediaman dan kesihatan.', st => { st.imej = Math.min(100, st.imej + 3); }, 'Keputusan diterima baik. Imej +3.'],
+    ['Tangguh untuk kajian semula', 'Minta kajian lanjut sebelum memutuskan.', st => { addStat(st, 'disiplin', 1); }, 'Kajian lanjut ditetapkan. Disiplin +1.'],
   ]);
 }
 
@@ -899,6 +919,8 @@ function chore(it: SchedItem): void {
   if (it.id.startsWith('kawadp-')) { sceneKawadPlatun(it); return; }
   if (it.id.startsWith('mesyk-')) { sceneMesyuarat(it); return; }
   if (it.id.startsWith('taklimat-')) { sceneTaklimat(it); return; }
+  if (it.id.startsWith('lapangan-')) { sceneLapangan(it); return; }
+  if (it.id.startsWith('sidang-')) { sceneSidang(it); return; }
   if (it.id.startsWith('bomba-') || it.id.startsWith('jpj-') || it.id.startsWith('apm-') || it.id.startsWith('hospital-')) { sceneAgensi(it); return; }
   if (it.id.startsWith('agensi-') || it.id.startsWith('rasmi-')) { jeneralAcara(it); return; }
   const s = save!;
