@@ -209,9 +209,12 @@ function pemanduItems(s: Save): SchedItem[] {
     const arah = (at: number) => tugas('arahan', at, 'pejabat', 30, 'Arahan kepada anak buah');
     const cadang = (at: number) => tugas('cadangan', at, 'pejabat', 40, 'Terima cadangan anak buah');
     const lawat = (at: number) => tugas('lawat', at, 'padang', 60, 'Lawatan pemeriksaan unit');
-    out.push(...(k === 0 ? [mesy(9 * 60), cadang(10 * 60), arah(11 * 60), lawat(14 * 60 + 30)]
-      : k === 1 ? [arah(8 * 60 + 30), lawat(11 * 60), mesy(8 * 60 + 30 + 40 + 60), cadang(15 * 60 + 30)]
-      : [arah(8 * 60 + 30), mesy(10 * 60), cadang(13 * 60), lawat(15 * 60)]));
+    const pantau = (at: number) => tugas('pantau', at, 'kompeni', 30, 'Pantau anak buah dan tugas mereka');
+    const agensi = (at: number) => tugas('agensi', at, 'pintu', 60, 'Lawatan PDRM dan agensi lain');
+    const rasmi = (at: number) => tugas('rasmi', at, 'padang', 40, 'Hadir perasmian');
+    out.push(...(k === 0 ? [pantau(8 * 60), cadang(10 * 60), arah(11 * 60), agensi(14 * 60 + 30)]
+      : k === 1 ? [pantau(8 * 60), arah(9 * 60 + 30), lawat(11 * 60), rasmi(16 * 60)]
+      : [mesy(10 * 60), cadang(13 * 60), agensi(15 * 60), pantau(16 * 60 + 30)]));
   }
   return out;
 }
@@ -279,6 +282,51 @@ function jeneralCadangan(it: SchedItem): void {
 }
 
 /** a general's day: chair the morning meeting, then inspect a unit. No drill, no range. */
+/** monitor the company: check each member's duties and fine any lapse (the fine is recorded, not cash) */
+function jeneralPantau(it: SchedItem): void {
+  const s = save!;
+  const done = new Set<number>();
+  const rows = () => s.squad.map((m, i) => `<div class="card" style="padding:10px;margin:6px 0"><b>${m.rank} ${esc(m.name)}</b> <small class="fine">Semangat ${m.moral} · Tugas: ${done.has(i) ? 'disemak' : 'belum disemak'}</small>
+    <div class="opts" style="flex-direction:row;gap:6px;margin-top:6px">
+      <button data-f="${i}" ${done.has(i) ? 'disabled' : ''} class="no">Denda kerana lalai tugas</button>
+    </div></div>`).join('');
+  openModal(`<small class="kicker">${it.label}</small><h2>Pantau anak buah</h2>
+    <p>Semak tugas setiap anggota. Denda bagi anggota yang lalai. Anggota yang betul-betul bertugas tidak perlu didenda.</p>
+    <div id="pantauRows">${rows()}</div>
+    <button class="go2 wide" id="pantauTutup">Selesai</button>`, root => {
+    const wire = () => root.querySelectorAll<HTMLButtonElement>('[data-f]').forEach(b => b.onclick = () => {
+      const i = Number(b.dataset.f), m = s.squad[i];
+      done.add(i);
+      m.moral = Math.max(0, m.moral - 6); addStat(s, 'disiplin', 1); s.energy = Math.max(0, s.energy - 1);
+      toast(`${m.name}: denda dikenakan. Semangat turun.`);
+      writeSave(s); renderHud();
+      root.querySelector('#pantauRows')!.innerHTML = rows(); wire();
+    });
+    wire();
+    root.querySelector('#pantauTutup')!.addEventListener('click', () => closeModal());
+  });
+  s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
+  writeSave(s);
+}
+
+/** an official engagement: a police or agency visit, or an opening ceremony */
+function jeneralAcara(it: SchedItem): void {
+  const s = save!;
+  const agensi = it.id.startsWith('agensi-');
+  const tajuk = agensi ? 'Lawatan PDRM dan agensi lain' : 'Perasmian';
+  const teks = agensi
+    ? 'Anda melawat balai dan pejabat rakan kerjasama. Anda bertemu ketua agensi, meninjau kerjasama keselamatan dan latihan bersama, dan menyerahkan cenderamata rasmi.'
+    : 'Anda hadir sebagai tetamu kehormat. Anda merasmikan kemudahan baharu, menyampaikan ucapan ringkas dan menerima penghormatan daripada pihak penganjur.';
+  s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
+  s.energy = Math.max(0, s.energy - 6);
+  addStat(s, 'kepimpinan', 1);
+  writeSave(s); renderHud(); sfx.ok();
+  openModal(`<small class="kicker">${it.label}</small><h2>${tajuk}</h2>
+    <p>${teks}</p>
+    <p class="chg"><span class="up">Kepimpinan +1</span> <span class="fine">Tenaga -6</span></p>
+    <button class="go2 wide" data-close>Teruskan</button>`);
+}
+
 function jeneralChore(it: SchedItem): void {
   const s = save!, id = it.id;
   const mesy = id.startsWith('mesy-');
@@ -655,6 +703,8 @@ function chore(it: SchedItem): void {
   if (it.id.startsWith('arahan-')) { jeneralArahan(it); return; }
   if (it.id.startsWith('mesy-') || it.id.startsWith('lawat-')) { jeneralChore(it); return; }
   if (it.id.startsWith('cadangan-')) { jeneralCadangan(it); return; }
+  if (it.id.startsWith('pantau-')) { jeneralPantau(it); return; }
+  if (it.id.startsWith('agensi-') || it.id.startsWith('rasmi-')) { jeneralAcara(it); return; }
   const s = save!;
   s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
   s.energy = Math.max(0, s.energy - 15);
