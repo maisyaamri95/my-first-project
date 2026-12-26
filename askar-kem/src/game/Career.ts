@@ -287,9 +287,10 @@ export const COURSES: { id: string; name: string; desc: string; path: Path | 'se
 /** honorific for the top officers, from the game's own honours (fictional, not a real award) */
 export function gelaran(s: Save): string {
   if (s.path !== 'pegawai') return '';
-  const L = RANKS.pegawai, jen = L.findIndex(r => r.name === 'Jeneral'), dua = L.findIndex(r => r.name === 'Mejar Jeneral'), lt = L.findIndex(r => r.name === 'Leftenan Jeneral');
-  if (s.rank === jen) return 'Tan Sri';
-  if (s.rank === lt || s.rank === dua) return "Dato' Sri";
+  const nama = RANKS.pegawai[s.rank]?.name ?? '', puan = s.gender === 'P';
+  if (nama === 'Jeneral') return puan ? 'Puan Sri' : 'Tan Sri';
+  if (nama === 'Leftenan Jeneral' || nama === 'Mejar Jeneral') return puan ? 'Datin Sri' : "Dato' Sri";
+  if (nama === 'Brigedier Jeneral') return puan ? 'Datin' : "Dato'";
   return '';
 }
 /** decorations for the brigade and divisional command, granted on reaching the rank (fictional names) */
