@@ -24,7 +24,7 @@ import {
   KOR_TDM, REJIMEN, PASUKAN, beretOf, cabangOf, STUDIES, unitOf, dayName, isFriday, addStat, onSaveWrite, VISI, MISI, NILAI, COURSES, RANK_COURSE, POSTINGS, clearSave, fmtClock, fmtTime, loadSave, newSave, nextRank, promoScore, rankOf, scheduleFor, writeSave,
   setGender, honify,
 } from './game/Career';
-import { pangkatPermulaan, makeSquad, elaunPangkat, gelaran, anugerahPangkat, PERANAN, tierOf, setSapaan, lepasiKursus } from './game/Career';
+import { pangkatPermulaan, makeSquad, elaunPangkat, gelaran, anugerahPangkat, PERANAN, tierOf, setSapaan, lepasiKursus, JAWATAN } from './game/Career';
 import type { Activity, Ctx, Result } from './game/Activity';
 import { hos, tanya } from './ui/Hos';
 import { bukaDirektori } from './ui/Direktori';
@@ -205,7 +205,7 @@ function pemanduItems(s: Save): SchedItem[] {
   if (s.rank >= brig) {
     // the general's week rotates: three different orders of the same duties, so no two days run alike
     const d = s.day, k = d % 3, tugas = (id: string, at: number, place: Place, dur: number, label: string): SchedItem => ({ id: `${id}-${d}`, chore: true, place, at, dur, label });
-    const mesy = (at: number) => tugas('mesy', at, 'pejabat', 60, 'Mesyuarat Markas Briged');
+    const mesy = (at: number) => tugas('mesy', at, 'pejabat', 60, JAWATAN[RANKS.pegawai[s.rank]?.name ?? '']?.mesy ?? 'Mesyuarat Markas Briged');
     const arah = (at: number) => tugas('arahan', at, 'pejabat', 30, 'Arahan kepada anak buah');
     const cadang = (at: number) => tugas('cadangan', at, 'pejabat', 40, 'Terima cadangan anak buah');
     const lawat = (at: number) => tugas('lawat', at, 'padang', 60, 'Lawatan pemeriksaan unit');
@@ -346,7 +346,7 @@ function jeneralChore(it: SchedItem): void {
   const s = save!, id = it.id;
   const mesy = id.startsWith('mesy-');
   const stat: Stat = mesy ? 'kepimpinan' : 'disiplin', tenaga = mesy ? 6 : 10;
-  const tajuk = mesy ? 'Mesyuarat Markas' : 'Lawatan pemeriksaan unit';
+  const tajuk = mesy ? (JAWATAN[RANKS.pegawai[save!.rank]?.name ?? '']?.mesy ?? 'Mesyuarat Markas') : 'Lawatan pemeriksaan unit';
   const teks = mesy
     ? 'Anda mempengerusikan mesyuarat. Agenda: laporan kesiapsiagaan setiap batalion, peruntukan latihan minggu ini, dan kedudukan anak buah yang ditugaskan ke luar kem. Keputusan direkod dan diedarkan kepada ketua kompeni.'
     : 'Anda meninjau kompeni dan memeriksa kesiapsiagaan peralatan. Anda bercakap dengan pegawai dan anggota, dan menyemak laporan kebajikan sebelum pulang.';
@@ -394,7 +394,7 @@ function renderHud(): void {
   const s = save!;
   drawInsignia(insCv, s.path, s.rank);
   $('hName').textContent = s.name;
-  $('hRank').textContent = `${gelaran(s) ? gelaran(s) + ' ' : ''}${rankOf(s).name} · ${s.path === 'pegawai' ? 'Pegawai' : 'Lain-lain Pangkat'}`;
+  $('hRank').textContent = `${gelaran(s) ? gelaran(s) + ' ' : ''}${rankOf(s).name} · ${s.path === 'pegawai' ? (JAWATAN[rankOf(s).name]?.nama ?? 'Pegawai') : 'Lain-lain Pangkat'}`;
   $('hMoney').textContent = rm(s.money);
   $('hStats').innerHTML = STATS.map(([k, n]) => `<div><small>${n}</small><i><b style="width:${s.stats[k]}%"></b></i><em>${s.stats[k]}</em></div>`).join('');
 }
@@ -829,6 +829,7 @@ function openBoard(): void {
       s.lastEval = s.day;
       if (score >= nr!.need && s.late < 3) {
         s.rank++; s.late = 0; s.squad = makeSquad(s.path, s.rank); anugerahPangkat(s); lepasiKursus(s); setSapaan(s.path, s.rank, s.gender);
+        { const j = JAWATAN[RANKS.pegawai[s.rank]?.name ?? '']; if (j && s.path === 'pegawai') setTimeout(() => openModal(`<small class="kicker">Pelantikan jawatan</small><h2>${j.nama}</h2><ul>${j.tugas.map(x => `<li>${x}</li>`).join('')}</ul><button class="go2 wide" data-close>Terima</button>`), 300); }
         s.log.push({ day: s.day, text: `Dinaikkan pangkat ke ${rankOf(s).name}` });
         writeSave(s); renderHud(); updateTab(); sfx.bugle();
         const first = s.rank === 1;

@@ -83,6 +83,15 @@ export function lepasiKursus(s: Save): void {
   }
 }
 
+/** named posts for the senior officers. The titles are the game's own structure, following the command chain
+ *  (Panglima Briged, Panglima Divisyen, Panglima Angkatan Tentera), not a list of holders. */
+export const JAWATAN: Record<string, { nama: string; mesy: string; tugas: string[] }> = {
+  'Brigedier Jeneral': { nama: 'Panglima Briged', mesy: 'Mesyuarat Markas Briged', tugas: ['Pimpin beberapa batalion dan unit bantuan dalam briged.', 'Tetapkan keutamaan latihan dan kesiapsiagaan.', 'Sahkan laporan dan cadangan daripada batalion.'] },
+  'Mejar Jeneral': { nama: 'Panglima Divisyen', mesy: 'Mesyuarat Markas Divisyen', tugas: ['Pimpin beberapa briged dalam divisyen.', 'Seimbangkan peruntukan dan keutamaan latihan antara briged.', 'Wakili divisyen dalam mesyuarat dengan markas.'] },
+  'Leftenan Jeneral': { nama: 'Timbalan Panglima Angkatan Tentera', mesy: 'Mesyuarat Perancangan Strategik', tugas: ['Bantu Panglima Angkatan Tentera dalam perancangan strategik.', 'Selaras antara tiga perkhidmatan: darat, laut dan udara.', 'Gantikan Panglima Angkatan Tentera ketika ketiadaan.'] },
+  'Jeneral': { nama: 'Panglima Angkatan Tentera (PAT)', mesy: 'Mesyuarat Majlis Tertinggi ATM', tugas: ['Ketua tertinggi Angkatan Tentera Malaysia.', 'Tetapkan dasar, doktrin dan keutamaan keselamatan negara bersama Kementerian Pertahanan.', 'Terima laporan dari TDM, TLDM dan TUDM, dan buat keputusan tertinggi.'] },
+};
+
 /** duty tiers: the regular slot of the day becomes a role that fits the rank (fictional duties, real chain of command) */
 export const PERANAN: Record<string, { label: string; teks: string; stat: 'disiplin' | 'kepimpinan'; tenaga: number; tempat: Place }[]> = {
   'pegawai-muda': [
