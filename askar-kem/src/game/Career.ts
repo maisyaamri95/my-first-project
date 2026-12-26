@@ -343,6 +343,9 @@ export const RANK_COURSE: Record<Path, Record<number, string>> = { llp: { 4: 'kk
 export const POSTINGS: { id: string; name: string; desc: string; days: number; elaun: number; minRank: Record<Path, number>; need: Partial<Record<Stat, number>> }[] = [
   { id: 'briged', name: 'Markas Briged, Kuala Lumpur', desc: 'Tugas staf dan pentadbiran di markas. Kelas memberi lebih markah kepimpinan.', days: 3, elaun: 10, minRank: { llp: 2, pegawai: 1 }, need: { kepimpinan: 40 } },
   { id: 'pantai', name: 'Op Pantai Timur, Sabah', desc: 'Operasi keselamatan pesisir. Rondaan setiap hari, elaun operasi.', days: 3, elaun: 30, minRank: { llp: 1, pegawai: 1 }, need: { kecergasan: 45, navigasi: 40 } },
+  { id: 'kerani', name: 'Kerani Markas (belum disahkan)', desc: 'Kerja fail, daftar dan rekod kewangan di pejabat. Teks dan jadual belum disahkan dengan senarai jawatan rasmi.', days: 3, elaun: 8, minRank: { llp: 0, pegawai: 0 }, need: { disiplin: 35 } },
+  { id: 'guru', name: 'Guru Kelas Pendidikan (belum disahkan)', desc: 'Mengajar anggota dan anak-anak di kem. Perkhidmatan pendidikan dilantik oleh SPP, belum disahkan untuk ATM.', days: 3, elaun: 12, minRank: { llp: 1, pegawai: 0 }, need: { kepimpinan: 35 } },
+  { id: 'jurulatih', name: 'Jurulatih Jasmani Pasukan (belum disahkan)', desc: 'Ketuai latihan jasmani pasukan. Jawatan formal belum disahkan; amalan biasa diketuai jurulatih pasukan.', days: 3, elaun: 15, minRank: { llp: 1, pegawai: 0 }, need: { kecergasan: 55 } },
   { id: 'pbb', name: 'Misi Pengaman Antarabangsa', desc: 'Pasukan pengaman di luar negara. Elaun tinggi, perlukan disiplin dan imej baik.', days: 3, elaun: 60, minRank: { llp: 3, pegawai: 2 }, need: { disiplin: 60, kepimpinan: 50 } },
 ];
 
