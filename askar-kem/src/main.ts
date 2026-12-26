@@ -24,7 +24,7 @@ import {
   KOR_TDM, REJIMEN, PASUKAN, beretOf, cabangOf, STUDIES, unitOf, dayName, isFriday, addStat, onSaveWrite, VISI, MISI, NILAI, COURSES, RANK_COURSE, POSTINGS, clearSave, fmtClock, fmtTime, loadSave, newSave, nextRank, promoScore, rankOf, scheduleFor, writeSave,
   setGender, honify,
 } from './game/Career';
-import { pangkatPermulaan, makeSquad, elaunPangkat, gelaran, anugerahPangkat, PERANAN, tierOf, tierJawatan, setSapaan, lepasiKursus, JAWATAN } from './game/Career';
+import { pangkatPermulaan, makeSquad, elaunPangkat, gelaran, anugerahPangkat, PERANAN, tierJawatan, setSapaan, lepasiKursus, JAWATAN } from './game/Career';
 import type { Activity, Ctx, Result } from './game/Activity';
 import { hos, tanya } from './ui/Hos';
 import { bukaDirektori } from './ui/Direktori';
