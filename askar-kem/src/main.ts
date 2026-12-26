@@ -191,8 +191,8 @@ function today(): SchedItem[] {
     jadV.push(...pemanduItems(s)); }
   return jadV;
 }
-// generals keep classes, command briefings and chaplaincy. No marching ceremony: they review parades from the saluting dais instead.
-const JENERAL_ACT = new Set<string>(['kelas', 'panglima', 'agama']);
+// generals keep command briefings and chaplaincy, not classes. No marching ceremony: they review parades from the saluting dais instead.
+const JENERAL_ACT = new Set<string>(['panglima', 'agama']);
 /** field officers of Mejar and above have an official driver on weekdays: pick-up in the morning, drop-off in the evening */
 function pemanduItems(s: Save): SchedItem[] {
   if (s.path !== 'pegawai' || s.day % 7 === 0 || s.day % 7 === 6 || sedangCuti(s)) return [];
