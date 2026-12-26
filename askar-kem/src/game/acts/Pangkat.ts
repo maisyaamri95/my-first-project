@@ -10,7 +10,7 @@ import { RANKS, beretOf } from '../Career';
 
 type Stage = 'brief' | 'panggil' | 'maju' | 'hormat1' | 'pasang' | 'salam' | 'hormat2' | 'pusing' | 'balik' | 'tamat';
 
-function slideTex(path: 'pegawai' | 'llp', rank: number): CanvasTexture {
+export function slideTex(path: 'pegawai' | 'llp', rank: number): CanvasTexture {
   const cv = document.createElement('canvas'); cv.width = cv.height = 128;
   drawInsignia(cv, path, rank);
   const t = new CanvasTexture(cv); t.colorSpace = SRGBColorSpace; return t;
@@ -255,7 +255,7 @@ export class PangkatAct implements Activity {
 
   end(): void {
     const c = this.c;
-    c.player.setSlides(null); c.player.marching = false;
+    c.player.setSlides(slideTex(this.c.save.path, this.c.save.rank)); c.player.marching = false;
     this.extra.traverse(o => { const m = o as Mesh; if (m.isMesh) m.geometry.dispose(); });
     this.extra.removeFromParent();
     this.oldTex.dispose(); this.newTex.dispose();

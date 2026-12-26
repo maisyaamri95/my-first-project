@@ -24,7 +24,7 @@ import {
   KOR_TDM, REJIMEN, PASUKAN, beretOf, cabangOf, STUDIES, unitOf, dayName, isFriday, addStat, onSaveWrite, VISI, MISI, NILAI, COURSES, RANK_COURSE, POSTINGS, clearSave, fmtClock, fmtTime, loadSave, newSave, nextRank, promoScore, rankOf, scheduleFor, writeSave,
   setGender, honify,
 } from './game/Career';
-import { pangkatPermulaan } from './game/Career';
+import { pangkatPermulaan, makeSquad } from './game/Career';
 import type { Activity, Ctx, Result } from './game/Activity';
 import { hos, tanya } from './ui/Hos';
 import { bukaDirektori } from './ui/Direktori';
@@ -34,6 +34,7 @@ import { H, sedangCuti } from './game/Hidup';
 import { cutiPada, tarikh } from './game/Kalendar';
 import type { Pasukan } from './game/Kor';
 import { RunAct } from './game/acts/Run';
+import { slideTex } from './game/acts/Pangkat';
 import { DrillAct } from './game/acts/Drill';
 import { RangeAct } from './game/acts/Range';
 import { NavAct } from './game/acts/Nav';
@@ -183,9 +184,13 @@ function today(): SchedItem[] {
   const s = save!, h = H(s), t = tarikh(s.day, h.tahun), c = cutiPada(t.k, h.negeri).find(x => x.am), balik = sedangCuti(s), k = [s.day, s.kor, h.tahun, h.negeri, balik, s.done.length > 40, s.path, s.rank].join();
   if (k !== jadK) { jadK = k; // scenes not written yet are left out of the timetable, so no day can stop on a missing scene
     jadV = scheduleFor(s.day, s.kor, { cuti: c?.nama, balik }).filter(i => i.act !== 'babak' || !!BABAK[i.babak ?? '']);
+    // generals no longer drill: only the classes, ceremonies and chaplaincy stay on their timetable
+    if (s.path === 'pegawai' && s.rank >= RANKS.pegawai.findIndex(r => r.name === 'Brigedier Jeneral'))
+      jadV = jadV.filter(i => i.act ? JENERAL_ACT.has(i.act) : i.id !== 'kerjaam');
     jadV.push(...pemanduItems(s)); }
   return jadV;
 }
+const JENERAL_ACT = new Set<string>(['kelas', 'panglima', 'panji', 'agama']);
 /** field officers of Mejar and above have an official driver on weekdays: pick-up in the morning, drop-off in the evening */
 function pemanduItems(s: Save): SchedItem[] {
   if (s.path !== 'pegawai' || s.day % 7 === 0 || s.day % 7 === 6 || sedangCuti(s)) return [];
@@ -195,19 +200,23 @@ function pemanduItems(s: Save): SchedItem[] {
     { id: `pandu-pagi-${s.day}`, chore: true, place: 'berek', at: 7 * 60, dur: 25, label: 'Pemandu ambil pegawai di pintu berek' },
     { id: `pandu-petang-${s.day}`, chore: true, place: 'berek', at: 17 * 60 + 30, dur: 25, label: 'Pemandu hantar pegawai pulang' });
   // generals chair the brigade's morning meeting at headquarters
-  if (s.rank >= brig) out.push({ id: `mesy-${s.day}`, chore: true, place: 'pejabat', at: 9 * 60, dur: 60, label: 'Mesyuarat Markas Briged' });
+  if (s.rank >= brig) out.push(
+    { id: `mesy-${s.day}`, chore: true, place: 'pejabat', at: 9 * 60, dur: 60, label: 'Mesyuarat Markas Briged' },
+    { id: `lawat-${s.day}`, chore: true, place: 'padang', at: 14 * 60 + 30, dur: 60, label: 'Lawatan pemeriksaan unit' });
   return out;
 }
-function mesyuaratChore(it: SchedItem): void {
-  const s = save!;
+/** a general's day: chair the morning meeting, then inspect a unit. No drill, no range. */
+function jeneralChore(it: SchedItem): void {
+  const s = save!, mesy = it.id.startsWith('mesy-');
   s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
-  s.energy = Math.max(0, s.energy - 6);
-  addStat(s, 'kepimpinan', 1);
+  s.energy = Math.max(0, s.energy - (mesy ? 6 : 10));
+  addStat(s, mesy ? 'kepimpinan' : 'disiplin', 1);
   writeSave(s); renderHud(); sfx.ok();
-  openModal(`<small class="kicker">${it.label}</small><h2>Mesyuarat Markas</h2>
-    <p>Anda mempengerusikan mesyuarat. Agenda: laporan kesiapsiagaan setiap batalion, peruntukan latihan minggu ini, dan kedudukan anak buah yang ditugaskan ke luar kem.</p>
-    <p>Keputusan anda direkodkan dan diedarkan kepada ketua kompeni sebelum tengah hari.</p>
-    <p class="chg"><span class="up">Kepimpinan +1</span> <span class="fine">Tenaga -6</span></p>
+  openModal(`<small class="kicker">${it.label}</small><h2>${mesy ? 'Mesyuarat Markas' : 'Lawatan pemeriksaan unit'}</h2>
+    <p>${mesy
+      ? 'Anda mempengerusikan mesyuarat. Agenda: laporan kesiapsiagaan setiap batalion, peruntukan latihan minggu ini, dan kedudukan anak buah yang ditugaskan ke luar kem. Keputusan direkod dan diedarkan kepada ketua kompeni.'
+      : 'Anda meninjau kompeni dan memeriksa kesiapsiagaan peralatan. Anda bercakap dengan pegawai dan anggota, dan menyemak laporan kebajikan sebelum pulang.'}</p>
+    <p class="chg"><span class="up">${mesy ? 'Kepimpinan' : 'Disiplin'} +1</span> <span class="fine">Tenaga -${mesy ? 6 : 10}</span></p>
     <button class="go2 wide" data-close>Teruskan</button>`);
 }
 function pemanduChore(it: SchedItem): void {
@@ -338,6 +347,7 @@ function showMenu(): void {
 
 /** formation patch on every soldier's sleeve and on the board outside the berek */
 function applyFormation(): void {
+  player.setSlides(slideTex(save!.path, save!.rank));
   const k = save!.pasukan || save!.kor, t = emblemTex('f:' + k, () => formationCanvas(k, 256));
   player.setPatch(t);
   npcs.list.forEach((n, i) => { if (i !== 10) n.setPatch(t); });
@@ -559,7 +569,7 @@ function messNight(it: SchedItem): void {
 
 function chore(it: SchedItem): void {
   if (it.id.startsWith('pandu-')) { pemanduChore(it); return; }
-  if (it.id.startsWith('mesy-')) { mesyuaratChore(it); return; }
+  if (it.id.startsWith('mesy-') || it.id.startsWith('lawat-')) { jeneralChore(it); return; }
   const s = save!;
   s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
   s.energy = Math.max(0, s.energy - 15);
@@ -667,7 +677,7 @@ function openBoard(): void {
       if (needC && !s.courses.includes(needC)) { openModal(`<h2>Belum layak</h2><p>Perlu lulus <b>${COURSES.find(x => x.id === needC)!.name}</b> dahulu. Mohon di Pejabat Kerjaya.</p><button class="wide" data-close>Faham</button>`); return; }
       s.lastEval = s.day;
       if (score >= nr!.need && s.late < 3) {
-        s.rank++; s.late = 0;
+        s.rank++; s.late = 0; s.squad = makeSquad(s.path, s.rank);
         s.log.push({ day: s.day, text: `Dinaikkan pangkat ke ${rankOf(s).name}` });
         writeSave(s); renderHud(); updateTab(); sfx.bugle();
         const first = s.rank === 1;
@@ -1824,8 +1834,8 @@ $('bUji').onclick = () => {
     <p class="fine">Untuk menguji skrin pangkat sahaja. Statistik tidak berubah.</p>
     <div class="opts">${list.map((r, i) => `<button data-r="${i}"${i === s.rank ? ' aria-pressed="true"' : ''}><b>${r.name}</b>${i === s.rank ? ' · semasa' : ''}</button>`).join('')}</div>`, root => {
     root.querySelectorAll<HTMLButtonElement>('[data-r]').forEach(b => b.addEventListener('click', () => {
-      s.rank = Number(b.dataset.r);
-      writeSave(s); renderHud(); closeModal();
+      s.rank = Number(b.dataset.r); s.squad = makeSquad(s.path, s.rank);
+      writeSave(s); renderHud(); applyFormation(); closeModal();
       toast(`Pangkat ditetapkan: ${list[s.rank].name}`);
     }));
   });

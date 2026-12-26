@@ -239,6 +239,7 @@ export function pangkatPermulaan(s: Save, idx: number): void {
   s.rank = idx;
   for (const k of Object.keys(s.stats) as Stat[]) s.stats[k] = Math.max(s.stats[k], list[idx].need);
   for (const [r, c] of Object.entries(RANK_COURSE[s.path])) if (idx >= Number(r) && !s.courses.includes(c)) s.courses.push(c);
+  s.squad = makeSquad(s.path, idx);
 }
 export const RANK_COURSE: Record<Path, Record<number, string>> = { llp: { 4: 'kkb' }, pegawai: { 3: 'kapm', 4: 'staf', 7: 'kpk' } };
 
@@ -251,13 +252,25 @@ export const POSTINGS: { id: string; name: string; desc: string; days: number; e
 const KEY = 'askar_kem_v1';
 
 /** fictional section members */
-export function makeSquad(): SquadMember[] {
-  return [
-    { name: 'Amirul bin Hakim', rank: 'Prebet', moral: 62, cergas: 55, note: 'Baru kahwin, rumah di Kuantan' },
-    { name: 'Raveen a/l Kumar', rank: 'Prebet', moral: 58, cergas: 64, note: 'Penembak terbaik seksyen' },
-    { name: 'Lee Chun Wai', rank: 'Lans Koperal', moral: 66, cergas: 50, note: 'Mahir radio, suka bergurau' },
-    { name: 'Juanis anak Ugak', rank: 'Prebet', moral: 54, cergas: 70, note: 'Dari Sarawak, jarang balik kampung' },
-  ];
+/** anak buah follow the rank: a platoon for junior ranks, staff officers from Mejar to Kolonel, and headquarters staff for generals */
+export function makeSquad(path: Path = 'llp', rank = 0): SquadMember[] {
+  const tier = path === 'pegawai'
+    ? (rank <= 3 ? 'pl' : rank <= 6 ? 'coy' : 'staf')
+    : (rank <= 2 ? 'pl' : 'pl_sjn');
+  const names = ['Amirul bin Hakim', 'Raveen a/l Kumar', 'Lee Chun Wai', 'Juanis anak Ugak'];
+  const pangkat: Record<string, string[]> = {
+    pl: ['Prebet', 'Prebet', 'Lans Koperal', 'Prebet'],
+    pl_sjn: ['Lans Koperal', 'Koperal', 'Koperal', 'Lans Koperal'],
+    coy: ['Leftenan', 'Kapten', 'Sarjan', 'Leftenan Muda'],
+    staf: ['Kolonel', 'Leftenan Kolonel', 'Mejar', 'Kapten'],
+  };
+  const nota: Record<string, string[]> = {
+    pl: ['Baru kahwin, rumah di Kuantan', 'Penembak terbaik seksyen', 'Mahir radio, suka bergurau', 'Dari Sarawak, jarang balik kampung'],
+    pl_sjn: ['Anggota paling berpengalaman', 'Ketua seksyen, tegas', 'Pakar senjata berat', 'Sentiasa sedia membantu'],
+    coy: ['Pegawai muda, bersemangat', 'Ketua platun, bertanggungjawab', 'Sarjan Major kompeni', 'Pegawai baharu, belajar cepat'],
+    staf: ['Ketua staf operasi', 'Pegawai perancangan markas', 'Pegawai logistik briged', 'Pegawai perhubungan'],
+  };
+  return names.map((name, k) => ({ name, rank: pangkat[tier][k], moral: 62 - k * 4, cergas: 55 + (k % 2) * 10, note: nota[tier][k] }));
 }
 
 /** how others address the player: tuan (man) or puan (woman). Strings use {tuan} / {Tuan}. */
