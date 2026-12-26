@@ -232,6 +232,14 @@ export const COURSES: { id: string; name: string; desc: string; path: Path | 'se
   { id: 'staf', name: 'Kursus Staf', desc: 'Perancangan operasi peringkat briged.', path: 'pegawai', minRank: 3, need: { kepimpinan: 46, navigasi: 38 }, days: 1, unlock: 'Syarat naik pangkat Mejar' },
 ];
 /** course required to be promoted INTO a rank (path, rank index) */
+/** start at a chosen rank: the stats are raised to that rank's level, and the courses it needs count as done */
+export function pangkatPermulaan(s: Save, idx: number): void {
+  const list = RANKS[s.path];
+  if (idx <= 0 || idx >= list.length) return;
+  s.rank = idx;
+  for (const k of Object.keys(s.stats) as Stat[]) s.stats[k] = Math.max(s.stats[k], list[idx].need);
+  for (const [r, c] of Object.entries(RANK_COURSE[s.path])) if (idx >= Number(r) && !s.courses.includes(c)) s.courses.push(c);
+}
 export const RANK_COURSE: Record<Path, Record<number, string>> = { llp: { 4: 'kkb' }, pegawai: { 3: 'kapm', 4: 'staf', 7: 'kpk' } };
 
 export const POSTINGS: { id: string; name: string; desc: string; days: number; elaun: number; minRank: Record<Path, number>; need: Partial<Record<Stat, number>> }[] = [

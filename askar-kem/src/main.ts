@@ -24,6 +24,7 @@ import {
   KOR_TDM, REJIMEN, PASUKAN, beretOf, cabangOf, STUDIES, unitOf, dayName, isFriday, addStat, onSaveWrite, VISI, MISI, NILAI, COURSES, RANK_COURSE, POSTINGS, clearSave, fmtClock, fmtTime, loadSave, newSave, nextRank, promoScore, rankOf, scheduleFor, writeSave,
   setGender, honify,
 } from './game/Career';
+import { pangkatPermulaan } from './game/Career';
 import type { Activity, Ctx, Result } from './game/Activity';
 import { hos, tanya } from './ui/Hos';
 import { bukaDirektori } from './ui/Direktori';
@@ -187,12 +188,27 @@ function today(): SchedItem[] {
 }
 /** field officers of Mejar and above have an official driver on weekdays: pick-up in the morning, drop-off in the evening */
 function pemanduItems(s: Save): SchedItem[] {
-  const idx = RANKS[s.path].findIndex(r => r.name === 'Mejar');
-  if (s.path !== 'pegawai' || idx < 0 || s.rank < idx || s.day % 7 === 0 || s.day % 7 === 6 || sedangCuti(s)) return [];
-  return [
+  if (s.path !== 'pegawai' || s.day % 7 === 0 || s.day % 7 === 6 || sedangCuti(s)) return [];
+  const L = RANKS.pegawai, mejar = L.findIndex(r => r.name === 'Mejar'), brig = L.findIndex(r => r.name === 'Brigedier Jeneral');
+  const out: SchedItem[] = [];
+  if (s.rank >= mejar) out.push(
     { id: `pandu-pagi-${s.day}`, chore: true, place: 'berek', at: 7 * 60, dur: 25, label: 'Pemandu ambil pegawai di pintu berek' },
-    { id: `pandu-petang-${s.day}`, chore: true, place: 'berek', at: 17 * 60 + 30, dur: 25, label: 'Pemandu hantar pegawai pulang' },
-  ];
+    { id: `pandu-petang-${s.day}`, chore: true, place: 'berek', at: 17 * 60 + 30, dur: 25, label: 'Pemandu hantar pegawai pulang' });
+  // generals chair the brigade's morning meeting at headquarters
+  if (s.rank >= brig) out.push({ id: `mesy-${s.day}`, chore: true, place: 'pejabat', at: 9 * 60, dur: 60, label: 'Mesyuarat Markas Briged' });
+  return out;
+}
+function mesyuaratChore(it: SchedItem): void {
+  const s = save!;
+  s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
+  s.energy = Math.max(0, s.energy - 6);
+  addStat(s, 'kepimpinan', 1);
+  writeSave(s); renderHud(); sfx.ok();
+  openModal(`<small class="kicker">${it.label}</small><h2>Mesyuarat Markas</h2>
+    <p>Anda mempengerusikan mesyuarat. Agenda: laporan kesiapsiagaan setiap batalion, peruntukan latihan minggu ini, dan kedudukan anak buah yang ditugaskan ke luar kem.</p>
+    <p>Keputusan anda direkodkan dan diedarkan kepada ketua kompeni sebelum tengah hari.</p>
+    <p class="chg"><span class="up">Kepimpinan +1</span> <span class="fine">Tenaga -6</span></p>
+    <button class="go2 wide" data-close>Teruskan</button>`);
 }
 function pemanduChore(it: SchedItem): void {
   const s = save!, pagi = it.id.startsWith('pandu-pagi'), tenaga = pagi ? 5 : 8;
@@ -296,19 +312,24 @@ function showMenu(): void {
     </div>
     <h3>Kor</h3>
     ${korPilih('ramd')}
+    <label class="fld">Pangkat permulaan (pilihan)<select id="mRank" style="font:inherit;padding:10px;border-radius:10px;background:#1f241a;color:#f1efe6;border:1px solid #323a29"></select></label>
+    <p class="fine">Kalau pilih pangkat tinggi, kursus untuk pangkat itu dianggap sudah lulus. Kursus lain boleh diambil kemudian di Pejabat Kerjaya.</p>
     <div class="paths gender"><button data-g="L" aria-pressed="true"><b>Lelaki</b><small>Dipanggil "tuan".</small></button><button data-g="P"><b>Perempuan</b><small>Dipanggil "puan". Bertudung di bawah beret.</small></button></div>
     <div class="skins">Warna kulit ${SKINS.map((c, i) => `<button data-s="${i}" style="background:#${c.toString(16).padStart(6, '0')}" aria-pressed="${i === 1}" aria-label="Warna kulit ${i + 1}"></button>`).join('')}</div>
     <button class="go2 wide" id="mNew">Daftar masuk kem</button>
     <p class="fine">Kem, unit dan nama dalam game ini rekaan. Bukan simulasi rasmi mana-mana pasukan tentera.</p>
   `, root => {
     let path: Path = 'llp', skin = 1, kor: Kor = 'ramd', gender: 'L' | 'P' = 'L';
+    const rankSel = root.querySelector<HTMLSelectElement>('#mRank')!;
+    const fillRank = () => { rankSel.innerHTML = `<option value="">Mula dari bawah (${path === 'pegawai' ? 'Kadet Pegawai' : 'Rekrut'})</option>` + RANKS[path].map((r, i) => i > 0 ? `<option value="${i}">${r.name}</option>` : '').join(''); };
+    fillRank();
     root.querySelectorAll<HTMLButtonElement>('[data-g]').forEach(b => b.onclick = () => { gender = b.dataset.g as 'L' | 'P'; root.querySelectorAll('[data-g]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
     root.querySelectorAll<HTMLButtonElement>('[data-k]').forEach(b => b.onclick = () => { kor = b.dataset.k as Kor; root.querySelectorAll('[data-k]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
-    root.querySelectorAll<HTMLButtonElement>('[data-p]').forEach(b => b.onclick = () => { path = b.dataset.p as Path; root.querySelectorAll('[data-p]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
+    root.querySelectorAll<HTMLButtonElement>('[data-p]').forEach(b => b.onclick = () => { path = b.dataset.p as Path; fillRank(); root.querySelectorAll('[data-p]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
     root.querySelectorAll<HTMLButtonElement>('[data-s]').forEach(b => b.onclick = () => { skin = Number(b.dataset.s); root.querySelectorAll('[data-s]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
     $('mNew').onclick = () => {
       const name = ($<HTMLInputElement>('mName').value.trim() || 'Ali').slice(0, 24);
-      const mula = () => { clearSave(); save = newSave(name, path, skin, kor); save.gender = gender; startGame(true); };
+      const mula = () => { clearSave(); save = newSave(name, path, skin, kor); save.gender = gender; if (rankSel.value) pangkatPermulaan(save, Number(rankSel.value)); startGame(true); };
       if (cont) tanya('Mula hidup baharu?', `Simpanan lama ${esc(cont.name)} (Hari ${cont.day}) akan dipadam dan tidak boleh dikembalikan.`, 'Padam & mula baharu', mula, showMenu, true); else mula();
     };
     if (cont) $('mCont').onclick = () => { save = cont; startGame(false); };
@@ -538,6 +559,7 @@ function messNight(it: SchedItem): void {
 
 function chore(it: SchedItem): void {
   if (it.id.startsWith('pandu-')) { pemanduChore(it); return; }
+  if (it.id.startsWith('mesy-')) { mesyuaratChore(it); return; }
   const s = save!;
   s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
   s.energy = Math.max(0, s.energy - 15);
