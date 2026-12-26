@@ -192,6 +192,15 @@ function today(): SchedItem[] {
     // scenes of the day: a flood or emergency call for officers on weekdays, and a national celebration on a public holiday
     const wd = s.day % 7;
     if (s.path === 'pegawai' && s.rank >= 2 && wd !== 0 && wd !== 6 && s.day % 5 === 0) jadV.push({ id: `kecemasan-${s.day}`, chore: true, place: 'kompeni', at: 11 * 60, dur: 30, label: 'Panggilan kecemasan dari bilik gerakan' });
+    if (s.path === 'pegawai' && s.rank >= 2 && wd !== 0 && wd !== 6 && s.rank < 7) {
+      // Mejar and above travel to the office with a driver; pegawai kanan also visit the police and agencies
+      if (s.rank >= 4) jadV.push({ id: `kereta-${s.day}`, chore: true, place: 'pintu', at: 12 * 60 + 15, dur: 25, label: 'Dalam kereta bersama pemandu: bincang tugas' });
+      if (s.rank >= 4 && s.day % 2 === 0) jadV.push({ id: `hormat-${s.day}`, chore: true, place: 'pintu', at: 15 * 60, dur: 40, label: 'Kunjungan hormat ke Balai Polis berdekatan' });
+    }
+    if (s.path === 'llp' || (s.path === 'pegawai' && s.rank >= 2)) {
+      // a sloppy turnout on the drill square is punished with drill
+      if (wd !== 0 && wd !== 6 && s.day % 4 === 1) jadV.push({ id: `denda-kawad-${s.day}`, chore: true, place: 'padang', at: 16 * 60 + 30, dur: 30, label: 'Denda kawad di padang kawad' });
+    }
     if (c?.nama) jadV.push({ id: `perayaan-${s.day}`, chore: true, place: 'padang', at: 19 * 60, dur: 60, label: `Sambutan ${c.nama}` }); }
   return jadV;
 }
@@ -344,6 +353,33 @@ function sceneTerpilih(it: SchedItem, tajuk: string, kicker: string, teks: strin
       writeSave(s); renderHud(); closeModal(); sfx.ok(); toast(p[3]);
     });
   });
+}
+
+/** a ride to the office with a driver: time to read the file, talk with the driver, or rest */
+function sceneKereta(it: SchedItem): void {
+  sceneTerpilih(it, 'Dalam kereta bersama pemandu', 'Perjalanan', 'Pemandu membawa anda dari pejabat ke kuarters. Tingkap terbuka, lalu lintas sesak di jalan utama. Apa yang anda buat dalam perjalanan?', [
+    ['Baca fail dan semak arahan', 'Gunakan masa perjalanan untuk membaca laporan.', st => { addStat(st, 'kepimpinan', 1); st.energy = Math.max(0, st.energy - 4); }, 'Anda habis membaca dua laporan. Kepimpinan +1.'],
+    ['Berbual dengan pemandu', 'Tanya khabar dan dengar cerita pemandu tentang keluarganya.', st => { st.imej = Math.min(100, st.imej + 2); st.energy = Math.min(100, st.energy + 4); }, 'Pemandu bercerita tentang anak-anaknya. Imej +2.'],
+    ['Tidur sebentar', 'Pejamkan mata sehingga sampai.', st => { st.energy = Math.min(100, st.energy + 12); }, 'Anda terlelap dan tiba dengan segar. Tenaga +12.'],
+  ]);
+}
+
+/** a courtesy visit to the police post near camp: the officer greets the OC and sets out the cooperation */
+function sceneHormat(it: SchedItem): void {
+  sceneTerpilih(it, 'Kunjungan hormat ke Balai Polis', 'Kerjasama agensi', 'Ketua balai menyambut anda di pintu. Kerjasama antara kem dan balai polis diperlukan untuk sekatan jalan dan keselamatan kampung. Apa yang anda sampaikan?', [
+    ['Terangkan kerjasama latihan dan keselamatan', 'Tawarkan latihan bersama dan bantuan semasa sekatan jalan.', st => { addStat(st, 'kepimpinan', 2); st.imej = Math.min(100, st.imej + 3); }, 'Ketua balai bersetuju. Kepimpinan +2, imej +3.'],
+    ['Serah cenderamata ringkas', 'Sekadar tanda hormat tanpa perbincangan panjang.', st => { st.imej = Math.min(100, st.imej + 2); st.money = Math.max(0, st.money - 20); }, 'Cenderamata diterima dengan senyuman. Imej +2, RM20.'],
+    ['Ucap salam dan beredar', 'Kunjungan singkat sebagai tanda hormat.', st => { st.imej = Math.min(100, st.imej + 1); }, 'Kunjungan singkat. Imej +1.'],
+  ]);
+}
+
+/** punishment drill: a sloppy turnout on the square is answered with drill */
+function sceneDendaKawad(it: SchedItem): void {
+  sceneTerpilih(it, 'Denda kawad di padang kawad', 'Disiplin', 'Beberapa anggota datang berbaris tidak kemas dan kasut tak digilap. Pegawai kanan di padang meminta anda memutuskan denda.', [
+    ['Suruh berlari keliling padang kawad', 'Sepuluh pusingan padang sambil membawa beg. Cergas tapi keletihan.', st => { st.energy = Math.max(0, st.energy - 10); addStat(st, 'kecergasan', 1); st.imej = Math.min(100, st.imej + 1); }, 'Anggota berlari dengan penuh disiplin. Kecergasan +1, imej +1.'],
+    ['Denda kawad di tempat', 'Kawad berulang di bawah panas sehingga barisan kemas.', st => { addStat(st, 'disiplin', 1); st.energy = Math.max(0, st.energy - 6); }, 'Barisan kemas semula. Disiplin +1.'],
+    ['Maafkan kali ini', 'Beri amaran dan tidak memberi denda.', st => { st.imej = Math.max(0, st.imej - 1); }, 'Anggota berterima kasih. Imej -1, anggota lain mula meremehkan peraturan.'],
+  ]);
 }
 
 /** a call from the operations room: a flood at a village near the camp, and what the officer does with the unit */
@@ -788,6 +824,9 @@ function chore(it: SchedItem): void {
   if (it.id.startsWith('peranan-')) { perananChore(it); return; }
   if (it.id.startsWith('kecemasan-')) { sceneKecemasan(it); return; }
   if (it.id.startsWith('perayaan-')) { scenePerayaan(it); return; }
+  if (it.id.startsWith('kereta-')) { sceneKereta(it); return; }
+  if (it.id.startsWith('hormat-')) { sceneHormat(it); return; }
+  if (it.id.startsWith('denda-kawad-')) { sceneDendaKawad(it); return; }
   if (it.id.startsWith('agensi-') || it.id.startsWith('rasmi-')) { jeneralAcara(it); return; }
   const s = save!;
   s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
