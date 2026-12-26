@@ -226,6 +226,16 @@ function today(): SchedItem[] {
       const tajuk = ['', 'Mesyuarat kepimpinan tertinggi ATM', 'Pengurusan dan kesiapsiagaan', 'Lawatan kerja ke kem', 'Hubungan diplomatik', 'Kebajikan dan sumber manusia'][wd];
       jadV.push({ id: `patj-${wd}-${s.day}`, chore: true, place: wd === 3 ? 'padang' : 'pejabat', at: 10 * 60, dur: 50, label: `${tajuk} (simulasi)` });
     }
+    // Kadet Pegawai and Leftenan Muda learn from a mentor every weekday afternoon
+    if (wd >= 1 && wd <= 5 && s.path === 'pegawai' && s.rank <= 1) jadV.push({ id: `ajar-${s.day}`, chore: true, place: 'pejabat', at: 14 * 60, dur: 40, label: 'Belajar dengan pegawai pembimbing' });
+    // field training in the forest on Tuesdays and Thursdays
+    if (wd === 2 || wd === 4) jadV.push({ id: `hutan-${s.day}`, chore: true, place: 'hutan', at: 13 * 60, dur: 60, label: 'Latihan hutan: navigasi dan pergerakan' });
+    // combat ration on Wednesday lunch for everyone
+    if (wd === 3) jadV.push({ id: `rangsum-${s.day}`, chore: true, place: 'kantin', at: 12 * 60, dur: 30, label: 'Rangsum tempur: makan bersama platun' });
+    // asset receipt on Thursdays for pegawai Kapten and above
+    if (wd === 4 && s.path === 'pegawai' && s.rank >= 3) jadV.push({ id: `aset-${s.day}`, chore: true, place: 'aset', at: 10 * 60, dur: 40, label: 'Penerimaan aset dan kenderaan' });
+    // visit by the Menteri Pertahanan every two weeks, on a weekday
+    if (wd >= 1 && wd <= 5 && s.day % 14 === 4) jadV.push({ id: `menteri-${s.day}`, chore: true, place: 'padang', at: 10 * 60 + 30, dur: 45, label: 'Lawatan Menteri Pertahanan ke kem' });
     // every Monday the camp receives new recruits: llp players, and Leftenan Muda for pegawai
     if (wd === 1 && (s.path === 'llp' || (s.path === 'pegawai' && s.rank === 1))) jadV.push({ id: `terima-${s.day}`, chore: true, place: s.path === 'llp' ? 'padang' : 'pejabat', at: 8 * 60, dur: 40, label: 'Penerimaan anggota baru' });
     // an interruption every hour in working time, so the day is never empty
@@ -234,7 +244,7 @@ function today(): SchedItem[] {
     }
     // every rank has its own duty on weekdays
     const tg = TUGAS_PANGKAT[`${s.path}:${RANKS[s.path][s.rank]?.name}`];
-    if (tg && wd >= 1 && wd <= 5) jadV.push({ id: `tugas-${s.day}`, chore: true, place: tg.tempat, at: tg.masa, dur: 45, label: tg.tugas });
+    if (tg && wd >= 1 && wd <= 6) jadV.push({ id: `tugas-${s.day}`, chore: true, place: tg.tempat, at: tg.masa, dur: 45, label: tg.tugas });
     // follow-up items for promises made in earlier scenes
     if (wd !== 0 && wd !== 6) for (const j of s.janji ?? []) jadV.push({ id: `susulan-${j}`, chore: true, place: 'pejabat', at: 9 * 60, dur: 30, label: j === 'polis-sekatan' ? 'Tindakan susulan: permintaan balai polis' : j === 'pdrm-latihan' ? 'Tindakan susulan: latihan bersama PDRM' : 'Tindakan susulan: jambatan kampung' });
     if (c?.nama) jadV.push({ id: `perayaan-${s.day}`, chore: true, place: 'padang', at: 19 * 60, dur: 60, label: `Sambutan ${c.nama}` }); }
@@ -671,6 +681,12 @@ const GANGGUAN = [
   ['Anggota melapor peralatan rosak', 'kepimpinan', 2, 'Peralatan dibaik pulih. Kepimpinan +1.'],
   ['Anggota bertanya tentang kenaikan pangkat', 'kepimpinan', 1, 'Penjelasan diberi. Kepimpinan +1.'],
   ['Anggota mengadu tentang makanan kantin', 'disiplin', 1, 'Aduan dicatat untuk siasatan. Disiplin +1.'],
+  ['Surat dari rumah tiba untuk anggota dan dibawa ke pejabat', 'imej', 1, 'Anggota itu berterima kasih. Imej +1.'],
+  ['Pegawai dari pejabat unit lain datang meminta data latihan', 'kepimpinan', 1, 'Data diserahkan dengan tepat. Kepimpinan +1.'],
+  ['Anggota bertanya pendapat tentang cuti hujung tahun', 'imej', 1, 'Jawapan diberikan dengan jelas. Imej +1.'],
+  ['Anggota baru minta dibimbing membaca peta', 'kepimpinan', 1, 'Bimbingan diberikan. Kepimpinan +1.'],
+  ['Seorang anggota melaporkan kecederaan kecil di padang', 'disiplin', 1, 'Kecederaan dirawat dan dicatat. Disiplin +1.'],
+  ['Kabel radio di pejabat bermasalah', 'disiplin', 2, 'Kabel diperbaiki semula. Disiplin +1.'],
 ];
 function sceneGangguan(it: SchedItem): void {
   const h = Number(it.id.split('-')[2]), g = GANGGUAN[h % GANGGUAN.length];
@@ -695,6 +711,79 @@ function sceneTerima(it: SchedItem): void {
       ['Tempatkan dalam pasukan anda', 'Anggota baru menyertai pasukan dan dipantau.', st => { tambah(st); addStat(st, 'kepimpinan', 1); }, `${baru} menyertai pasukan anda. Kepimpinan +1.`],
       ['Kumpulkan mengikut kemahiran', 'Setiap orang diletak ikut kelebihan masing-masing.', st => { tambah(st); addStat(st, 'disiplin', 1); st.energy = Math.max(0, st.energy - 3); }, `${baru} disusun mengikut kemahiran. Disiplin +1.`],
       ['Tangguh pembahagian', 'Biar mereka tinggal di berek buat masa ini.', st => { st.imej = Math.max(0, st.imej - 1); }, 'Anggota baru menunggu di berek. Imej -1.'],
+    ] },
+  ], 0);
+}
+
+/** a mentor teaches the junior officer one practical lesson each afternoon */
+function sceneAjar(it: SchedItem): void {
+  const nm = RANKS[save!.path][save!.rank]?.name ?? '';
+  sceneLangkah(it, [
+    { kicker: nm, tajuk: 'Belajar dengan pegawai pembimbing', teks: 'Pegawai pembimbing menunjukkan cara menulis laporan harian dan mengurus rekod anggota. Dia bertanya soalan untuk menguji anda.', pilihan: [
+      ['Jawab soalan dengan yakin', 'Cuba jawab walaupun belum pasti.', st => { addStat(st, 'kepimpinan', 1); }, 'Pembimbing mengangguk. Kepimpinan +1.', 1],
+      ['Minta penjelasan semula', 'Pastikan benar-benar faham.', st => { addStat(st, 'disiplin', 1); }, 'Penjelasan diberi dengan sabar. Disiplin +1.', 1],
+    ] },
+    { kicker: nm, tajuk: 'Tugasan kecil', teks: 'Pembimbing memberi tugasan untuk disiapkan sebelum esok.', pilihan: [
+      ['Siapkan segera', 'Selesaikan hari ini juga.', st => { addStat(st, 'kepimpinan', 1); st.energy = Math.max(0, st.energy - 4); }, 'Tugasan siap. Kepimpinan +1.'],
+      ['Siapkan esok pagi', 'Tangguh ke esok.', () => {}, 'Tugasan ditangguh.'],
+    ] },
+  ], 0);
+}
+
+/** field training in the forest: navigation and movement under the canopy */
+function sceneHutan(it: SchedItem): void {
+  const nm = RANKS[save!.path][save!.rank]?.name ?? '';
+  sceneLangkah(it, [
+    { kicker: nm, tajuk: 'Latihan hutan', teks: 'Platun masuk ke hutan. Kompas dan peta perlu dibaca sebelum bergerak. Hujan renyai mula turun.', pilihan: [
+      ['Ketuai dari depan', 'Anda berjalan di hadapan dan memberi isyarat tangan.', st => { addStat(st, 'navigasi', 2); st.energy = Math.max(0, st.energy - 8); }, 'Platun bergerak teratur. Navigasi +2.', 1],
+      ['Biar sarjan ketuai', 'Anda memerhati dari belakang.', st => { addStat(st, 'kepimpinan', 1); }, 'Sarjan memimpin dengan baik. Kepimpinan +1.', 1],
+      ['Berhenti dan semak peta', 'Pastikan kedudukan sebelum meneruskan.', st => { addStat(st, 'navigasi', 1); }, 'Kedudukan betul. Navigasi +1.', 1],
+    ] },
+    { kicker: nm, tajuk: 'Kedudukan platun', teks: 'Seorang anggota tercicir dari barisan. Anda perlu memutuskan apa yang dilakukan.', pilihan: [
+      ['Patah balik dan cari', 'Kumpulkan semula platun.', st => { st.energy = Math.max(0, st.energy - 6); st.imej = Math.min(100, st.imej + 2); }, 'Anggota itu ditemui. Imej +2.'],
+      ['Teruskan dan laporkan', 'Laporkan kepada pegawai di hujung laluan.', st => { addStat(st, 'disiplin', 1); }, 'Laporan dibuat. Disiplin +1.'],
+    ] },
+  ], 0);
+}
+
+/** combat ration: the platoon eats together and the officer checks the rations */
+function sceneRangsum(it: SchedItem): void {
+  const nm = RANKS[save!.path][save!.rank]?.name ?? '';
+  sceneLangkah(it, [
+    { kicker: nm, tajuk: 'Rangsum tempur', teks: 'Platun makan rangsum tempur di kantin. Sebahagian anggota mengadu rasa bosan dengan menu yang sama.', pilihan: [
+      ['Makan bersama anggota', 'Duduk dan makan bersama platun.', st => { st.imej = Math.min(100, st.imej + 2); st.energy = Math.min(100, st.energy + 8); }, 'Anggota berasa dihargai. Imej +2, tenaga +8.'],
+      ['Periksa kandungan rangsum', 'Pastikan semua pakej lengkap dan tarikh belum luput.', st => { addStat(st, 'disiplin', 1); }, 'Semua pakej lengkap. Disiplin +1.'],
+    ] },
+  ], 0);
+}
+
+/** asset receipt: vehicles and equipment are signed for at the asset park */
+function sceneAset(it: SchedItem): void {
+  const nm = RANKS[save!.path][save!.rank]?.name ?? '';
+  sceneLangkah(it, [
+    { kicker: nm, tajuk: 'Penerimaan aset', teks: 'Kenderaan dan peralatan baharu tiba di Kawasan Aset. Dokumen penerimaan perlu ditandatangani sebelum diagihkan.', pilihan: [
+      ['Periksa setiap item', 'Teliti nombor siri dan keadaan.', st => { addStat(st, 'disiplin', 1); st.energy = Math.max(0, st.energy - 4); }, 'Semua item diperiksa. Disiplin +1.', 1],
+      ['Tandatangan terus', 'Percaya dokumen yang diberikan.', st => { st.money = Math.max(0, st.money - 0); }, 'Dokumen ditandatangani.', 1],
+    ] },
+    { kicker: nm, tajuk: 'Agihan aset', teks: 'Anda perlu memutuskan siapa yang menerima setiap kenderaan.', pilihan: [
+      ['Agih kepada unit paling memerlukan', 'Utamakan unit yang kekurangan.', st => { addStat(st, 'kepimpinan', 2); }, 'Agihan dibuat. Kepimpinan +2.'],
+      ['Simpan untuk latihan sendiri', 'Gunakan untuk unit anda dahulu.', st => { st.imej = Math.max(0, st.imej - 1); }, 'Unit lain kecewa. Imej -1.'],
+    ] },
+  ], 0);
+}
+
+/** visit by the Menteri Pertahanan: the camp is inspected and the commander is introduced */
+function sceneMenteri(it: SchedItem): void {
+  const nm = RANKS[save!.path][save!.rank]?.name ?? '';
+  sceneLangkah(it, [
+    { kicker: nm, tajuk: 'Lawatan Menteri Pertahanan', teks: 'Menteri Pertahanan tiba di kem untuk melihat latihan dan kebajikan anggota. Anda diminta menerangkan keadaan unit.', pilihan: [
+      ['Terangkan keadaan latihan', 'Tunjuk jadual dan kemajuan latihan.', st => { addStat(st, 'kepimpinan', 2); }, 'Menteri berpuas hati. Kepimpinan +2.', 1],
+      ['Terangkan kebajikan anggota', 'Tunjuk keadaan berek dan kemudahan.', st => { st.imej = Math.min(100, st.imej + 3); }, 'Menteri mengambil nota. Imej +3.', 1],
+      ['Diam dan biar pegawai atasan bercakap', 'Tunggu arahan.', st => { addStat(st, 'disiplin', 1); }, 'Disiplin +1.'],
+    ] },
+    { kicker: nm, tajuk: 'Pertanyaan menteri', teks: 'Menteri bertanya sama ada unit anda memerlukan sokongan tambahan.', pilihan: [
+      ['Minta peruntukan tambahan', 'Nyatakan keperluan dengan jelas.', st => { st.money = st.money + 40; addStat(st, 'kepimpinan', 1); }, 'Peruntukan RM40 diluluskan. Kepimpinan +1.'],
+      ['Tiada keperluan mendesak', 'Unit sudah mencukupi.', st => { st.imej = Math.min(100, st.imej + 1); }, 'Menteri mengucapkan terima kasih. Imej +1.'],
     ] },
   ], 0);
 }
@@ -1145,7 +1234,7 @@ function messNight(it: SchedItem): void {
 }
 
 /** scenes that open by themselves when their time comes, so the player does not have to walk to a place to find them */
-const SCENE_AUTO = /^(terima|gangguan|peranan|kecemasan|perayaan|kereta|hormat|susulan|patj|tugas|denda-kawad|kawadp|mesyk|taklimat|lapangan|bomba|jpj|apm|hospital|pdrm|imigresen|perhutanan)-/;
+const SCENE_AUTO = /^(ajar|hutan|rangsum|aset|menteri|terima|gangguan|peranan|kecemasan|perayaan|kereta|hormat|susulan|patj|tugas|denda-kawad|kawadp|mesyk|taklimat|lapangan|bomba|jpj|apm|hospital|pdrm|imigresen|perhutanan)-/;
 const autoDone = new Set<string>();
 function autoScene(): void {
   const s = save!;
@@ -1173,6 +1262,11 @@ function chore(it: SchedItem): void {
   if (it.id.startsWith('tugas-')) { sceneTugasPangkat(it); return; }
   if (it.id.startsWith('gangguan-')) { sceneGangguan(it); return; }
   if (it.id.startsWith('terima-')) { sceneTerima(it); return; }
+  if (it.id.startsWith('hutan-')) { sceneHutan(it); return; }
+  if (it.id.startsWith('rangsum-')) { sceneRangsum(it); return; }
+  if (it.id.startsWith('aset-')) { sceneAset(it); return; }
+  if (it.id.startsWith('menteri-')) { sceneMenteri(it); return; }
+  if (it.id.startsWith('ajar-')) { sceneAjar(it); return; }
   if (it.id.startsWith('denda-kawad-')) { sceneDendaKawad(it); return; }
   if (it.id.startsWith('kawadp-')) { sceneKawadPlatun(it); return; }
   if (it.id.startsWith('mesyk-')) { sceneMesyuarat(it); return; }
