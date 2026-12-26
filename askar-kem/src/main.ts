@@ -221,6 +221,11 @@ function today(): SchedItem[] {
     if (s.path === 'pegawai' && s.rank >= 7 && wd !== 0 && wd !== 6 && s.day % 4 === 1) jadV.push({ id: `taklimat-${s.day}`, chore: true, place: 'pejabat', at: 9 * 60 + 30, dur: 40, label: 'Taklimat kepada pegawai markas briged' });
     if (s.path === 'pegawai' && (s.rank === 3 || s.rank === 2) && wd !== 0 && wd !== 6 && s.day % 4 === 2) jadV.push({ id: `lapangan-${s.day}`, chore: true, place: 'trek', at: 13 * 60, dur: 40, label: 'Pemeriksaan latihan lapangan di trek' });
     if (s.path === 'pegawai' && s.rank >= 9 && wd === 3 && s.day % 7 === 3) jadV.push({ id: `sidang-${s.day}`, chore: true, place: 'pejabat', at: 10 * 60, dur: 50, label: 'Sidang Majlis Tertinggi ATM' });
+    // Panglima ATM weekday programme from the simulation brief; weekend is free
+    if (s.path === 'pegawai' && s.rank === RANKS.pegawai.findIndex(r => r.name === 'Jeneral') && wd >= 1 && wd <= 5) {
+      const tajuk = ['', 'Mesyuarat kepimpinan tertinggi ATM', 'Pengurusan dan kesiapsiagaan', 'Lawatan kerja ke kem', 'Hubungan diplomatik', 'Kebajikan dan sumber manusia'][wd];
+      jadV.push({ id: `patj-${wd}-${s.day}`, chore: true, place: wd === 3 ? 'padang' : 'pejabat', at: 10 * 60, dur: 50, label: `${tajuk} (simulasi)` });
+    }
     // follow-up items for promises made in earlier scenes
     if (wd !== 0 && wd !== 6) for (const j of s.janji ?? []) jadV.push({ id: `susulan-${j}`, chore: true, place: 'pejabat', at: 9 * 60, dur: 30, label: j === 'polis-sekatan' ? 'Tindakan susulan: permintaan balai polis' : j === 'pdrm-latihan' ? 'Tindakan susulan: latihan bersama PDRM' : 'Tindakan susulan: jambatan kampung' });
     if (c?.nama) jadV.push({ id: `perayaan-${s.day}`, chore: true, place: 'padang', at: 19 * 60, dur: 60, label: `Sambutan ${c.nama}` }); }
@@ -588,6 +593,67 @@ function sceneSidang(it: SchedItem): void {
     ['Utamakan kebajikan anggota', 'Peruntukkan untuk kemudahan kediaman dan kesihatan.', st => { st.imej = Math.min(100, st.imej + 3); }, 'Keputusan diterima baik. Imej +3.'],
     ['Tangguh untuk kajian semula', 'Minta kajian lanjut sebelum memutuskan.', st => { addStat(st, 'disiplin', 1); }, 'Kajian lanjut ditetapkan. Disiplin +1.'],
   ]);
+}
+
+/** the Panglima ATM's weekday programme (simulation): each day has a two-step scene */
+function scenePAT(it: SchedItem): void {
+  const hari = Number(it.id.split('-')[1]), K = 'Simulasi · Panglima ATM';
+  const cerita: Record<number, Langkah[]> = {
+    1: [
+      { kicker: K, tajuk: 'Mesyuarat kepimpinan tertinggi ATM', teks: 'Panglima-panglima perkhidmatan membentangkan laporan minggu lepas. Ada isu disiplin yang perlu diberi perhatian.', pilihan: [
+        ['Dengar laporan tiga perkhidmatan', 'Minta setiap panglima bentang laporan ringkas.', st => { addStat(st, 'kepimpinan', 1); }, 'Laporan diterima. Kepimpinan +1.', 1],
+        ['Tekan soal disiplin', 'Minta penjelasan tentang kes disiplin.', st => { addStat(st, 'disiplin', 1); }, 'Kes disiplin dibincang. Disiplin +1.', 1],
+        ['Minta laporan bertulis dahulu', 'Tangguh perbincangan ke minggu depan.', st => { st.imej = Math.max(0, st.imej - 1); }, 'Mesyuarat ditangguh. Imej -1.'],
+      ] },
+      { kicker: K, tajuk: 'Keputusan mesyuarat', teks: 'Mesyuarat menunggu keputusan akhir tentang keutamaan latihan minggu depan.', pilihan: [
+        ['Luluskan keutamaan latihan', 'Latihan lapangan diberi keutamaan.', st => { addStat(st, 'kepimpinan', 1); st.energy = Math.max(0, st.energy - 4); }, 'Keputusan diluluskan. Kepimpinan +1.'],
+        ['Tangguh keputusan', 'Minta kajian lanjut.', () => {}, 'Keputusan ditangguh.'],
+      ] },
+    ],
+    2: [
+      { kicker: K, tajuk: 'Pengurusan dan kesiapsiagaan', teks: 'Laporan peruntukan dan pembangunan aset tiba di meja anda. Ada dua perkara yang perlu diputuskan.', pilihan: [
+        ['Semak peruntukan aset', 'Teliti perbelanjaan setiap unit.', st => { addStat(st, 'kepimpinan', 1); }, 'Peruntukan diteliti. Kepimpinan +1.', 1],
+        ['Semak kesiapsiagaan unit', 'Minta laporan kesiapsiagaan setiap unit.', st => { addStat(st, 'disiplin', 1); }, 'Kesiapsiagaan disemak. Disiplin +1.', 1],
+      ] },
+      { kicker: K, tajuk: 'Keputusan pengurusan', teks: 'Keputusan anda akan disampaikan kepada pegawai kanan.', pilihan: [
+        ['Sahkan keputusan segera', 'Keputusan dihantar hari ini.', st => { addStat(st, 'kepimpinan', 1); }, 'Keputusan dihantar. Kepimpinan +1.'],
+        ['Tunggu laporan lengkap', 'Keputusan ditangguh.', () => {}, 'Keputusan ditangguh.'],
+      ] },
+    ],
+    3: [
+      { kicker: K, tajuk: 'Lawatan kerja ke kem', teks: 'Anda tiba di kem dan disambut pegawai pemerintah. Anda ada masa sejam sebelum kembali ke pejabat.', pilihan: [
+        ['Lawat markas briged', 'Semak markas dan bilik gerakan.', st => { st.imej = Math.min(100, st.imej + 2); st.energy = Math.max(0, st.energy - 8); }, 'Markas dilawat. Imej +2.', 1],
+        ['Lawat kem latihan', 'Lihat latihan lapangan dari dekat.', st => { addStat(st, 'kepimpinan', 1); st.energy = Math.max(0, st.energy - 10); }, 'Latihan dilihat sendiri. Kepimpinan +1.', 1],
+      ] },
+      { kicker: K, tajuk: 'Di barisan anggota', teks: 'Anggota berbaris menunggu anda. Ada yang kelihatan letih selepas latihan.', pilihan: [
+        ['Berbual dengan anggota', 'Tanya khabar dan dengar masalah mereka.', st => { st.imej = Math.min(100, st.imej + 3); }, 'Anggota terharu. Imej +3.'],
+        ['Bergerak pantas', 'Tiada masa untuk berhenti.', st => { st.imej = Math.max(0, st.imej - 1); }, 'Anggota kecewa sedikit. Imej -1.'],
+      ] },
+    ],
+    4: [
+      { kicker: K, tajuk: 'Hubungan diplomatik', teks: 'Delegasi tentera dari negara sahabat menunggu sesi pertemuan. Ada juga jemputan mesyuarat kerjasama pertahanan.', pilihan: [
+        ['Terima delegasi tentera asing', 'Pertemuan dua hala.', st => { addStat(st, 'kepimpinan', 2); }, 'Pertemuan berjalan baik. Kepimpinan +2.', 1],
+        ['Hadir mesyuarat kerjasama ASEAN', 'Mesyuarat pertahanan serantau.', st => { addStat(st, 'kepimpinan', 1); st.imej = Math.min(100, st.imej + 1); }, 'Kerjasama diperkukuh. Kepimpinan +1, imej +1.', 1],
+      ] },
+      { kicker: K, tajuk: 'Tindak lanjut', teks: 'Pegawai diplomatik bertanya sama ada perjanjian kerjasama perlu dikaji semula.', pilihan: [
+        ['Kaji semula perjanjian', 'Minta kajian dibuat.', st => { addStat(st, 'disiplin', 1); }, 'Kajian dimulakan. Disiplin +1.'],
+        ['Teruskan seperti sedia ada', 'Tiada perubahan.', () => {}, 'Perjanjian kekal.'],
+      ] },
+    ],
+    5: [
+      { kicker: K, tajuk: 'Kebajikan dan sumber manusia', teks: 'Laporan kebajikan anggota dan keluarga tiba. Ada permohonan kenaikan pangkat pegawai kanan yang perlu diteliti.', pilihan: [
+        ['Semak kebajikan keluarga anggota', 'Teliti kemudahan kediaman dan kesihatan.', st => { st.imej = Math.min(100, st.imej + 3); }, 'Kebajikan diteliti. Imej +3.', 1],
+        ['Semak kenaikan pangkat pegawai kanan', 'Teliti rekod setiap pegawai.', st => { addStat(st, 'disiplin', 1); }, 'Permohonan diteliti. Disiplin +1.', 1],
+      ] },
+      { kicker: K, tajuk: 'Rumusan mingguan', teks: 'Sebelum hujung minggu, anda perlu menyampaikan rumusan kepada anggota.', pilihan: [
+        ['Sampaikan amanat ringkas', 'Amanat kepada warga ATM.', st => { st.imej = Math.min(100, st.imej + 2); addStat(st, 'kepimpinan', 1); }, 'Amanat disampaikan. Imej +2, kepimpinan +1.'],
+        ['Serah kepada timbalan', 'Biar timbalan menyampaikan.', () => {}, 'Timbalan menyampaikan rumusan.'],
+      ] },
+    ],
+  };
+  const L = cerita[hari];
+  if (!L) return;
+  sceneLangkah(it, L, 0);
 }
 
 /** a call from the operations room: a flood at a village near the camp, and what the officer does with the unit */
@@ -1029,6 +1095,7 @@ function chore(it: SchedItem): void {
   if (it.id.startsWith('kereta-')) { sceneKereta(it); return; }
   if (it.id.startsWith('hormat-')) { sceneHormat(it); return; }
   if (it.id.startsWith('susulan-')) { sceneSusulan(it); return; }
+  if (it.id.startsWith('patj-')) { scenePAT(it); return; }
   if (it.id.startsWith('denda-kawad-')) { sceneDendaKawad(it); return; }
   if (it.id.startsWith('kawadp-')) { sceneKawadPlatun(it); return; }
   if (it.id.startsWith('mesyk-')) { sceneMesyuarat(it); return; }
