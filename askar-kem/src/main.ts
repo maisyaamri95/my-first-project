@@ -889,8 +889,9 @@ function openHome(): void {
   const opt = (id: string, title: string, sub: string, ok: boolean) => `<button id="${id}" ${ok ? '' : 'disabled'}><b>${title}</b><small>${sub}</small></button>`;
   if (!work) { sfx.talk('k_ayah'); if (t >= 17 * 60) setTimeout(() => sfx.talk('kt_abang'), 2000); }
   openModal(`<h2>No. 1, Jalan Perwira 2</h2>
-    <p class="fine">Rumah teres kuarters keluarga. ${work ? 'Sekarang waktu bekerja: anggota sepatutnya berada di unit.' : 'Anak anda, Adik Amir, berlari ke pintu bila nampak anda balik.'}</p>
+    <p class="fine">Rumah teres kuarters keluarga. ${work ? 'Sekarang waktu bekerja. Pilihan di rumah tersedia pada waktu rehat tengah hari (1200–1330) atau selepas 1700.' : 'Anak anda, Adik Amir, berlari ke pintu bila nampak anda balik.'}</p>
     <div class="opts">
+      ${opt('hTengah', 'Makan tengah hari di rumah', doneToday('tengah') ? 'Sudah hari ini' : '1200–1330 · tenaga +10', !doneToday('tengah') && t >= 12 * 60 && t <= 13 * 60 + 30)}
       ${opt('hMakan', 'Makan malam bersama keluarga', doneToday('makan') ? 'Sudah hari ini' : '1900–2130 · tenaga +15', !doneToday('makan') && t >= 19 * 60 && t <= 21 * 60 + 30)}
       ${opt('hAnak', 'Tolong anak buat kerja sekolah', doneToday('anak') ? 'Sudah hari ini' : 'Selepas 1700 · kepimpinan +1, imej +1', !doneToday('anak') && t >= 17 * 60 && t < 22 * 60)}
       ${opt('hTidur', 'Tidur di rumah (tamat hari)', 'Selepas 2100 · ganti tidur di berek', t >= 21 * 60)}
@@ -899,6 +900,7 @@ function openHome(): void {
     const on = (id: string, fn: () => void) => { const b = root.querySelector('#' + id) as HTMLButtonElement | null; if (b) b.onclick = fn; };
     on('hMakan', () => { markToday('makan'); s.energy = Math.min(100, s.energy + 15); s.time += 40; writeSave(s); renderHud(); closeModal(); sfx.ok(); toast('Nasi, ikan masak lemak dan sayur kangkung. Semua bercerita tentang hari masing-masing. Tenaga +15'); });
     on('hAnak', () => { markToday('anak'); s.time += 45; addStat(s, 'kepimpinan', 1); s.imej = Math.min(100, s.imej + 1); writeSave(s); renderHud(); closeModal(); sfx.ok(); toast('Kerja rumah Matematik siap. "Terima kasih, ayah!" Kepimpinan +1'); });
+    on('hTengah', () => { markToday('tengah'); s.energy = Math.min(100, s.energy + 10); s.time += 40; writeSave(s); renderHud(); closeModal(); sfx.ok(); toast('Makan tengah hari bersama keluarga. Tenaga +10'); });
     on('hTidur', () => { closeModal(); endDay(false); });
     on('hRehat', () => { s.energy = Math.min(100, s.energy + 15); s.time += 60; writeSave(s); renderHud(); closeModal(); toast('Rehat sejam di rumah. Tenaga +15'); });
   });
