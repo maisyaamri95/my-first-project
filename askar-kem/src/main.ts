@@ -24,7 +24,7 @@ import {
   KOR_TDM, REJIMEN, PASUKAN, beretOf, cabangOf, STUDIES, unitOf, dayName, isFriday, addStat, onSaveWrite, VISI, MISI, NILAI, COURSES, RANK_COURSE, POSTINGS, clearSave, fmtClock, fmtTime, loadSave, newSave, nextRank, promoScore, rankOf, scheduleFor, writeSave,
   setGender, honify,
 } from './game/Career';
-import { pangkatPermulaan, makeSquad, elaunPangkat } from './game/Career';
+import { pangkatPermulaan, makeSquad, elaunPangkat, gelaran, anugerahPangkat } from './game/Career';
 import type { Activity, Ctx, Result } from './game/Activity';
 import { hos, tanya } from './ui/Hos';
 import { bukaDirektori } from './ui/Direktori';
@@ -202,11 +202,17 @@ function pemanduItems(s: Save): SchedItem[] {
     { id: `pandu-pagi-${s.day}`, chore: true, place: 'berek', at: 7 * 60, dur: 25, label: 'Pemandu ambil pegawai di pintu berek' },
     { id: `pandu-petang-${s.day}`, chore: true, place: 'berek', at: 17 * 60 + 30, dur: 25, label: 'Pemandu hantar pegawai pulang' });
   // generals chair the brigade's morning meeting at headquarters
-  if (s.rank >= brig) out.push(
-    { id: `mesy-${s.day}`, chore: true, place: 'pejabat', at: 9 * 60, dur: 60, label: 'Mesyuarat Markas Briged' },
-    { id: `periksa-parad-${s.day}`, chore: true, place: 'padang', at: 10 * 60, dur: 40, label: 'Pemeriksaan perbarisan kompeni' },
-    { id: `arahan-${s.day}`, chore: true, place: 'pejabat', at: 11 * 60, dur: 30, label: 'Arahan kepada anak buah' },
-    { id: `lawat-${s.day}`, chore: true, place: 'padang', at: 14 * 60 + 30, dur: 60, label: 'Lawatan pemeriksaan unit' });
+  if (s.rank >= brig) {
+    // the general's week rotates: three different orders of the same duties, so no two days run alike
+    const d = s.day, k = d % 3, tugas = (id: string, at: number, place: Place, dur: number, label: string): SchedItem => ({ id: `${id}-${d}`, chore: true, place, at, dur, label });
+    const mesy = (at: number) => tugas('mesy', at, 'pejabat', 60, 'Mesyuarat Markas Briged');
+    const arah = (at: number) => tugas('arahan', at, 'pejabat', 30, 'Arahan kepada anak buah');
+    const parad = (at: number) => tugas('periksa-parad', at, 'padang', 40, 'Pemeriksaan perbarisan kompeni');
+    const lawat = (at: number) => tugas('lawat', at, 'padang', 60, 'Lawatan pemeriksaan unit');
+    out.push(...(k === 0 ? [mesy(9 * 60), parad(10 * 60), arah(11 * 60), lawat(14 * 60 + 30)]
+      : k === 1 ? [arah(8 * 60 + 30), lawat(11 * 60), mesy(8 * 60 + 30 + 40 + 60), parad(15 * 60 + 30)]
+      : [arah(8 * 60 + 30), mesy(10 * 60), parad(13 * 60), lawat(15 * 60)]));
+  }
   return out;
 }
 /** a general gives orders to the staff: praise, a firm order, or a reprimand. Each member can be dealt with once. */
@@ -296,7 +302,7 @@ function renderHud(): void {
   const s = save!;
   drawInsignia(insCv, s.path, s.rank);
   $('hName').textContent = s.name;
-  $('hRank').textContent = `${rankOf(s).name} · ${s.path === 'pegawai' ? 'Pegawai' : 'Lain-lain Pangkat'}`;
+  $('hRank').textContent = `${gelaran(s) ? gelaran(s) + ' ' : ''}${rankOf(s).name} · ${s.path === 'pegawai' ? 'Pegawai' : 'Lain-lain Pangkat'}`;
   $('hMoney').textContent = rm(s.money);
   $('hStats').innerHTML = STATS.map(([k, n]) => `<div><small>${n}</small><i><b style="width:${s.stats[k]}%"></b></i><em>${s.stats[k]}</em></div>`).join('');
 }
@@ -388,6 +394,10 @@ function showMenu(): void {
 }
 
 /** formation patch on every soldier's sleeve and on the board outside the berek */
+/** daily dress: generals wear the formal office uniform, others the field camouflage */
+function bajuHarian(s: Save): 'istiadat' | 'celoreng' {
+  return s.path === 'pegawai' && s.rank >= RANKS.pegawai.findIndex(r => r.name === 'Brigedier Jeneral') ? 'istiadat' : 'celoreng';
+}
 function applyFormation(): void {
   player.setSlides(slideTex(save!.path, save!.rank));
   // navy personnel wear the navy operational camouflage, not the army woodland pattern
@@ -540,7 +550,7 @@ function finishAct(r: Result): void {
     halangan: [PLACES.halangan.x, PLACES.halangan.z + 5, Math.PI], agama: [PLACES.masjid.x + 1.5, PLACES.masjid.z, Math.PI / 2], panglima: [34, 60, 0], pangkat: [34, 58, 0], latihan: [62, 89, Math.PI], rondaan: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2],
   };
   const [bx, bz, bh] = it.act === 'babak' ? [player.pos.x, player.pos.z, player.heading] : back[it.act!];
-  player.place(bx, bz, bh); player.pose = 'bebas'; player.marching = false; player.rifle.visible = false; player.root.visible = true; player.setDress('celoreng'); updateTab();
+  player.place(bx, bz, bh); player.pose = 'bebas'; player.marching = false; player.rifle.visible = false; player.root.visible = true; player.setDress(bajuHarian(s)); updateTab();
   camYaw = bh; camera.fov = 58; camera.updateProjectionMatrix();
   mode = 'free'; const lepas = selepasBabak; selepasBabak = null; if (lepas) { lepas(r.score); }
   openModal(`<small class="kicker">${it.label}</small><h2>${r.title}</h2>
@@ -722,7 +732,7 @@ function openBoard(): void {
       if (needC && !s.courses.includes(needC)) { openModal(`<h2>Belum layak</h2><p>Perlu lulus <b>${COURSES.find(x => x.id === needC)!.name}</b> dahulu. Mohon di Pejabat Kerjaya.</p><button class="wide" data-close>Faham</button>`); return; }
       s.lastEval = s.day;
       if (score >= nr!.need && s.late < 3) {
-        s.rank++; s.late = 0; s.squad = makeSquad(s.path, s.rank);
+        s.rank++; s.late = 0; s.squad = makeSquad(s.path, s.rank); anugerahPangkat(s);
         s.log.push({ day: s.day, text: `Dinaikkan pangkat ke ${rankOf(s).name}` });
         writeSave(s); renderHud(); updateTab(); sfx.bugle();
         const first = s.rank === 1;

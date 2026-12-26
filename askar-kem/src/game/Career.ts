@@ -232,6 +232,22 @@ export const COURSES: { id: string; name: string; desc: string; path: Path | 'se
   { id: 'staf', name: 'Kursus Staf', desc: 'Perancangan operasi peringkat briged.', path: 'pegawai', minRank: 3, need: { kepimpinan: 46, navigasi: 38 }, days: 1, unlock: 'Syarat naik pangkat Mejar' },
 ];
 /** course required to be promoted INTO a rank (path, rank index) */
+/** honorific for the top officers, from the game's own honours (fictional, not a real award) */
+export function gelaran(s: Save): string {
+  if (s.path !== 'pegawai') return '';
+  const L = RANKS.pegawai, jen = L.findIndex(r => r.name === 'Jeneral'), dua = L.findIndex(r => r.name === 'Mejar Jeneral'), lt = L.findIndex(r => r.name === 'Leftenan Jeneral');
+  if (s.rank === jen) return 'Tan Sri';
+  if (s.rank === lt || s.rank === dua) return "Dato' Sri";
+  return '';
+}
+/** decorations for the brigade and divisional command, granted on reaching the rank (fictional names) */
+export function anugerahPangkat(s: Save): void {
+  if (s.path !== 'pegawai') return;
+  const L = RANKS.pegawai, brig = L.findIndex(r => r.name === 'Brigedier Jeneral'), jen = L.findIndex(r => r.name === 'Jeneral');
+  const beri = (nama: string) => { if (!s.medals.includes(nama)) s.medals.push(nama); };
+  if (s.rank >= brig) { beri('Lencana Ketua Markas (rekaan)'); beri('Pingat Perkhidmatan Pegawai Kanan (rekaan)'); }
+  if (s.rank >= jen) beri('Bintang Kehormat Negara (rekaan)');
+}
 /** allowances paid on top of the daily pay, by rank: staff officers and headquarters generals get more */
 export function elaunPangkat(s: Save): { nama: string; jumlah: number }[] {
   if (s.path !== 'pegawai') return [];
@@ -254,6 +270,7 @@ export function pangkatPermulaan(s: Save, idx: number): void {
   for (const st of STUDIES) if ((st.minRank[s.path] ?? 0) <= idx && !s.studies.includes(st.id)) s.studies.push(st.id);
   s.money = 200 + list[idx].pay * 5;
   s.squad = makeSquad(s.path, idx);
+  anugerahPangkat(s);
 }
 export const RANK_COURSE: Record<Path, Record<number, string>> = { llp: { 4: 'kkb' }, pegawai: { 3: 'kapm', 4: 'staf', 7: 'kpk' } };
 
