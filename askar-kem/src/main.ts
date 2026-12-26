@@ -1968,13 +1968,13 @@ function frame(now: number): void {
   setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; },
   vehicles, town, enterVehicle, exitVehicle, get driving() { return driving; }, get mission() { return mission; }, startMission: (id: string) => startMission(MISSIONS.find(m => m.id === id)!), openHQ, openCareer, openOps,
   doSalute, get salutePrompt() { return salutePrompt; }, get cer() { return cer; }, openSchedule, openFile,
-  findAction: () => action?.text, Soldier, bukaDirektori, BABAK, babak: mainBabak, H: () => H(save!), hos,
+  findAction: () => action?.text, Soldier, bukaDirektori, BABAK, babak: mainBabak, muatSet, H: () => H(save!), hos,
   /** run a scene to the end without a player; returns its result (used by the tests) */
   async ujiBabak(id: string, cabang = 0) { await muatSet(); if (modalOpen) closeModal(); mainBabak(id); const b = act as Babak; b.uji = b.auto = true; b.d.ujiCabang = cabang; let r: Result | null = null, n = 0; while (!r && n++ < 6000) r = b.update(0.05); if (!r) throw new Error(`babak ${id} tidak tamat (${(b as unknown as { i: number }).i})`); finishAct(r); closeModal(); return { score: r.score, n, lines: r.lines.length }; },
 };
 
 Object.assign(hos, {
-  babak: mainBabak, muatSet, sfx, modal: openModal, tutup: closeModal, toast, tulis: () => { if (save) { writeSave(save); renderHud(); } },
+  babak: mainBabak, sfx, modal: openModal, tutup: closeModal, toast, tulis: () => { if (save) { writeSave(save); renderHud(); } },
   bebas: () => mode !== 'free' ? 'Selesaikan aktiviti sekarang dahulu.' : driving ? 'Turun dari kenderaan dahulu.' : mission ? 'Selesaikan tugasan dahulu.' : null,
 });
 Object.defineProperty(hos, 'save', { get: () => save! });
