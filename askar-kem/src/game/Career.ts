@@ -73,7 +73,44 @@ const TEMPAT_KOR: Record<Kor, Place> = { ramd: 'padang', rrd: 'hutan', rs: 'huta
 export const SUKAN = ['sukan_bola', 'sukan_badminton', 'sukan_voli', 'sukan_takraw', 'sukan_keranjang'] as const;
 const H = (h: number, m = 0) => h * 60 + m;
 const CEL = 'Celoreng No. 5, beret';
-export interface PilihanJadual { /** public holiday today (name) */ cuti?: string; /** the player is on approved leave */ balik?: boolean }
+export interface PilihanJadual { /** public holiday today (name) */ cuti?: string; /** the player is on approved leave */ balik?: boolean; /** duty tier from tierOf() */ tier?: string }
+
+/** duty tiers: the regular slot of the day becomes a role that fits the rank (fictional duties, real chain of command) */
+export const PERANAN: Record<string, { label: string; teks: string; stat: 'disiplin' | 'kepimpinan'; tenaga: number; tempat: Place }[]> = {
+  'pegawai-muda': [
+    { label: 'Pantau platun', teks: 'Semak kedudukan setiap anggota platun, pakaian dan peralatan. Tegur yang lalai dan catat dalam buku platun.', stat: 'disiplin', tenaga: 6, tempat: 'kompeni' },
+    { label: 'Ketuai latihan platun', teks: 'Ketuai platun dalam latihan kemahiran harian. Beri taklimat ringkas dan pastikan setiap anggota faham arahan.', stat: 'kepimpinan', tenaga: 8, tempat: 'kompeni' },
+    { label: 'Tugas jaga pintu', teks: 'Kawal pintu masuk berek. Periksa pas dan rekod kedatangan setiap orang.', stat: 'disiplin', tenaga: 5, tempat: 'pintu' },
+    { label: 'Laporan platun', teks: 'Tulis laporan harian platun dan hantar kepada ketua kompeni sebelum tengah hari.', stat: 'kepimpinan', tenaga: 4, tempat: 'pejabat' },
+  ],
+  'pegawai-kanan': [
+    { label: 'Mesyuarat ketua platun', teks: 'Pengerusikan mesyuarat ketua platun. Bincang jadual latihan minggu ini dan kekurangan peralatan.', stat: 'kepimpinan', tenaga: 6, tempat: 'pejabat' },
+    { label: 'Pemeriksaan kompeni', teks: 'Periksa seluruh kompeni: kebersihan berek, peralatan dan kesihatan anggota.', stat: 'disiplin', tenaga: 7, tempat: 'kompeni' },
+    { label: 'Urusan logistik kompeni', teks: 'Sahkan keperluan makanan, peralatan dan kenderaan kompeni untuk minggu ini.', stat: 'kepimpinan', tenaga: 5, tempat: 'pejabat' },
+    { label: 'Taklimat pegawai muda', teks: 'Beri taklimat kepada pegawai muda tentang tugas dan arahan terkini batalion.', stat: 'kepimpinan', tenaga: 5, tempat: 'pejabat' },
+  ],
+  'pegawai-markas': [
+    { label: 'Urusan markas', teks: 'Semak fail, surat dan laporan yang masuk dari batalion. Buat keputusan untuk tindakan segera.', stat: 'kepimpinan', tenaga: 5, tempat: 'pejabat' },
+    { label: 'Mesyuarat perancangan', teks: 'Bincang perancangan latihan dan peruntukan bersama pegawai kanan.', stat: 'kepimpinan', tenaga: 6, tempat: 'pejabat' },
+    { label: 'Lawatan kompeni', teks: 'Lawat satu kompeni, tinjau keadaan dan dengar masalah anggota secara langsung.', stat: 'disiplin', tenaga: 6, tempat: 'kompeni' },
+  ],
+  'lp-kanan': [
+    { label: 'Ketua kumpulan', teks: 'Ketuai kumpulan dalam latihan. Betulkan teknik anggota yang lemah dan beri contoh yang betul.', stat: 'kepimpinan', tenaga: 7, tempat: 'kompeni' },
+    { label: 'Periksa peralatan', teks: 'Periksa senjata, pakaian dan kelengkapan kumpulan. Laporkan yang rosak kepada sarjan.', stat: 'disiplin', tenaga: 5, tempat: 'kompeni' },
+    { label: 'Bantu latihan rakan', teks: 'Bantu rakan baru menguasai kemahiran asas seperti membaca peta dan membersih senjata.', stat: 'kepimpinan', tenaga: 5, tempat: 'kompeni' },
+  ],
+  'lp-staf': [
+    { label: 'Urus kompeni', teks: 'Uruskan jadual kerja dan jaga kebajikan anggota kompeni dengan adil.', stat: 'kepimpinan', tenaga: 6, tempat: 'pejabat' },
+    { label: 'Latih pegawai muda', teks: 'Bimbing pegawai muda dalam prosedur harian dan tatacara tentera.', stat: 'kepimpinan', tenaga: 6, tempat: 'pejabat' },
+    { label: 'Laporan disiplin', teks: 'Siasat aduan disiplin dan sediakan laporan untuk pegawai kanan.', stat: 'disiplin', tenaga: 5, tempat: 'pejabat' },
+  ],
+};
+
+/** the duty tier of a rank: null for the rank and file who train as usual, and for generals who have their own day */
+export function tierOf(path: Path, rank: number): string | null {
+  if (path === 'pegawai') return rank >= 2 && rank <= 3 ? 'pegawai-muda' : rank >= 4 && rank <= 5 ? 'pegawai-kanan' : rank === 6 ? 'pegawai-markas' : null;
+  return rank >= 3 && rank <= 4 ? 'lp-kanan' : rank >= 5 ? 'lp-staf' : null;
+}
 
 /** daily timetable (minutes from midnight). Every corps has its own weekly pattern (Kor.minggu); weekends and holidays are shared. */
 export function scheduleFor(day: number, kor: Kor = 'ramd', o: PilihanJadual = {}): SchedItem[] {
@@ -99,6 +136,8 @@ export function scheduleFor(day: number, kor: Kor = 'ramd', o: PilihanJadual = {
   const slot = [H(8), H(10), H(14), H(15), H(16)];
   const isi = (c: string, i: number): SchedItem => {
     const at = slot[i];
+    const duti = o.tier ? PERANAN[o.tier] : undefined;
+    if (duti && !'KPSNCLHGUX'.includes(c)) { const d = duti[(wd + i) % duti.length]; return { id: `peranan-${o.tier}-${(wd + i) % duti.length}`, chore: true, place: d.tempat, at, dur: 50, label: d.label }; }
     switch (c) {
       case 'K': return { id: 'kawad', act: 'kawad', place: 'padang', at, dur: 60, label: 'Kawad kaki', dress: CEL };
       case 'P': return { id: 'panji', act: 'panji', place: 'padang', at, dur: 90, label: 'Istiadat Perarakan Panji-Panji', dress: 'Pakaian Istiadat No. 3, beret & senapang' };

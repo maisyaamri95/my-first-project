@@ -24,7 +24,7 @@ import {
   KOR_TDM, REJIMEN, PASUKAN, beretOf, cabangOf, STUDIES, unitOf, dayName, isFriday, addStat, onSaveWrite, VISI, MISI, NILAI, COURSES, RANK_COURSE, POSTINGS, clearSave, fmtClock, fmtTime, loadSave, newSave, nextRank, promoScore, rankOf, scheduleFor, writeSave,
   setGender, honify,
 } from './game/Career';
-import { pangkatPermulaan, makeSquad, elaunPangkat, gelaran, anugerahPangkat } from './game/Career';
+import { pangkatPermulaan, makeSquad, elaunPangkat, gelaran, anugerahPangkat, PERANAN, tierOf } from './game/Career';
 import type { Activity, Ctx, Result } from './game/Activity';
 import { hos, tanya } from './ui/Hos';
 import { bukaDirektori } from './ui/Direktori';
@@ -184,7 +184,7 @@ let jadK = '', jadV: SchedItem[] = [];
 function today(): SchedItem[] {
   const s = save!, h = H(s), t = tarikh(s.day, h.tahun), c = cutiPada(t.k, h.negeri).find(x => x.am), balik = sedangCuti(s), k = [s.day, s.kor, h.tahun, h.negeri, balik, s.done.length > 40, s.path, s.rank].join();
   if (k !== jadK) { jadK = k; // scenes not written yet are left out of the timetable, so no day can stop on a missing scene
-    jadV = scheduleFor(s.day, s.kor, { cuti: c?.nama, balik }).filter(i => i.act !== 'babak' || !!BABAK[i.babak ?? '']);
+    jadV = scheduleFor(s.day, s.kor, { cuti: c?.nama, balik, tier: tierOf(s.path, s.rank) ?? undefined }).filter(i => i.act !== 'babak' || !!BABAK[i.babak ?? '']);
     // generals no longer drill: only the classes, ceremonies and chaplaincy stay on their timetable
     if (s.path === 'pegawai' && s.rank >= RANKS.pegawai.findIndex(r => r.name === 'Brigedier Jeneral'))
       jadV = jadV.filter(i => i.act ? JENERAL_ACT.has(i.act) : i.id !== 'kerjaam');
@@ -307,6 +307,21 @@ function jeneralPantau(it: SchedItem): void {
   });
   s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
   writeSave(s);
+}
+
+/** a duty for the rank: the role of the day, with its effect on discipline or leadership */
+function perananChore(it: SchedItem): void {
+  const s = save!;
+  const cut = it.id.lastIndexOf('-'), tier = it.id.slice('peranan-'.length, cut), idx = Number(it.id.slice(cut + 1));
+  const d = PERANAN[tier][idx];
+  s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
+  s.energy = Math.max(0, s.energy - d.tenaga);
+  addStat(s, d.stat, 1);
+  writeSave(s); renderHud(); sfx.ok();
+  openModal(`<small class="kicker">${it.label}</small><h2>${d.label}</h2>
+    <p>${d.teks}</p>
+    <p class="chg"><span class="up">${d.stat === 'kepimpinan' ? 'Kepimpinan' : 'Disiplin'} +1</span> <span class="fine">Tenaga -${d.tenaga}</span></p>
+    <button class="go2 wide" data-close>Teruskan</button>`);
 }
 
 /** an official engagement: a police or agency visit, or an opening ceremony */
@@ -704,6 +719,7 @@ function chore(it: SchedItem): void {
   if (it.id.startsWith('mesy-') || it.id.startsWith('lawat-')) { jeneralChore(it); return; }
   if (it.id.startsWith('cadangan-')) { jeneralCadangan(it); return; }
   if (it.id.startsWith('pantau-')) { jeneralPantau(it); return; }
+  if (it.id.startsWith('peranan-')) { perananChore(it); return; }
   if (it.id.startsWith('agensi-') || it.id.startsWith('rasmi-')) { jeneralAcara(it); return; }
   const s = save!;
   s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
