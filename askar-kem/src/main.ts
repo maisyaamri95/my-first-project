@@ -188,7 +188,11 @@ function today(): SchedItem[] {
     // generals no longer drill: only the classes, ceremonies and chaplaincy stay on their timetable
     if (s.path === 'pegawai' && s.rank >= RANKS.pegawai.findIndex(r => r.name === 'Brigedier Jeneral'))
       jadV = jadV.filter(i => i.act ? JENERAL_ACT.has(i.act) : i.id !== 'kerjaam');
-    jadV.push(...pemanduItems(s)); }
+    jadV.push(...pemanduItems(s));
+    // scenes of the day: a flood or emergency call for officers on weekdays, and a national celebration on a public holiday
+    const wd = s.day % 7;
+    if (s.path === 'pegawai' && s.rank >= 2 && wd !== 0 && wd !== 6 && s.day % 5 === 0) jadV.push({ id: `kecemasan-${s.day}`, chore: true, place: 'kompeni', at: 11 * 60, dur: 30, label: 'Panggilan kecemasan dari bilik gerakan' });
+    if (c?.nama) jadV.push({ id: `perayaan-${s.day}`, chore: true, place: 'padang', at: 19 * 60, dur: 60, label: `Sambutan ${c.nama}` }); }
   return jadV;
 }
 // generals keep command briefings and chaplaincy, not classes. No marching ceremony: they review parades from the saluting dais instead.
@@ -325,6 +329,40 @@ function perananChore(it: SchedItem): void {
     <p>${d.teks}</p>
     <p class="chg"><span class="up">${d.stat === 'kepimpinan' ? 'Kepimpinan' : 'Disiplin'} +1</span> <span class="fine">Tenaga -${d.tenaga}</span></p>
     <button class="go2 wide" data-close>Teruskan</button>`);
+}
+
+/** a scene with a choice: every option has its effect and a line for the result */
+type Pilihan = [string, string, (s: Save) => void, string];
+function sceneTerpilih(it: SchedItem, tajuk: string, kicker: string, teks: string, pilihan: Pilihan[]): void {
+  openModal(`<small class="kicker">${kicker}</small><h2>${tajuk}</h2>
+    <p>${teks}</p>
+    <div class="opts">${pilihan.map((p, k) => `<button data-k="${k}"><b>${p[0]}</b><small>${p[1]}</small></button>`).join('')}</div>`, root => {
+    root.querySelectorAll<HTMLButtonElement>('[data-k]').forEach(b => b.onclick = () => {
+      const p = pilihan[Number(b.dataset.k)];
+      const s = save!; p[2](s);
+      s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
+      writeSave(s); renderHud(); closeModal(); sfx.ok(); toast(p[3]);
+    });
+  });
+}
+
+/** a call from the operations room: a flood at a village near the camp, and what the officer does with the unit */
+function sceneKecemasan(it: SchedItem): void {
+  sceneTerpilih(it, 'Banjir kilat di kampung berdekatan', 'Kecemasan', 'Bilik gerakan melaporkan sungai melimpah dan beberapa rumah dinaiki air. Penduduk memerlukan bantuan segera. Keputusan ada di tangan anda.', [
+    ['Hantar pasukan bantuan', 'Bawa anggota ke kampung dengan trak dan peralatan menyelamat.', st => { addStat(st, 'kepimpinan', 2); st.energy = Math.max(0, st.energy - 12); st.imej = Math.min(100, st.imej + 2); }, 'Pasukan tiba di kampung. Penduduk berterima kasih. Kepimpinan +2, imej +2.'],
+    ['Hubungi bilik gerakan dahulu', 'Dapatkan arahan dan kedudukan sebelum bertindak.', st => { addStat(st, 'disiplin', 1); st.energy = Math.max(0, st.energy - 4); }, 'Arahan diterima. Pasukan bergerak mengikut prosedur. Disiplin +1.'],
+    ['Tunggu arahan rasmi', 'Anggota kekal di berek sehingga arahan turun.', st => { st.imej = Math.max(0, st.imej - 2); }, 'Arahan lewat. Penduduk kecewa dan imej anda terjejas.'],
+  ]);
+}
+
+/** a national celebration in the evening: a speech, a parade or a unit gathering */
+function scenePerayaan(it: SchedItem): void {
+  const nama = it.label.replace('Sambutan ', '');
+  sceneTerpilih(it, nama, 'Perayaan', 'Majlis rasmi diadakan di padang. Anggota, keluarga dan penduduk RKAT hadir. Anda dijemput memberi kata-kata atau menyertai sambutan.', [
+    ['Beri ucapan ringkas', 'Sampaikan ucapan kepada anggota dan keluarga di padang.', st => { addStat(st, 'kepimpinan', 1); st.imej = Math.min(100, st.imej + 3); }, 'Ucapan anda disambut tepuk tangan. Imej +3.'],
+    ['Sertai acara sukan', 'Turut serta dalam perlumbaan dan permainan bersama anggota.', st => { st.energy = Math.max(0, st.energy - 10); st.imej = Math.min(100, st.imej + 2); addStat(st, 'kecergasan', 1); }, 'Anda bermain dengan anggota. Kecergasan +1, imej +2.'],
+    ['Hadir dan berbual dengan keluarga', 'Berbual dengan keluarga anggota dan penduduk. Tidak ada ucapan.', st => { st.energy = Math.min(100, st.energy + 8); st.imej = Math.min(100, st.imej + 1); }, 'Anda berbual lama dengan keluarga. Tenaga +8, imej +1.'],
+  ]);
 }
 
 /** an office scene: a member comes in and the officer decides how to handle it. The member is the one with the lowest morale. */
@@ -748,6 +786,8 @@ function chore(it: SchedItem): void {
   if (it.id.startsWith('cadangan-')) { jeneralCadangan(it); return; }
   if (it.id.startsWith('pantau-')) { jeneralPantau(it); return; }
   if (it.id.startsWith('peranan-')) { perananChore(it); return; }
+  if (it.id.startsWith('kecemasan-')) { sceneKecemasan(it); return; }
+  if (it.id.startsWith('perayaan-')) { scenePerayaan(it); return; }
   if (it.id.startsWith('agensi-') || it.id.startsWith('rasmi-')) { jeneralAcara(it); return; }
   const s = save!;
   s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
