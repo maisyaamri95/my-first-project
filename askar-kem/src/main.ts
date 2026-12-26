@@ -184,7 +184,7 @@ let jadK = '', jadV: SchedItem[] = [];
 function today(): SchedItem[] {
   const s = save!, h = H(s), t = tarikh(s.day, h.tahun), c = cutiPada(t.k, h.negeri).find(x => x.am), balik = sedangCuti(s), k = [s.day, s.kor, h.tahun, h.negeri, balik, s.done.length > 40, s.path, s.rank].join();
   if (k !== jadK) { jadK = k; // scenes not written yet are left out of the timetable, so no day can stop on a missing scene
-    jadV = scheduleFor(s.day, s.kor, { cuti: c?.nama, balik, tier: tierOf(s.path, s.rank) ?? undefined, path: s.path }).filter(i => i.act !== 'babak' || !!BABAK[i.babak ?? '']);
+    jadV = scheduleFor(s.day, s.kor, { cuti: c?.nama, balik, tier: tierOf(s.path, s.rank) ?? undefined, path: s.path, jawatan: ['kerani', 'guru', 'jurulatih'].includes(s.posting?.id ?? '') ? s.posting!.id : undefined }).filter(i => i.act !== 'babak' || !!BABAK[i.babak ?? '']);
     // generals no longer drill: only the classes, ceremonies and chaplaincy stay on their timetable
     if (s.path === 'pegawai' && s.rank >= RANKS.pegawai.findIndex(r => r.name === 'Brigedier Jeneral'))
       jadV = jadV.filter(i => i.act ? JENERAL_ACT.has(i.act) : i.id !== 'kerjaam');

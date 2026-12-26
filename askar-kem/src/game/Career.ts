@@ -73,7 +73,7 @@ const TEMPAT_KOR: Record<Kor, Place> = { ramd: 'padang', rrd: 'hutan', rs: 'huta
 export const SUKAN = ['sukan_bola', 'sukan_badminton', 'sukan_voli', 'sukan_takraw', 'sukan_keranjang'] as const;
 const H = (h: number, m = 0) => h * 60 + m;
 const CEL = 'Celoreng No. 5, beret';
-export interface PilihanJadual { /** public holiday today (name) */ cuti?: string; /** the player is on approved leave */ balik?: boolean; /** duty tier from tierOf() */ tier?: string; /** the player's path: officers sleep in their quarters, not the barracks */ path?: Path }
+export interface PilihanJadual { /** public holiday today (name) */ cuti?: string; /** the player is on approved leave */ balik?: boolean; /** duty tier from tierOf() */ tier?: string; /** the player's path: officers sleep in their quarters, not the barracks */ path?: Path; /** the non-combat posting in force (kerani, guru, jurulatih) */ jawatan?: string }
 
 /** courses for ranks the player has already passed are done: a senior is not sent back to junior classes.
  *  Practical courses (parachute, commando) stay optional, since they are chosen for the body and the skill. */
@@ -116,6 +116,24 @@ export const PERANAN: Record<string, { label: string; teks: string; stat: 'disip
     { label: 'Di pejabat: lihat anak buah', teks: 'Anggota datang melapor kepada anda di pejabat. Anda dapat melihat kelakuan dan kesediaan mereka dengan mata sendiri.', stat: 'disiplin', tenaga: 5, tempat: 'pejabat', scene: true },
     { label: 'Belanjawan dan tandatangan', teks: 'Semak anggaran belanjawan, peruntukan dan pesanan tugas. Tandatangan dokumen yang memerlukan kuasa markas.', stat: 'kepimpinan', tenaga: 7, tempat: 'pejabat' },
     { label: 'Arahan kepada batalion', teks: 'Keluarkan arahan kepada komander batalion. Tetapkan keutamaan latihan dan semak balasan mereka.', stat: 'kepimpinan', tenaga: 8, tempat: 'pejabat' },
+  ],
+  kerani: [
+    { label: 'Daftar kehadiran anggota', teks: 'Rekod kehadiran setiap anggota kompeni ke dalam daftar. Semak yang tiada rekod.', stat: 'disiplin', tenaga: 4, tempat: 'pejabat' },
+    { label: 'Rekod inventori', teks: 'Kemas kini senarai peralatan dan pakaian yang dikeluarkan dan dipulangkan.', stat: 'disiplin', tenaga: 4, tempat: 'pejabat' },
+    { label: 'Susun fail surat', teks: 'Susun dan fail surat masuk dan keluar mengikut tarikh serta unit.', stat: 'kepimpinan', tenaga: 3, tempat: 'pejabat' },
+    { label: 'Laporan harian kompeni', teks: 'Sediakan laporan harian ringkas untuk pegawai kanan.', stat: 'disiplin', tenaga: 4, tempat: 'pejabat' },
+  ],
+  guru: [
+    { label: 'Kelas literasi anggota', teks: 'Ajar anggota membaca, menulis dan mengira di dewan kelas kompeni.', stat: 'kepimpinan', tenaga: 5, tempat: 'kompeni' },
+    { label: 'Kelas pendidikan moral', teks: 'Beri kelas tentang nilai, disiplin dan tanggungjawab kepada anggota.', stat: 'kepimpinan', tenaga: 4, tempat: 'pejabat' },
+    { label: 'Bimbing anak-anak RKAT', teks: 'Bantu anak-anak anggota dengan kerja sekolah petang di kawasan kuarters.', stat: 'kepimpinan', tenaga: 4, tempat: 'kompeni' },
+    { label: 'Semak latihan bertulis', teks: 'Semak dan beri markah latihan bertulis yang diserahkan anggota.', stat: 'disiplin', tenaga: 3, tempat: 'pejabat' },
+  ],
+  jurulatih: [
+    { label: 'Latihan jasmani pagi', teks: 'Ketuai sesi latihan jasmani pasukan. Pastikan setiap anggota mengikut teknik yang betul.', stat: 'disiplin', tenaga: 9, tempat: 'padang' },
+    { label: 'Pemanasan dan regangan', teks: 'Ketuai pemanasan dan regangan sebelum latihan berat. Betulkan postur yang salah.', stat: 'disiplin', tenaga: 5, tempat: 'padang' },
+    { label: 'Pantau kecederaan anggota', teks: 'Periksa anggota yang cedera atau letih. Rujuk kepada klinik jika perlu.', stat: 'kepimpinan', tenaga: 3, tempat: 'kompeni' },
+    { label: 'Rekod kecergasan pasukan', teks: 'Rekod keputusan ujian kecergasan dan kemas kini rekod prestasi setiap anggota.', stat: 'disiplin', tenaga: 3, tempat: 'pejabat' },
   ],
   'lp-kanan': [
     { label: 'Ketua kumpulan', teks: 'Ketuai kumpulan dalam latihan. Betulkan teknik anggota yang lemah dan beri contoh yang betul.', stat: 'kepimpinan', tenaga: 7, tempat: 'kompeni' },
@@ -162,8 +180,8 @@ export function scheduleFor(day: number, kor: Kor = 'ramd', o: PilihanJadual = {
   const slot = [H(8), H(10), H(14), H(15), H(16)];
   const isi = (c: string, i: number): SchedItem => {
     const at = slot[i];
-    const duti = o.tier ? PERANAN[o.tier] : undefined;
-    if (duti && !'KPSNCLHGUX'.includes(c)) { const d = duti[(wd + i) % duti.length]; return { id: `peranan-${o.tier}-${(wd + i) % duti.length}`, chore: true, place: d.tempat, at, dur: 50, label: d.label }; }
+    const tier = o.jawatan ?? o.tier, duti = tier ? PERANAN[tier] : undefined;
+    if (duti && !'KPSNCLHGUX'.includes(c)) { const d = duti[(wd + i) % duti.length]; return { id: `peranan-${tier}-${(wd + i) % duti.length}`, chore: true, place: d.tempat, at, dur: 50, label: d.label }; }
     switch (c) {
       case 'K': return { id: 'kawad', act: 'kawad', place: 'padang', at, dur: 60, label: 'Kawad kaki', dress: CEL };
       case 'P': return { id: 'panji', act: 'panji', place: 'padang', at, dur: 90, label: 'Istiadat Perarakan Panji-Panji', dress: 'Pakaian Istiadat No. 3, beret & senapang' };
