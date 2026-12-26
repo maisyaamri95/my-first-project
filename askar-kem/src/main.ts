@@ -226,6 +226,10 @@ function today(): SchedItem[] {
       const tajuk = ['', 'Mesyuarat kepimpinan tertinggi ATM', 'Pengurusan dan kesiapsiagaan', 'Lawatan kerja ke kem', 'Hubungan diplomatik', 'Kebajikan dan sumber manusia'][wd];
       jadV.push({ id: `patj-${wd}-${s.day}`, chore: true, place: wd === 3 ? 'padang' : 'pejabat', at: 10 * 60, dur: 50, label: `${tajuk} (simulasi)` });
     }
+    // an interruption every hour in working time, so the day is never empty
+    if (((s.path === 'pegawai' && s.rank >= 2) || s.path === 'llp') && wd >= 1 && wd <= 5) {
+      for (let h = 8; h <= 16; h++) jadV.push({ id: `gangguan-${s.day}-${h}`, chore: true, place: 'pejabat', at: h * 60 + 30, dur: 20, label: 'Gangguan: anggota datang melapor' });
+    }
     // every rank has its own duty on weekdays
     const tg = TUGAS_PANGKAT[`${s.path}:${RANKS[s.path][s.rank]?.name}`];
     if (tg && wd >= 1 && wd <= 5) jadV.push({ id: `tugas-${s.day}`, chore: true, place: tg.tempat, at: tg.masa, dur: 45, label: tg.tugas });
@@ -657,6 +661,18 @@ function scenePAT(it: SchedItem): void {
   const L = cerita[hari];
   if (!L) return;
   sceneLangkah(it, L, 0);
+}
+
+/** an interruption in working hours: a member comes to report something small */
+const GANGGUAN = [
+  ['Anggota minta kebenaran pulang lewat', 'disiplin', 2, 'Kebenaran diberi dengan syarat. Disiplin +1.'],
+  ['Anggota melapor peralatan rosak', 'kepimpinan', 2, 'Peralatan dibaik pulih. Kepimpinan +1.'],
+  ['Anggota bertanya tentang kenaikan pangkat', 'kepimpinan', 1, 'Penjelasan diberi. Kepimpinan +1.'],
+  ['Anggota mengadu tentang makanan kantin', 'disiplin', 1, 'Aduan dicatat untuk siasatan. Disiplin +1.'],
+];
+function sceneGangguan(it: SchedItem): void {
+  const h = Number(it.id.split('-')[2]), g = GANGGUAN[h % GANGGUAN.length];
+  pejabatScene(it, 'Gangguan harian', `${g[0]}.`, g[1] as Stat, 2);
 }
 
 /** the rank's own duty: the rank gives its instructions to the people under it */
@@ -1105,7 +1121,7 @@ function messNight(it: SchedItem): void {
 }
 
 /** scenes that open by themselves when their time comes, so the player does not have to walk to a place to find them */
-const SCENE_AUTO = /^(peranan|kecemasan|perayaan|kereta|hormat|susulan|patj|tugas|denda-kawad|kawadp|mesyk|taklimat|lapangan|bomba|jpj|apm|hospital|pdrm|imigresen|perhutanan)-/;
+const SCENE_AUTO = /^(gangguan|peranan|kecemasan|perayaan|kereta|hormat|susulan|patj|tugas|denda-kawad|kawadp|mesyk|taklimat|lapangan|bomba|jpj|apm|hospital|pdrm|imigresen|perhutanan)-/;
 const autoDone = new Set<string>();
 function autoScene(): void {
   const s = save!;
@@ -1131,6 +1147,7 @@ function chore(it: SchedItem): void {
   if (it.id.startsWith('susulan-')) { sceneSusulan(it); return; }
   if (it.id.startsWith('patj-')) { scenePAT(it); return; }
   if (it.id.startsWith('tugas-')) { sceneTugasPangkat(it); return; }
+  if (it.id.startsWith('gangguan-')) { sceneGangguan(it); return; }
   if (it.id.startsWith('denda-kawad-')) { sceneDendaKawad(it); return; }
   if (it.id.startsWith('kawadp-')) { sceneKawadPlatun(it); return; }
   if (it.id.startsWith('mesyk-')) { sceneMesyuarat(it); return; }
