@@ -207,6 +207,9 @@ function today(): SchedItem[] {
     if (s.path === 'pegawai' && s.rank >= 4 && wd !== 0 && wd !== 6) {
       if (s.day % 3 === 0) jadV.push({ id: `bomba-${s.day}`, chore: true, place: 'pintu', at: 10 * 60 + 30, dur: 35, label: 'Lawatan bersama Balai Bomba (belum disahkan)' });
       if (s.day % 5 === 2) jadV.push({ id: `jpj-${s.day}`, chore: true, place: 'pintu', at: 14 * 60, dur: 30, label: 'Pemeriksaan bersama JPJ di pintu kem (belum disahkan)' });
+      if (s.day % 3 === 1) jadV.push({ id: `pdrm-${s.day}`, chore: true, place: 'pintu', at: 10 * 60 + 15, dur: 35, label: 'Pemeriksaan keselamatan bersama PDRM (belum disahkan)' });
+      if (s.day % 4 === 1) jadV.push({ id: `imigresen-${s.day}`, chore: true, place: 'pintu', at: 13 * 60 + 30, dur: 30, label: 'Pemeriksaan dokumen bersama Imigresen (belum disahkan)' });
+      if (s.day % 6 === 3) jadV.push({ id: `perhutanan-${s.day}`, chore: true, place: 'trek', at: 15 * 60, dur: 40, label: 'Lawatan kawasan hutan simpan (belum disahkan)' });
       if (s.day % 6 === 4) jadV.push({ id: `apm-${s.day}`, chore: true, place: 'padang', at: 15 * 60 + 30, dur: 40, label: 'Latihan bersama APM kawasan kem (belum disahkan)' });
     }
     if (s.path === 'pegawai' && s.rank >= 2 && wd !== 0 && wd !== 6 && s.day % 7 === 5) jadV.push({ id: `hospital-${s.day}`, chore: true, place: 'dewan', at: 11 * 60, dur: 40, label: 'Lawatan ke Hospital Tentera berdekatan (belum disahkan)' });
@@ -219,7 +222,7 @@ function today(): SchedItem[] {
     if (s.path === 'pegawai' && (s.rank === 3 || s.rank === 2) && wd !== 0 && wd !== 6 && s.day % 4 === 2) jadV.push({ id: `lapangan-${s.day}`, chore: true, place: 'trek', at: 13 * 60, dur: 40, label: 'Pemeriksaan latihan lapangan di trek' });
     if (s.path === 'pegawai' && s.rank >= 9 && wd === 3 && s.day % 7 === 3) jadV.push({ id: `sidang-${s.day}`, chore: true, place: 'pejabat', at: 10 * 60, dur: 50, label: 'Sidang Majlis Tertinggi ATM' });
     // follow-up items for promises made in earlier scenes
-    if (wd !== 0 && wd !== 6) for (const j of s.janji ?? []) jadV.push({ id: `susulan-${j}`, chore: true, place: 'pejabat', at: 9 * 60, dur: 30, label: j === 'polis-sekatan' ? 'Tindakan susulan: permintaan balai polis' : 'Tindakan susulan: jambatan kampung' });
+    if (wd !== 0 && wd !== 6) for (const j of s.janji ?? []) jadV.push({ id: `susulan-${j}`, chore: true, place: 'pejabat', at: 9 * 60, dur: 30, label: j === 'polis-sekatan' ? 'Tindakan susulan: permintaan balai polis' : j === 'pdrm-latihan' ? 'Tindakan susulan: latihan bersama PDRM' : 'Tindakan susulan: jambatan kampung' });
     if (c?.nama) jadV.push({ id: `perayaan-${s.day}`, chore: true, place: 'padang', at: 19 * 60, dur: 60, label: `Sambutan ${c.nama}` }); }
   return jadV;
 }
@@ -404,6 +407,11 @@ const SUSULAN: Record<string, Langkah[]> = {
     ['Hantar 4 anggota', 'Bantuan separa.', st => { st.imej = Math.max(0, st.imej - 1); }, 'Ketua balai kurang berpuas hati. Imej -1.'],
     ['Tangguhkan', 'Tidak dapat membantu minggu ini.', st => { st.imej = Math.max(0, st.imej - 2); }, 'Permintaan ditangguh. Imej -2.'],
   ] }],
+  'pdrm-latihan': [{ kicker: 'Susulan · PDRM', tajuk: 'Latihan kawalan rusuhan bersama', teks: 'Pegawai PDRM datang merancang latihan dan mahu tahu tarikh serta bilangan anggota.', pilihan: [
+    ['Sahkan 20 anggota', 'Latihan penuh.', st => { addStat(st, 'disiplin', 2); st.energy = Math.max(0, st.energy - 10); }, 'Latihan bersama disahkan. Disiplin +2.'],
+    ['Sahkan 8 anggota', 'Latihan kecil.', st => { st.imej = Math.max(0, st.imej - 1); }, 'PDRM kurang berpuas hati. Imej -1.'],
+    ['Tangguhkan', 'Belum sesuai.', st => { st.imej = Math.max(0, st.imej - 2); }, 'Latihan ditangguh. Imej -2.'],
+  ] }],
   'kampung-bantuan': [{ kicker: 'Susulan · kampung', tajuk: 'Jambatan kayu di kampung', teks: 'Penduduk yang melambai minggu lepas datang semula. Jambatan kayu makin rosak dan kanak-kanak sudah mula melintas.', pilihan: [
     ['Arah pasukan kejuruteraan', 'Hantar sapper membaiki jambatan.', st => { addStat(st, 'kepimpinan', 2); st.imej = Math.min(100, st.imej + 3); }, 'Jambatan dibaiki. Kepimpinan +2, imej +3.'],
     ['Beri bahan binaan sahaja', 'Serah papan dan paku, biar penduduk buat sendiri.', st => { st.imej = Math.min(100, st.imej + 1); st.money = Math.max(0, st.money - 40); }, 'Penduduk berterima kasih. Imej +1, RM40.'],
@@ -464,31 +472,77 @@ function sceneDendaKawad(it: SchedItem): void {
 
 /** a visit or joint activity with another agency: fire, traffic, civil defence, hospital (procedures not yet verified) */
 function sceneAgensi(it: SchedItem): void {
-  const k = it.id.split('-')[0];
-  const cerita: Record<string, [string, string, Pilihan[]]> = {
-    bomba: ['Lawatan Balai Bomba', 'Pegawai bomba menunjukkan peralatan dan menerangkan prosedur kecemasan kebakaran di kawasan kem.', [
-      ['Sertai latihan pemadaman api', 'Anggota turut serta dalam latihan pemadaman dan penyelamatan.', st => { addStat(st, 'kepimpinan', 1); st.energy = Math.max(0, st.energy - 8); }, 'Latihan lancar. Kepimpinan +1.'],
-      ['Tanya tentang prosedur kecemasan', 'Minta penerangan lengkap untuk kem.', st => { addStat(st, 'disiplin', 1); }, 'Prosedur diterangkan dengan terperinci. Disiplin +1.'],
-      ['Ucap terima kasih dan beredar', 'Kunjungan ringkas.', st => { st.imej = Math.min(100, st.imej + 1); }, 'Imej +1.'],
-    ]],
-    jpj: ['Pemeriksaan JPJ di pintu kem', 'Pegawai JPJ memeriksa kenderaan dan dokumen anggota yang keluar masuk kem.', [
-      ['Bantu pemeriksaan dengan teratur', 'Arah anggota berbaris dan sediakan dokumen.', st => { addStat(st, 'disiplin', 1); st.imej = Math.min(100, st.imej + 2); }, 'Pemeriksaan selesai tanpa masalah. Disiplin +1, imej +2.'],
-      ['Serah tugas kepada pegawai bawahan', 'Biar pegawai muda uruskan.', st => { addStat(st, 'kepimpinan', 1); }, 'Pegawai muda menguruskannya dengan baik. Kepimpinan +1.'],
-      ['Tegur kenderaan tidak ikut peraturan', 'Arah pemandu yang tidak mematuhi peraturan kem dipanggil ke pejabat.', st => { addStat(st, 'disiplin', 1); st.imej = Math.max(0, st.imej - 1); }, 'Pemandu itu merungut. Disiplin +1, imej -1.'],
-    ]],
-    apm: ['Latihan bersama APM', 'Pasukan Angkatan Pertahanan Awam (APM) mengadakan latihan bantuan bencana di kawasan kem.', [
-      ['Sertai latihan bersama', 'Anggota dan sukarelawan APM berlatih bersama.', st => { addStat(st, 'kepimpinan', 2); st.energy = Math.max(0, st.energy - 10); }, 'Kerjasama erat terjalin. Kepimpinan +2.'],
-      ['Sediakan kemudahan untuk latihan', 'Serah stor dan bilik mesyuarat kepada APM.', st => { st.imej = Math.min(100, st.imej + 2); }, 'APM berterima kasih. Imej +2.'],
-      ['Hantar pegawai pemerhati', 'Hantar seorang pegawai untuk memerhati sahaja.', st => { addStat(st, 'disiplin', 1); }, 'Pemerhati menyediakan laporan ringkas. Disiplin +1.'],
-    ]],
-    hospital: ['Lawatan ke Hospital Tentera', 'Anda melawat anggota yang sedang dirawat dan berbincang dengan pegawai perubatan tentang kebajikan anggota.', [
-      ['Melawat anggota yang dirawat', 'Bertanya khabar dan memberi semangat.', st => { st.imej = Math.min(100, st.imej + 3); addStat(st, 'kepimpinan', 1); }, 'Anggota itu tersenyum. Imej +3, kepimpinan +1.'],
-      ['Berbincang dengan pegawai perubatan', 'Tanya tentang kesihatan dan keperluan unit.', st => { addStat(st, 'disiplin', 1); }, 'Keperluan unit dicatat. Disiplin +1.'],
-      ['Lawat sepintas lalu', 'Singgah sebentar dan terus pergi.', st => { st.imej = Math.max(0, st.imej - 1); }, 'Anggota itu kecewa. Imej -1.'],
-    ]],
+  const k = it.id.split('-')[0], K = 'Kerjasama agensi · belum disahkan';
+  const cerita: Record<string, Langkah[]> = {
+    bomba: [
+      { kicker: K, tajuk: 'Lawatan Balai Bomba', teks: 'Pegawai bomba menunjukkan peralatan dan menerangkan prosedur kecemasan kebakaran di kawasan kem.', pilihan: [
+        ['Sertai latihan pemadaman api', 'Anggota turut serta dalam latihan.', st => { addStat(st, 'kepimpinan', 1); st.energy = Math.max(0, st.energy - 8); }, 'Latihan lancar. Kepimpinan +1.', 1],
+        ['Tanya tentang prosedur kecemasan', 'Minta penerangan lengkap untuk kem.', st => { addStat(st, 'disiplin', 1); }, 'Prosedur diterangkan dengan terperinci. Disiplin +1.', 1],
+        ['Ucap terima kasih dan beredar', 'Kunjungan ringkas.', st => { st.imej = Math.min(100, st.imej + 1); }, 'Imej +1.'],
+      ] },
+      { kicker: K, tajuk: 'Cadangan latihan kecemasan', teks: 'Pegawai bomba menawarkan latihan kecemasan bersama di kem. Keputusan anda akan dicatat.', pilihan: [
+        ['Setuju adakan latihan bersama', 'Latihan kecemasan di kem.', st => { addStat(st, 'kepimpinan', 1); st.energy = Math.max(0, st.energy - 4); }, 'Latihan dirancang. Kepimpinan +1.'],
+        ['Tidak perlu buat masa ini', 'Simpan cadangan untuk kemudian.', st => { addStat(st, 'disiplin', 1); }, 'Disiplin +1.'],
+      ] },
+    ],
+    jpj: [
+      { kicker: K, tajuk: 'Pemeriksaan JPJ di pintu kem', teks: 'Pegawai JPJ memeriksa kenderaan dan dokumen anggota yang keluar masuk kem.', pilihan: [
+        ['Bantu pemeriksaan dengan teratur', 'Arah anggota berbaris dan sediakan dokumen.', st => { addStat(st, 'disiplin', 1); st.imej = Math.min(100, st.imej + 2); }, 'Pemeriksaan selesai tanpa masalah. Disiplin +1, imej +2.'],
+        ['Serah tugas kepada pegawai bawahan', 'Biar pegawai muda uruskan.', st => { addStat(st, 'kepimpinan', 1); }, 'Pegawai muda menguruskannya dengan baik. Kepimpinan +1.'],
+        ['Tegur kenderaan tidak ikut peraturan', 'Pemandu yang melanggar peraturan dipanggil ke pejabat.', st => { addStat(st, 'disiplin', 1); st.imej = Math.max(0, st.imej - 1); }, 'Pemandu itu merungut. Disiplin +1, imej -1.'],
+      ] },
+    ],
+    apm: [
+      { kicker: K, tajuk: 'Latihan bersama APM', teks: 'Pasukan APM mengadakan latihan bantuan bencana di kawasan kem.', pilihan: [
+        ['Sertai latihan bersama', 'Anggota dan sukarelawan APM berlatih bersama.', st => { addStat(st, 'kepimpinan', 2); st.energy = Math.max(0, st.energy - 10); }, 'Kerjasama erat terjalin. Kepimpinan +2.'],
+        ['Sediakan kemudahan untuk latihan', 'Serah stor dan bilik mesyuarat kepada APM.', st => { st.imej = Math.min(100, st.imej + 2); }, 'APM berterima kasih. Imej +2.'],
+        ['Hantar pegawai pemerhati', 'Hantar seorang pegawai untuk memerhati sahaja.', st => { addStat(st, 'disiplin', 1); }, 'Pemerhati menyediakan laporan ringkas. Disiplin +1.'],
+      ] },
+    ],
+    hospital: [
+      { kicker: K, tajuk: 'Lawatan ke Hospital Tentera', teks: 'Anda melawat anggota yang sedang dirawat dan berbincang dengan pegawai perubatan tentang kebajikan anggota.', pilihan: [
+        ['Melawat anggota yang dirawat', 'Bertanya khabar dan memberi semangat.', st => { st.imej = Math.min(100, st.imej + 3); addStat(st, 'kepimpinan', 1); }, 'Anggota itu tersenyum. Imej +3, kepimpinan +1.', 1],
+        ['Berbincang dengan pegawai perubatan', 'Tanya tentang kesihatan dan keperluan unit.', st => { addStat(st, 'disiplin', 1); }, 'Keperluan unit dicatat. Disiplin +1.', 1],
+        ['Lawat sepintas lalu', 'Singgah sebentar dan terus pergi.', st => { st.imej = Math.max(0, st.imej - 1); }, 'Anggota itu kecewa. Imej -1.'],
+      ] },
+      { kicker: K, tajuk: 'Keperluan unit', teks: 'Pegawai perubatan menyenaraikan keperluan: ubat asas dan kemudahan rawatan segera.', pilihan: [
+        ['Minta kem sediakan kit rawatan', 'Hubungi stor untuk kit tambahan.', st => { addStat(st, 'kepimpinan', 1); st.energy = Math.max(0, st.energy - 2); }, 'Kit disediakan. Kepimpinan +1.'],
+        ['Catat dan lapor kemudian', 'Simpan untuk laporan mingguan.', st => { addStat(st, 'disiplin', 1); }, 'Dicatat. Disiplin +1.'],
+      ] },
+    ],
+    pdrm: [
+      { kicker: K, tajuk: 'Pemeriksaan keselamatan kem', teks: 'Pegawai PDRM mahu memeriksa pintu dan stor kem bersama pegawai kem.', pilihan: [
+        ['Benarkan pemeriksaan pintu dan stor', 'Terbuka dan telus.', st => { addStat(st, 'disiplin', 1); }, 'Pemeriksaan dibuat. Disiplin +1.', 1],
+        ['Minta pemeriksaan dibuat bersama komander', 'Pastikan prosedur kem dihormati.', st => { addStat(st, 'kepimpinan', 1); }, 'Pemeriksaan selesai dengan teratur. Kepimpinan +1.'],
+        ['Tolak dengan sopan', 'Tidak benarkan pada masa ini.', st => { st.imej = Math.max(0, st.imej - 1); }, 'Pegawai PDRM beredar. Imej -1.'],
+      ] },
+      { kicker: K, tajuk: 'Cadangan latihan bersama', teks: 'Pegawai PDRM mencadangkan latihan kawalan rusuhan. Jawapan anda akan dicatat sebagai janji.', pilihan: [
+        ['Setuju latihan kawalan rusuhan', 'Ia menjadi tugas susulan.', st => { addStat(st, 'kepimpinan', 2); janjiTambah(st, 'pdrm-latihan'); }, 'Janji direkod. Kepimpinan +2.'],
+        ['Cadang latihan kawalan trafik', 'Lebih sesuai untuk kampung berdekatan.', st => { st.imej = Math.min(100, st.imej + 2); }, 'Pegawai PDRM bersetuju. Imej +2.'],
+        ['Tangguh cadangan', 'Belum ada masa.', st => { st.imej = Math.max(0, st.imej - 1); }, 'Cadangan ditangguh. Imej -1.'],
+      ] },
+    ],
+    imigresen: [
+      { kicker: K, tajuk: 'Pemeriksaan dokumen di pintu kem', teks: 'Pegawai Imigresen memeriksa dokumen dan kad pengenalan anggota yang masuk kem.', pilihan: [
+        ['Bantu pemeriksaan dengan teratur', 'Arah anggota berbaris.', st => { addStat(st, 'disiplin', 1); st.imej = Math.min(100, st.imej + 1); }, 'Pemeriksaan lancar. Disiplin +1, imej +1.'],
+        ['Serah kepada pegawai bawahan', 'Biar pegawai muda uruskan.', st => { addStat(st, 'kepimpinan', 1); }, 'Diuruskan dengan baik. Kepimpinan +1.'],
+        ['Tegur anggota yang tidak bawa kad', 'Tahan sebentar dan minta bawa kad.', st => { addStat(st, 'disiplin', 1); st.imej = Math.max(0, st.imej - 1); }, 'Anggota itu merungut. Disiplin +1, imej -1.'],
+      ] },
+    ],
+    perhutanan: [
+      { kicker: K, tajuk: 'Kawasan hutan simpan berdekatan', teks: 'Pegawai Perhutanan menawarkan kawasan hutan simpan untuk latihan navigasi, dengan syarat keselamatan.', pilihan: [
+        ['Benarkan latihan navigasi di kawasan itu', 'Dengan pemerhati dan peta yang dikemas kini.', st => { addStat(st, 'kepimpinan', 1); st.energy = Math.max(0, st.energy - 4); }, 'Kawasan dibenarkan. Kepimpinan +1.', 1],
+        ['Minta kawasan dikecualikan', 'Terlalu jauh untuk latihan.', st => { st.imej = Math.min(100, st.imej + 1); }, 'Pegawai Perhutanan memahami. Imej +1.'],
+      ] },
+      { kicker: K, tajuk: 'Keselamatan di hutan', teks: 'Pegawai Perhutanan bertanya sama ada anggota akan diiringi pemerhati semasa latihan.', pilihan: [
+        ['Tambah pemerhati', 'Seorang pegawai di setiap kumpulan.', st => { addStat(st, 'disiplin', 1); st.energy = Math.max(0, st.energy - 2); }, 'Keselamatan terjamin. Disiplin +1.'],
+        ['Teruskan tanpa pemerhati', 'Anggota berpengalaman sudah ada.', st => { st.imej = Math.max(0, st.imej - 2); }, 'Pegawai Perhutanan tidak puas hati. Imej -2.'],
+      ] },
+    ],
   };
-  const [tajuk, teks, pilihan] = cerita[k];
-  sceneTerpilih(it, tajuk, 'Kerjasama agensi · belum disahkan', teks, pilihan);
+  const L = cerita[k];
+  if (!L) return;
+  sceneLangkah(it, L, 0);
 }
 
 /** platoon drill: the officer or senior NCO takes the squad through the drill square */
@@ -981,7 +1035,7 @@ function chore(it: SchedItem): void {
   if (it.id.startsWith('taklimat-')) { sceneTaklimat(it); return; }
   if (it.id.startsWith('lapangan-')) { sceneLapangan(it); return; }
   if (it.id.startsWith('sidang-')) { sceneSidang(it); return; }
-  if (it.id.startsWith('bomba-') || it.id.startsWith('jpj-') || it.id.startsWith('apm-') || it.id.startsWith('hospital-')) { sceneAgensi(it); return; }
+  if (/^(bomba|jpj|apm|hospital|pdrm|imigresen|perhutanan)-/.test(it.id)) { sceneAgensi(it); return; }
   if (it.id.startsWith('agensi-') || it.id.startsWith('rasmi-')) { jeneralAcara(it); return; }
   const s = save!;
   s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
