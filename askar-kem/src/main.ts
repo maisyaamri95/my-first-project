@@ -1882,6 +1882,13 @@ function updateChatter(dt: number): void {
   for (let i = 0; i < 10; i++) {
     if (!near(i, 3.6)) continue;
     const meal = (h >= 7 && h < 7.6) || (h >= 12.2 && h < 13.4) || (h >= 18.8 && h < 20);
+    if (s.path === 'pegawai' && s.rank >= 6) {
+      // seniors are addressed formally by their subordinates: no casual greetings, no invitations to lunch
+      const sapaan = honify('{tuan}'), waktu = h < 12 ? 'pagi' : h < 18 ? 'petang' : 'malam';
+      const ayat = meal ? `Makanan sudah tersedia, ${sapaan}.` : h >= 17 && Math.random() < 0.6 ? `${sapaan}, kami sedia menerima arahan.` : `Selamat ${waktu}, ${sapaan}.`;
+      sfx.talk('a_salam', 0.75); toast(`<b>Anggota:</b> "${ayat}"`);
+      chatT = 35 + Math.random() * 25; return;
+    }
     const k = meal ? 'a_makan' : h >= 17 && Math.random() < 0.6 ? 'a_penat' : save!.gender === 'P' ? 'a_salam_k' : 'a_salam';
     sfx.talk(k as 'a_salam', 0.75); toast(`<b>Rakan sepasukan:</b> "${CHAT[k]}"`);
     chatT = 35 + Math.random() * 25; return;
