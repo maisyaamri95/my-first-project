@@ -201,6 +201,13 @@ function today(): SchedItem[] {
       // a sloppy turnout on the drill square is punished with drill
       if (wd !== 0 && wd !== 6 && s.day % 4 === 1) jadV.push({ id: `denda-kawad-${s.day}`, chore: true, place: 'padang', at: 16 * 60 + 30, dur: 30, label: 'Denda kawad di padang kawad' });
     }
+    // agency scenes: visits and calls that are not part of the unit's own training (procedures not yet verified)
+    if (s.path === 'pegawai' && s.rank >= 4 && wd !== 0 && wd !== 6) {
+      if (s.day % 3 === 0) jadV.push({ id: `bomba-${s.day}`, chore: true, place: 'pintu', at: 10 * 60 + 30, dur: 35, label: 'Lawatan bersama Balai Bomba (belum disahkan)' });
+      if (s.day % 5 === 2) jadV.push({ id: `jpj-${s.day}`, chore: true, place: 'pintu', at: 14 * 60, dur: 30, label: 'Pemeriksaan bersama JPJ di pintu kem (belum disahkan)' });
+      if (s.day % 6 === 4) jadV.push({ id: `apm-${s.day}`, chore: true, place: 'padang', at: 15 * 60 + 30, dur: 40, label: 'Latihan bersama APM kawasan kem (belum disahkan)' });
+    }
+    if (s.path === 'pegawai' && s.rank >= 2 && wd !== 0 && wd !== 6 && s.day % 7 === 5) jadV.push({ id: `hospital-${s.day}`, chore: true, place: 'dewan', at: 11 * 60, dur: 40, label: 'Lawatan ke Hospital Tentera berdekatan (belum disahkan)' });
     if (c?.nama) jadV.push({ id: `perayaan-${s.day}`, chore: true, place: 'padang', at: 19 * 60, dur: 60, label: `Sambutan ${c.nama}` }); }
   return jadV;
 }
@@ -380,6 +387,35 @@ function sceneDendaKawad(it: SchedItem): void {
     ['Denda kawad di tempat', 'Kawad berulang di bawah panas sehingga barisan kemas.', st => { addStat(st, 'disiplin', 1); st.energy = Math.max(0, st.energy - 6); }, 'Barisan kemas semula. Disiplin +1.'],
     ['Maafkan kali ini', 'Beri amaran dan tidak memberi denda.', st => { st.imej = Math.max(0, st.imej - 1); }, 'Anggota berterima kasih. Imej -1, anggota lain mula meremehkan peraturan.'],
   ]);
+}
+
+/** a visit or joint activity with another agency: fire, traffic, civil defence, hospital (procedures not yet verified) */
+function sceneAgensi(it: SchedItem): void {
+  const k = it.id.split('-')[0];
+  const cerita: Record<string, [string, string, Pilihan[]]> = {
+    bomba: ['Lawatan Balai Bomba', 'Pegawai bomba menunjukkan peralatan dan menerangkan prosedur kecemasan kebakaran di kawasan kem.', [
+      ['Sertai latihan pemadaman api', 'Anggota turut serta dalam latihan pemadaman dan penyelamatan.', st => { addStat(st, 'kepimpinan', 1); st.energy = Math.max(0, st.energy - 8); }, 'Latihan lancar. Kepimpinan +1.'],
+      ['Tanya tentang prosedur kecemasan', 'Minta penerangan lengkap untuk kem.', st => { addStat(st, 'disiplin', 1); }, 'Prosedur diterangkan dengan terperinci. Disiplin +1.'],
+      ['Ucap terima kasih dan beredar', 'Kunjungan ringkas.', st => { st.imej = Math.min(100, st.imej + 1); }, 'Imej +1.'],
+    ]],
+    jpj: ['Pemeriksaan JPJ di pintu kem', 'Pegawai JPJ memeriksa kenderaan dan dokumen anggota yang keluar masuk kem.', [
+      ['Bantu pemeriksaan dengan teratur', 'Arah anggota berbaris dan sediakan dokumen.', st => { addStat(st, 'disiplin', 1); st.imej = Math.min(100, st.imej + 2); }, 'Pemeriksaan selesai tanpa masalah. Disiplin +1, imej +2.'],
+      ['Serah tugas kepada pegawai bawahan', 'Biar pegawai muda uruskan.', st => { addStat(st, 'kepimpinan', 1); }, 'Pegawai muda menguruskannya dengan baik. Kepimpinan +1.'],
+      ['Tegur kenderaan tidak ikut peraturan', 'Arah pemandu yang tidak mematuhi peraturan kem dipanggil ke pejabat.', st => { addStat(st, 'disiplin', 1); st.imej = Math.max(0, st.imej - 1); }, 'Pemandu itu merungut. Disiplin +1, imej -1.'],
+    ]],
+    apm: ['Latihan bersama APM', 'Pasukan Angkatan Pertahanan Awam (APM) mengadakan latihan bantuan bencana di kawasan kem.', [
+      ['Sertai latihan bersama', 'Anggota dan sukarelawan APM berlatih bersama.', st => { addStat(st, 'kepimpinan', 2); st.energy = Math.max(0, st.energy - 10); }, 'Kerjasama erat terjalin. Kepimpinan +2.'],
+      ['Sediakan kemudahan untuk latihan', 'Serah stor dan bilik mesyuarat kepada APM.', st => { st.imej = Math.min(100, st.imej + 2); }, 'APM berterima kasih. Imej +2.'],
+      ['Hantar pegawai pemerhati', 'Hantar seorang pegawai untuk memerhati sahaja.', st => { addStat(st, 'disiplin', 1); }, 'Pemerhati menyediakan laporan ringkas. Disiplin +1.'],
+    ]],
+    hospital: ['Lawatan ke Hospital Tentera', 'Anda melawat anggota yang sedang dirawat dan berbincang dengan pegawai perubatan tentang kebajikan anggota.', [
+      ['Melawat anggota yang dirawat', 'Bertanya khabar dan memberi semangat.', st => { st.imej = Math.min(100, st.imej + 3); addStat(st, 'kepimpinan', 1); }, 'Anggota itu tersenyum. Imej +3, kepimpinan +1.'],
+      ['Berbincang dengan pegawai perubatan', 'Tanya tentang kesihatan dan keperluan unit.', st => { addStat(st, 'disiplin', 1); }, 'Keperluan unit dicatat. Disiplin +1.'],
+      ['Lawat sepintas lalu', 'Singgah sebentar dan terus pergi.', st => { st.imej = Math.max(0, st.imej - 1); }, 'Anggota itu kecewa. Imej -1.'],
+    ]],
+  };
+  const [tajuk, teks, pilihan] = cerita[k];
+  sceneTerpilih(it, tajuk, 'Kerjasama agensi · belum disahkan', teks, pilihan);
 }
 
 /** a call from the operations room: a flood at a village near the camp, and what the officer does with the unit */
@@ -827,6 +863,7 @@ function chore(it: SchedItem): void {
   if (it.id.startsWith('kereta-')) { sceneKereta(it); return; }
   if (it.id.startsWith('hormat-')) { sceneHormat(it); return; }
   if (it.id.startsWith('denda-kawad-')) { sceneDendaKawad(it); return; }
+  if (it.id.startsWith('bomba-') || it.id.startsWith('jpj-') || it.id.startsWith('apm-') || it.id.startsWith('hospital-')) { sceneAgensi(it); return; }
   if (it.id.startsWith('agensi-') || it.id.startsWith('rasmi-')) { jeneralAcara(it); return; }
   const s = save!;
   s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
