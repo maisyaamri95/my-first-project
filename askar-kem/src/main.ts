@@ -24,7 +24,7 @@ import {
   KOR_TDM, REJIMEN, PASUKAN, beretOf, cabangOf, STUDIES, unitOf, dayName, isFriday, addStat, onSaveWrite, VISI, MISI, NILAI, COURSES, RANK_COURSE, POSTINGS, clearSave, fmtClock, fmtTime, loadSave, newSave, nextRank, promoScore, rankOf, scheduleFor, writeSave,
   setGender, honify,
 } from './game/Career';
-import { pangkatPermulaan, makeSquad, elaunPangkat, gelaran, anugerahPangkat, PERANAN, tierOf, setSapaan } from './game/Career';
+import { pangkatPermulaan, makeSquad, elaunPangkat, gelaran, anugerahPangkat, PERANAN, tierOf, setSapaan, lepasiKursus } from './game/Career';
 import type { Activity, Ctx, Result } from './game/Activity';
 import { hos, tanya } from './ui/Hos';
 import { bukaDirektori } from './ui/Direktori';
@@ -828,7 +828,7 @@ function openBoard(): void {
       if (needC && !s.courses.includes(needC)) { openModal(`<h2>Belum layak</h2><p>Perlu lulus <b>${COURSES.find(x => x.id === needC)!.name}</b> dahulu. Mohon di Pejabat Kerjaya.</p><button class="wide" data-close>Faham</button>`); return; }
       s.lastEval = s.day;
       if (score >= nr!.need && s.late < 3) {
-        s.rank++; s.late = 0; s.squad = makeSquad(s.path, s.rank); anugerahPangkat(s); setSapaan(s.path, s.rank, s.gender);
+        s.rank++; s.late = 0; s.squad = makeSquad(s.path, s.rank); anugerahPangkat(s); lepasiKursus(s); setSapaan(s.path, s.rank, s.gender);
         s.log.push({ day: s.day, text: `Dinaikkan pangkat ke ${rankOf(s).name}` });
         writeSave(s); renderHud(); updateTab(); sfx.bugle();
         const first = s.rank === 1;
@@ -1730,6 +1730,7 @@ function openCareer(): void {
     const c = RANK_COURSE[s.path][i];
     return `<li${i === s.rank ? ' style="color:var(--yel)"' : ''}>${r.name}${c ? ` <small>(perlu ${COURSES.find(x => x.id === c)!.name})</small>` : ''}${i === s.rank ? ' ← anda' : ''}</li>`;
   }).join('');
+  lepasiKursus(s);
   const courses = COURSES.filter(c => c.path === 'semua' || c.path === s.path).map(c => {
     const has = s.courses.includes(c.id);
     const practical = c.id === 'para' || c.id === 'komando';

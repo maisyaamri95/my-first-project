@@ -75,6 +75,14 @@ const H = (h: number, m = 0) => h * 60 + m;
 const CEL = 'Celoreng No. 5, beret';
 export interface PilihanJadual { /** public holiday today (name) */ cuti?: string; /** the player is on approved leave */ balik?: boolean; /** duty tier from tierOf() */ tier?: string }
 
+/** courses for ranks the player has already passed are done: a senior is not sent back to junior classes.
+ *  Practical courses (parachute, commando) stay optional, since they are chosen for the body and the skill. */
+export function lepasiKursus(s: Save): void {
+  for (const c of COURSES) {
+    if ((c.path === 'semua' || c.path === s.path) && c.minRank < s.rank && c.id !== 'para' && c.id !== 'komando' && !s.courses.includes(c.id)) s.courses.push(c.id);
+  }
+}
+
 /** duty tiers: the regular slot of the day becomes a role that fits the rank (fictional duties, real chain of command) */
 export const PERANAN: Record<string, { label: string; teks: string; stat: 'disiplin' | 'kepimpinan'; tenaga: number; tempat: Place }[]> = {
   'pegawai-muda': [
