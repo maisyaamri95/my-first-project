@@ -124,6 +124,8 @@ body.in-act:not(.act-free) #tr #mini{display:none}
 .au-b{display:flex;gap:4px}.au-b button{padding:6px 8px;font-size:12px;background:#2a3122}.au-b button.on{background:var(--yel);color:#111}
 @media (max-width:560px){.au-row{grid-template-columns:1fr 1fr}.au-b{grid-column:1/-1}}
 .opts button.ok{background:#1f5a32}.opts button.no{background:#6a2020}
+.opts button:disabled{opacity:.4;cursor:not-allowed;filter:grayscale(.6)}
+.opts button:disabled small{color:#c9b98a}
 .why{color:var(--mute);margin:10px 0 0}
 .act-guard .side{position:absolute;left:12px;top:0;width:min(300px,44vw);font-size:13px;max-height:calc(100% - 20px);overflow:auto;pointer-events:auto}
 .act-guard .side p{margin:8px 0}.act-guard em{color:var(--yel);font-style:normal}

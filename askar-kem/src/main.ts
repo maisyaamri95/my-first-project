@@ -1149,7 +1149,7 @@ function openHome(): void {
   const s = save!;
   if (s.rank === 0) { openModal(`<h2>Rumah Keluarga (RKAT)</h2><p>Rumah ini diperuntukkan kepada anggota yang telah tamat latihan. Semasa latihan asas, ${s.path === 'pegawai' ? 'kadet' : 'rekrut'} tinggal di <b>berek</b>.</p><p class="fine">Naik pangkat dahulu untuk mendapat kuarters keluarga di RKAT.</p><button class="wide" data-close>Faham</button>`); return; }
   const t = s.time, work = s.day % 7 !== 0 && s.day % 7 !== 6 && t >= 7 * 60 && t < 17 * 60;
-  const opt = (id: string, title: string, sub: string, ok: boolean) => `<button id="${id}" ${ok ? '' : 'disabled'}><b>${title}</b><small>${sub}</small></button>`;
+  const opt = (id: string, title: string, sub: string, ok: boolean) => `<button id="${id}" ${ok ? '' : 'disabled'}><b>${title}</b><small>${ok ? sub : sub + ' · tidak tersedia sekarang'}</small></button>`;
   if (!work) { sfx.talk('k_ayah'); if (t >= 17 * 60) setTimeout(() => sfx.talk('kt_abang'), 2000); }
   openModal(`<h2>No. 1, Jalan Perwira 2</h2>
     <p class="fine">Rumah teres kuarters keluarga. ${work ? 'Sekarang waktu bekerja. Pilihan di rumah tersedia pada waktu rehat tengah hari (1200–1330) atau selepas 1700.' : 'Anak anda, Adik Amir, berlari ke pintu bila nampak anda balik.'}</p>
