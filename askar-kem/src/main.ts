@@ -41,7 +41,6 @@ import { RangeAct } from './game/acts/Range';
 import { NavAct } from './game/acts/Nav';
 import { ClassAct } from './game/acts/Class';
 import { PanglimaAct } from './game/acts/Panglima';
-import { ParadeReviewAct } from './game/acts/ParadeReview';
 import { PangkatAct } from './game/acts/Pangkat';
 import { PtPagiAct } from './game/acts/PtPagi';
 import { LatihanAct } from './game/acts/Latihan';
@@ -193,7 +192,7 @@ function today(): SchedItem[] {
   return jadV;
 }
 // generals keep command briefings and chaplaincy, not classes. No marching ceremony: they review parades from the saluting dais instead.
-const JENERAL_ACT = new Set<string>(['panglima', 'agama', 'paradeReview']);
+const JENERAL_ACT = new Set<string>(['panglima', 'agama']);
 /** field officers of Mejar and above have an official driver on weekdays: pick-up in the morning, drop-off in the evening */
 function pemanduItems(s: Save): SchedItem[] {
   if (s.path !== 'pegawai' || s.day % 7 === 0 || s.day % 7 === 6 || sedangCuti(s)) return [];
@@ -208,11 +207,11 @@ function pemanduItems(s: Save): SchedItem[] {
     const d = s.day, k = d % 3, tugas = (id: string, at: number, place: Place, dur: number, label: string): SchedItem => ({ id: `${id}-${d}`, chore: true, place, at, dur, label });
     const mesy = (at: number) => tugas('mesy', at, 'pejabat', 60, 'Mesyuarat Markas Briged');
     const arah = (at: number) => tugas('arahan', at, 'pejabat', 30, 'Arahan kepada anak buah');
-    const parad = (at: number): SchedItem => ({ id: `periksa-parad-${d}`, act: 'paradeReview', place: 'padang', at, dur: 40, label: 'Pemeriksaan perbarisan kompeni' });
+    const cadang = (at: number) => tugas('cadangan', at, 'pejabat', 40, 'Terima cadangan anak buah');
     const lawat = (at: number) => tugas('lawat', at, 'padang', 60, 'Lawatan pemeriksaan unit');
-    out.push(...(k === 0 ? [mesy(9 * 60), parad(10 * 60), arah(11 * 60), lawat(14 * 60 + 30)]
-      : k === 1 ? [arah(8 * 60 + 30), lawat(11 * 60), mesy(8 * 60 + 30 + 40 + 60), parad(15 * 60 + 30)]
-      : [arah(8 * 60 + 30), mesy(10 * 60), parad(13 * 60), lawat(15 * 60)]));
+    out.push(...(k === 0 ? [mesy(9 * 60), cadang(10 * 60), arah(11 * 60), lawat(14 * 60 + 30)]
+      : k === 1 ? [arah(8 * 60 + 30), lawat(11 * 60), mesy(8 * 60 + 30 + 40 + 60), cadang(15 * 60 + 30)]
+      : [arah(8 * 60 + 30), mesy(10 * 60), cadang(13 * 60), lawat(15 * 60)]));
   }
   return out;
 }
@@ -248,17 +247,46 @@ function jeneralArahan(it: SchedItem): void {
   writeSave(s);
 }
 
+/** a general's office hour: subordinates bring proposals, he decides on each one */
+const CADANGAN = [
+  { who: 'Ketua staf', teks: 'Mohon kelulusan untuk tambah sesi kawad malam bagi kompeni baharu.', lulus: 'Kawad malam diluluskan dua kali seminggu.', tolak: 'Kawad malam ditolak. Anggota perlu rehat.' },
+  { who: 'Pegawai logistik', teks: 'Cadangkan tukar pembekal makanan dewan kerana aduan kualiti.', lulus: 'Pembekal baharu diluluskan dengan tempoh percubaan.', tolak: 'Tukar pembekal ditangguh. Kaji semula dahulu.' },
+  { who: 'Pegawai kebajikan', teks: 'Mohon peruntukan untuk memperbaiki bilik solat dan surau di berek.', lulus: 'Peruntukan surau diluluskan dan kerja dijadualkan.', tolak: 'Peruntukan surau ditolak buat masa ini.' },
+  { who: 'Pegawai latihan', teks: 'Cadangkan pengubahsuaian jadual latihan supaya tidak bertindih dengan kursus.', lulus: 'Jadual latihan diubah suai mengikut cadangan.', tolak: 'Jadual kekal. Kursus diutamakan.' },
+];
+
+function jeneralCadangan(it: SchedItem): void {
+  const s = save!;
+  const pilih = CADANGAN[s.day % CADANGAN.length], pemohon = s.squad[0];
+  const keputusan = (lulus: boolean) => {
+    if (lulus) { addStat(s, 'kepimpinan', 1); if (pemohon) pemohon.moral = Math.min(100, pemohon.moral + 4); }
+    else { addStat(s, 'disiplin', 1); if (pemohon) pemohon.moral = Math.max(0, pemohon.moral - 2); }
+    s.energy = Math.max(0, s.energy - 3);
+    s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
+    writeSave(s); renderHud(); sfx.ok();
+    closeModal();
+    toast(lulus ? pilih.lulus : pilih.tolak);
+  };
+  openModal(`<small class="kicker">${it.label}</small><h2>Cadangan dari ${pilih.who}</h2>
+    <p>${pilih.teks}</p>
+    <div class="opts">
+      <button id="cadangLulus"><b>Luluskan</b> Sokong cadangan ini.</button>
+      <button id="cadangTolak" class="no"><b>Tolak</b> Tidak dibenarkan buat masa ini.</button>
+    </div>`, root => {
+    root.querySelector('#cadangLulus')!.addEventListener('click', () => keputusan(true));
+    root.querySelector('#cadangTolak')!.addEventListener('click', () => keputusan(false));
+  });
+}
+
 /** a general's day: chair the morning meeting, then inspect a unit. No drill, no range. */
 function jeneralChore(it: SchedItem): void {
   const s = save!, id = it.id;
-  const mesy = id.startsWith('mesy-'), parad = id.startsWith('periksa-parad-');
-  const stat: Stat = mesy ? 'kepimpinan' : 'disiplin', tenaga = mesy ? 6 : parad ? 4 : 10;
-  const tajuk = mesy ? 'Mesyuarat Markas' : parad ? 'Pemeriksaan perbarisan' : 'Lawatan pemeriksaan unit';
+  const mesy = id.startsWith('mesy-');
+  const stat: Stat = mesy ? 'kepimpinan' : 'disiplin', tenaga = mesy ? 6 : 10;
+  const tajuk = mesy ? 'Mesyuarat Markas' : 'Lawatan pemeriksaan unit';
   const teks = mesy
     ? 'Anda mempengerusikan mesyuarat. Agenda: laporan kesiapsiagaan setiap batalion, peruntukan latihan minggu ini, dan kedudukan anak buah yang ditugaskan ke luar kem. Keputusan direkod dan diedarkan kepada ketua kompeni.'
-    : parad
-      ? 'Anda berdiri di pentas kehormat. Kompeni berbaris di hadapan anda, dan anda menerima tabik hormat komander. Anda memeriksa barisan, peralatan dan kekemasan, kemudian memberi ucapan ringkas. Anda tidak berbaris.'
-      : 'Anda meninjau kompeni dan memeriksa kesiapsiagaan peralatan. Anda bercakap dengan pegawai dan anggota, dan menyemak laporan kebajikan sebelum pulang.';
+    : 'Anda meninjau kompeni dan memeriksa kesiapsiagaan peralatan. Anda bercakap dengan pegawai dan anggota, dan menyemak laporan kebajikan sebelum pulang.';
   s.done.push(id); s.time = Math.max(s.time, it.at) + it.dur;
   s.energy = Math.max(0, s.energy - tenaga);
   addStat(s, stat, 1);
@@ -446,7 +474,6 @@ function makeAct(it: SchedItem, late = false): Activity {
     case 'kelas': return new ClassAct(c);
     case 'agama': return new ClassAct(c, 'agama');
     case 'panglima': return new PanglimaAct(c);
-    case 'paradeReview': return new ParadeReviewAct(c);
     case 'latihan': return new LatihanAct(c);
     case 'pangkat': return new PangkatAct(c);
     case 'kawalan': return new GuardAct(c);
@@ -549,7 +576,7 @@ function finishAct(r: Result): void {
     navigasi: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2], kelas: [PLACES.pejabat.x, PLACES.pejabat.z - 2.5, Math.PI], kawalan: [3, 112, Math.PI],
     periksa: [PLACES.berek.x + 2.5, PLACES.berek.z, Math.PI / 2],
     panji: [31, 64, 0], para: [TRACK.cx, TRACK.cz, 0], komando: [PLACES.trek.x, PLACES.trek.z + 3, Math.PI],
-    halangan: [PLACES.halangan.x, PLACES.halangan.z + 5, Math.PI], agama: [PLACES.masjid.x + 1.5, PLACES.masjid.z, Math.PI / 2], panglima: [34, 60, 0], paradeReview: [34, 66, Math.PI], pangkat: [34, 58, 0], latihan: [62, 89, Math.PI], rondaan: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2],
+    halangan: [PLACES.halangan.x, PLACES.halangan.z + 5, Math.PI], agama: [PLACES.masjid.x + 1.5, PLACES.masjid.z, Math.PI / 2], panglima: [34, 60, 0], pangkat: [34, 58, 0], latihan: [62, 89, Math.PI], rondaan: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2],
   };
   const [bx, bz, bh] = it.act === 'babak' ? [player.pos.x, player.pos.z, player.heading] : back[it.act!];
   player.place(bx, bz, bh); player.pose = 'bebas'; player.marching = false; player.rifle.visible = false; player.root.visible = true; player.setDress(bajuHarian(s)); updateTab();
@@ -626,7 +653,8 @@ function messNight(it: SchedItem): void {
 function chore(it: SchedItem): void {
   if (it.id.startsWith('pandu-')) { pemanduChore(it); return; }
   if (it.id.startsWith('arahan-')) { jeneralArahan(it); return; }
-  if (it.id.startsWith('mesy-') || it.id.startsWith('lawat-') || it.id.startsWith('periksa-parad-')) { jeneralChore(it); return; }
+  if (it.id.startsWith('mesy-') || it.id.startsWith('lawat-')) { jeneralChore(it); return; }
+  if (it.id.startsWith('cadangan-')) { jeneralCadangan(it); return; }
   const s = save!;
   s.done.push(it.id); s.time = Math.max(s.time, it.at) + it.dur;
   s.energy = Math.max(0, s.energy - 15);

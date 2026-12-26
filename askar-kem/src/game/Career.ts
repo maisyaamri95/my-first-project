@@ -7,7 +7,7 @@ export type Stat = 'kecergasan' | 'disiplin' | 'menembak' | 'navigasi' | 'kepimp
 export const STATS: [Stat, string][] = [
   ['kecergasan', 'Kecergasan'], ['disiplin', 'Disiplin'], ['menembak', 'Menembak'], ['navigasi', 'Navigasi'], ['kepimpinan', 'Kepimpinan'],
 ];
-export type ActId = 'larian' | 'kawad' | 'menembak' | 'navigasi' | 'kelas' | 'kawalan' | 'periksa' | 'panji' | 'para' | 'komando' | 'halangan' | 'rondaan' | 'agama' | 'panglima' | 'latihan' | 'pangkat' | 'babak' | 'istiadat' | 'pasak' | 'paradeReview';
+export type ActId = 'larian' | 'kawad' | 'menembak' | 'navigasi' | 'kelas' | 'kawalan' | 'periksa' | 'panji' | 'para' | 'komando' | 'halangan' | 'rondaan' | 'agama' | 'panglima' | 'latihan' | 'pangkat' | 'babak' | 'istiadat' | 'pasak';
 export { KOR, KOR_TDM, REJIMEN, PASUKAN, unitOf, beretOf, cabangOf, type Kor, type Pasukan, type Cabang } from './Kor';
 
 /** further study: away for some days (paid), then stat gains and a qualification in the file */
