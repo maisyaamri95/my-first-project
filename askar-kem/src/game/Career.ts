@@ -345,8 +345,15 @@ export function makeSquad(path: Path = 'llp', rank = 0): SquadMember[] {
 
 /** how others address the player: tuan (man) or puan (woman). Strings use {tuan} / {Tuan}. */
 export let HON: 'tuan' | 'puan' = 'tuan';
+/** the form of address subordinates use, by rank: officers "Tuan/Puan", a general "Tuan Jeneral", NCOs "Sarjan" etc. */
+let SAPAAN = 'Tuan';
 export function setGender(g: 'L' | 'P' | undefined): void { HON = g === 'P' ? 'puan' : 'tuan'; }
-export const honify = (t: string): string => t.replace(/\{tuan\}/g, HON).replace(/\{Tuan\}/g, HON === 'puan' ? 'Puan' : 'Tuan');
+export function setSapaan(path: Path, rank: number, g: 'L' | 'P' | undefined): void {
+  const tt = g === 'P' ? 'Puan' : 'Tuan', nama = RANKS[path][rank]?.name ?? '';
+  if (path === 'pegawai') SAPAAN = rank >= 7 ? `${tt} ${nama}` : tt;
+  else SAPAAN = rank >= 3 ? nama : tt;
+}
+export const honify = (t: string): string => t.replace(/\{tuan\}|\{Tuan\}/g, SAPAAN);
 
 export function newSave(name: string, path: Path, skin: number, kor: Kor = 'ramd'): Save {
   const base = path === 'pegawai' ? 32 : 30;
