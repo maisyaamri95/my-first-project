@@ -180,7 +180,8 @@ let jadK = '', jadV: SchedItem[] = [];
 /** today's timetable: depends on the corps, the calendar of the chosen state and approved leave */
 function today(): SchedItem[] {
   const s = save!, h = H(s), t = tarikh(s.day, h.tahun), c = cutiPada(t.k, h.negeri).find(x => x.am), balik = sedangCuti(s), k = [s.day, s.kor, h.tahun, h.negeri, balik, s.done.length > 40].join();
-  if (k !== jadK) { jadK = k; jadV = scheduleFor(s.day, s.kor, { cuti: c?.nama, balik }); }
+  if (k !== jadK) { jadK = k; // scenes not written yet are left out of the timetable, so no day can stop on a missing scene
+    jadV = scheduleFor(s.day, s.kor, { cuti: c?.nama, balik }).filter(i => i.act !== 'babak' || !!BABAK[i.babak ?? '']); }
   return jadV;
 }
 const placePos = (p: Place) => PLACES[p];
