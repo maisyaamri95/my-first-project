@@ -106,6 +106,8 @@ export const PERANAN: Record<string, { label: string; teks: string; stat: 'disip
     { label: 'Laporan platun', teks: 'Tulis laporan harian platun dan hantar kepada ketua kompeni sebelum tengah hari.', stat: 'kepimpinan', tenaga: 4, tempat: 'pejabat' },
   ],
   'pegawai-kanan': [
+    { label: 'Lawat platun di padang', teks: 'Lihat sendiri latihan platun di padang. Tegur yang lalai dan puji yang bagus.', stat: 'kepimpinan', tenaga: 6, tempat: 'padang' },
+    { label: 'Semak pakaian dan kebersihan', teks: 'Periksa pakaian, kebersihan dan kelengkapan anggota di kompeni sebelum mereka keluar.', stat: 'disiplin', tenaga: 5, tempat: 'kompeni' },
     { label: 'Mesyuarat ketua platun', teks: 'Pengerusikan mesyuarat ketua platun. Bincang jadual latihan minggu ini dan kekurangan peralatan.', stat: 'kepimpinan', tenaga: 6, tempat: 'pejabat' },
     { label: 'Pemeriksaan kompeni', teks: 'Periksa seluruh kompeni: kebersihan berek, peralatan dan kesihatan anggota.', stat: 'disiplin', tenaga: 7, tempat: 'kompeni' },
     { label: 'Urusan logistik kompeni', teks: 'Sahkan keperluan makanan, peralatan dan kenderaan kompeni untuk minggu ini.', stat: 'kepimpinan', tenaga: 5, tempat: 'pejabat' },
@@ -115,6 +117,8 @@ export const PERANAN: Record<string, { label: string; teks: string; stat: 'disip
     { label: 'Arahan ketua platun', teks: 'Keluarkan arahan bertulis untuk latihan dan tugas minggu hadapan. Pastikan setiap ketua platun faham tanggungjawabnya.', stat: 'kepimpinan', tenaga: 7, tempat: 'pejabat' },
   ],
   'pegawai-markas': [
+    { label: 'Terima tetamu rasmi', teks: 'Sambut tetamu dari luar yang datang ke markas. Beri taklimat ringkas tentang keadaan briged.', stat: 'kepimpinan', tenaga: 5, tempat: 'pejabat' },
+    { label: 'Semak surat dan aduan', teks: 'Baca aduan anggota yang sampai ke markas. Tetapkan siapa yang perlu menyelesaikannya.', stat: 'disiplin', tenaga: 5, tempat: 'pejabat' },
     { label: 'Urusan markas', teks: 'Semak fail, surat dan laporan yang masuk dari batalion. Buat keputusan untuk tindakan segera.', stat: 'kepimpinan', tenaga: 5, tempat: 'pejabat' },
     { label: 'Mesyuarat perancangan', teks: 'Bincang perancangan latihan dan peruntukan bersama pegawai kanan.', stat: 'kepimpinan', tenaga: 6, tempat: 'pejabat' },
     { label: 'Lawatan kompeni', teks: 'Lawat satu kompeni, tinjau keadaan dan dengar masalah anggota secara langsung.', stat: 'disiplin', tenaga: 6, tempat: 'kompeni' },
@@ -146,6 +150,8 @@ export const PERANAN: Record<string, { label: string; teks: string; stat: 'disip
     { label: 'Bantu latihan rakan', teks: 'Bantu rakan baru menguasai kemahiran asas seperti membaca peta dan membersih senjata.', stat: 'kepimpinan', tenaga: 5, tempat: 'kompeni' },
   ],
   'lp-staf': [
+    { label: 'Bimbing anggota baharu', teks: 'Ajar anggota baharu cara melapor diri, memakai pakaian dan menjaga barang peribadi.', stat: 'kepimpinan', tenaga: 5, tempat: 'kompeni' },
+    { label: 'Periksa stor peralatan', teks: 'Pastikan stor peralatan tersusun, kiraan betul dan rekod dikemas kini.', stat: 'disiplin', tenaga: 5, tempat: 'pejabat' },
     { label: 'Urus kompeni', teks: 'Uruskan jadual kerja dan jaga kebajikan anggota kompeni dengan adil.', stat: 'kepimpinan', tenaga: 6, tempat: 'pejabat' },
     { label: 'Latih pegawai muda', teks: 'Bimbing pegawai muda dalam prosedur harian dan tatacara tentera.', stat: 'kepimpinan', tenaga: 6, tempat: 'pejabat' },
     { label: 'Laporan disiplin', teks: 'Siasat aduan disiplin dan sediakan laporan untuk pegawai kanan.', stat: 'disiplin', tenaga: 5, tempat: 'pejabat' },
@@ -403,7 +409,9 @@ let SAPAAN = 'Tuan';
 export function setGender(g: 'L' | 'P' | undefined): void { HON = g === 'P' ? 'puan' : 'tuan'; }
 export function setSapaan(path: Path, rank: number, g: 'L' | 'P' | undefined): void {
   const tt = g === 'P' ? 'Puan' : 'Tuan', nama = RANKS[path][rank]?.name ?? '';
-  if (path === 'pegawai') SAPAAN = rank >= 7 ? `${tt} ${nama}` : tt;
+  if (path === 'pegawai' && nama === 'Jeneral') SAPAAN = `${g === 'P' ? 'Puan Sri' : 'Tan Sri'} Panglima`;
+  else if (path === 'pegawai' && JAWATAN[nama]?.nama.startsWith('Panglima')) SAPAAN = `${tt} Panglima`;
+  else if (path === 'pegawai') SAPAAN = rank >= 7 ? `${tt} ${nama}` : tt;
   else SAPAAN = rank >= 3 ? nama : tt;
 }
 /** every address to the player: the {tuan} placeholder, and the bare word tuan in older dialogue (not the title Tuan Yang di-Pertuan) */
