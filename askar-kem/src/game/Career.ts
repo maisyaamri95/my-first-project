@@ -283,6 +283,12 @@ export function scheduleFor(day: number, kor: Kor = 'ramd', o: PilihanJadual = {
   if (!odd) list.push({ id: 'rondaan', act: 'rondaan', place: 'hutan', at: H(20, 30), dur: 60, label: 'Rondaan malam di hutan (NVG)', dress: 'Celoreng, topi hutan & webbing' });
   if (odd) list.push({ id: 'kawalan', act: 'kawalan', place: 'pintu', at: H(20, 30), dur: 90, label: 'Tugas kawalan pintu', dress: 'Celoreng, beret & senapang' });
   list.push(tidur);
+  // Thursday's afternoon is class (and the duty can't fit between them): the scope of the appointment goes at 13:00, after lunch
+  const tierK = o.jawatan ?? o.tier, dutiK = tierK ? PERANAN[tierK] : undefined;
+  if (wd === 4 && dutiK && !list.some(i => i.id.startsWith('peranan-'))) {
+    const d = dutiK[wd % dutiK.length];
+    list.push({ id: `peranan-${tierK}-${wd % dutiK.length}#${day}`, chore: true, place: d.tempat, at: H(13), dur: 50, label: d.label });
+  }
   return list;
 }
 
