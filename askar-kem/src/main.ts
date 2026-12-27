@@ -226,6 +226,8 @@ function today(): SchedItem[] {
       const tajuk = ['', 'Mesyuarat kepimpinan tertinggi ATM', 'Pengurusan dan kesiapsiagaan', 'Lawatan kerja ke kem', 'Hubungan diplomatik', 'Kebajikan dan sumber manusia'][wd];
       jadV.push({ id: `patj-${wd}-${s.day}`, chore: true, place: wd === 3 ? 'padang' : 'pejabat', at: 10 * 60, dur: 50, label: `${tajuk} (simulasi)` });
     }
+    // Sunday morning: camp clean-up (gotong-royong) for everyone before the outing hours
+    if (wd === 0) jadV.push({ id: `ahad-gotong-${s.day}`, chore: true, place: 'padang', at: 8 * 60 + 30, dur: 60, label: 'Gotong-royong kem (hari Ahad)' });
     // Kadet Pegawai and Leftenan Muda learn from a mentor every weekday afternoon
     if (wd >= 1 && wd <= 5 && s.path === 'pegawai' && s.rank <= 1) jadV.push({ id: `ajar-${s.day}`, chore: true, place: 'pejabat', at: 14 * 60, dur: 40, label: 'Belajar dengan pegawai pembimbing' });
     // field training in the forest on Tuesdays and Thursdays
@@ -711,6 +713,22 @@ function sceneTerima(it: SchedItem): void {
       ['Tempatkan dalam pasukan anda', 'Anggota baru menyertai pasukan dan dipantau.', st => { tambah(st); addStat(st, 'kepimpinan', 1); }, `${baru} menyertai pasukan anda. Kepimpinan +1.`],
       ['Kumpulkan mengikut kemahiran', 'Setiap orang diletak ikut kelebihan masing-masing.', st => { tambah(st); addStat(st, 'disiplin', 1); st.energy = Math.max(0, st.energy - 3); }, `${baru} disusun mengikut kemahiran. Disiplin +1.`],
       ['Tangguh pembahagian', 'Biar mereka tinggal di berek buat masa ini.', st => { st.imej = Math.max(0, st.imej - 1); }, 'Anggota baru menunggu di berek. Imej -1.'],
+    ] },
+  ], 0);
+}
+
+/** Sunday clean-up: everyone works on the camp grounds, and the choice shows how the soldier leads or joins in */
+function sceneGotong(it: SchedItem): void {
+  const nm = RANKS[save!.path][save!.rank]?.name ?? '';
+  sceneLangkah(it, [
+    { kicker: nm, tajuk: 'Gotong-royong kem', teks: 'Hari Ahad, kem bergotong-royong membersihkan longkang, laluan dan kawasan berek. Peralatan sudah disediakan.', pilihan: [
+      ['Ketuai bahagian sendiri', 'Bahagikan tugas dan periksa hasil kerja.', st => { addStat(st, 'kepimpinan', 2); st.energy = Math.max(0, st.energy - 6); }, 'Kawasan siap lebih awal. Kepimpinan +2.', 1],
+      ['Bekerja bersama anggota', 'Turun padang dan berpeluh bersama.', st => { st.imej = Math.min(100, st.imej + 3); st.energy = Math.max(0, st.energy - 8); }, 'Anggota menghormati anda. Imej +3.', 1],
+      ['Pantau dari tepi', 'Minta orang lain buat kerja.', st => { st.imej = Math.max(0, st.imej - 2); }, 'Ada yang menegur. Imej -2.'],
+    ] },
+    { kicker: nm, tajuk: 'Penutup pagi', teks: 'Gotong-royong selesai. Ada yang bertanya sama ada boleh keluar kem petang nanti.', pilihan: [
+      ['Benarkan keluar ikut jadual', 'Ingatkan balik sebelum 1800.', st => { addStat(st, 'disiplin', 1); }, 'Disiplin +1.'],
+      ['Tangguh sehingga Isnin', 'Biar mereka berehat sepenuhnya.', st => { st.imej = Math.min(100, st.imej + 1); }, 'Anggota berterima kasih. Imej +1.'],
     ] },
   ], 0);
 }
@@ -1234,7 +1252,7 @@ function messNight(it: SchedItem): void {
 }
 
 /** scenes that open by themselves when their time comes, so the player does not have to walk to a place to find them */
-const SCENE_AUTO = /^(ajar|hutan|rangsum|aset|menteri|terima|gangguan|peranan|kecemasan|perayaan|kereta|hormat|susulan|patj|tugas|denda-kawad|kawadp|mesyk|taklimat|lapangan|bomba|jpj|apm|hospital|pdrm|imigresen|perhutanan)-/;
+const SCENE_AUTO = /^(ahad|ajar|hutan|rangsum|aset|menteri|terima|gangguan|peranan|kecemasan|perayaan|kereta|hormat|susulan|patj|tugas|denda-kawad|kawadp|mesyk|taklimat|lapangan|bomba|jpj|apm|hospital|pdrm|imigresen|perhutanan)-/;
 const autoDone = new Set<string>();
 function autoScene(): void {
   const s = save!;
@@ -1267,6 +1285,7 @@ function chore(it: SchedItem): void {
   if (it.id.startsWith('aset-')) { sceneAset(it); return; }
   if (it.id.startsWith('menteri-')) { sceneMenteri(it); return; }
   if (it.id.startsWith('ajar-')) { sceneAjar(it); return; }
+  if (it.id.startsWith('ahad-gotong-')) { sceneGotong(it); return; }
   if (it.id.startsWith('denda-kawad-')) { sceneDendaKawad(it); return; }
   if (it.id.startsWith('kawadp-')) { sceneKawadPlatun(it); return; }
   if (it.id.startsWith('mesyk-')) { sceneMesyuarat(it); return; }
