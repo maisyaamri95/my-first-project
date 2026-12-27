@@ -186,6 +186,29 @@ export const PERANAN: Record<string, { label: string; teks: string; stat: 'disip
 };
 
 /** the duty tier of a post where it has its own duties (komander kompeni, komander batalion), else the rank's tier */
+/** appointments the player can apply for: each has a trade (tred), a unit and its own scope of duties.
+ *  The tier decides the afternoon duty scope (PERANAN). Trades and unit names are fictional and not verified. */
+export interface JawatanPilih { id: string; nama: string; tred: string; unit: string; desc: string; tier: string; skop: string[]; minRank: Record<Path, number>; need: Partial<Record<Stat, number>>; gain: Partial<Record<Stat, number>> }
+export const JAWATAN_PILIH: JawatanPilih[] = [
+  { id: 'platun', nama: 'Ketua Platun Latihan', tred: 'Infantri', unit: 'Platun latihan kompeni', desc: 'Ketuai platun dalam latihan harian dan kemahiran tempur asas.', tier: 'lp-kanan', minRank: { llp: 3, pegawai: 99 }, need: { kecergasan: 40 }, gain: { kecergasan: 2 },
+    skop: ['Ketuai latihan kemahiran tempur harian.', 'Pantau kecergasan dan kebajikan anggota platun.', 'Laporkan keadaan platun kepada pegawai kompeni.'] },
+  { id: 'stor', nama: 'Kuartermaster Stor', tred: 'Logistik', unit: 'Stor kompeni', desc: 'Urus stor, kelengkapan dan audit kelengkapan anggota.', tier: 'lp-staf', minRank: { llp: 2, pegawai: 99 }, need: { disiplin: 35 }, gain: { disiplin: 2 },
+    skop: ['Urus stor dan agihan kelengkapan kompeni.', 'Pantau rekod kelengkapan dan kehilangan.', 'Bantu audit stor setiap bulan.'] },
+  { id: 'perisik', nama: 'Pegawai Operasi Perisikan', tred: 'Perisikan', unit: 'Seksyen perisikan kompeni', desc: 'Kumpul dan sahkan maklumat untuk perancangan operasi.', tier: 'pegawai-kanan', minRank: { llp: 99, pegawai: 3 }, need: { navigasi: 40, kepimpinan: 35 }, gain: { navigasi: 2 },
+    skop: ['Sahkan laporan dan maklumat daripada lapangan.', 'Sedia ringkasan keadaan untuk komander.', 'Selaras dengan agensi lain bila diarah (belum disahkan).'] },
+  { id: 'markas', nama: 'Pegawai Staf Markas', tred: 'Pentadbiran', unit: 'Markas batalion', desc: 'Urus fail, jadual dan dokumen rasmi markas.', tier: 'pegawai-markas', minRank: { llp: 99, pegawai: 3 }, need: { disiplin: 40, kepimpinan: 40 }, gain: { kepimpinan: 2 },
+    skop: ['Urus fail, jadual dan dokumen rasmi markas.', 'Sedia laporan harian untuk komander.', 'Pantau arahan dan notis kepada kompeni.'] },
+  { id: 'kompeni', nama: 'Komander Kompeni', tred: 'Infantri', unit: 'Kompeni', desc: 'Pimpin beberapa platun dan laporkan kepada batalion.', tier: 'komander-kompeni', minRank: { llp: 99, pegawai: 4 }, need: { kepimpinan: 45, disiplin: 40 }, gain: { kepimpinan: 3 },
+    skop: ['Pimpin beberapa platun dalam kompeni.', 'Pantau jadual latihan dan tugas harian platun.', 'Laporkan keadaan kompeni kepada komander batalion.'] },
+  { id: 'batalion', nama: 'Komander Batalion', tred: 'Infantri', unit: 'Batalion', desc: 'Pimpin batalion dan kompeni-kompeninya dalam latihan dan operasi.', tier: 'komander-batalion', minRank: { llp: 99, pegawai: 5 }, need: { kepimpinan: 50, disiplin: 45 }, gain: { kepimpinan: 3 },
+    skop: ['Pimpin batalion dan kompeni-kompeninya.', 'Tanggungjawab kebajikan dan disiplin seluruh batalion.', 'Hantar laporan kesiapsiagaan kepada briged.'] },
+];
+export const jawatanPilihan = (s: Save): JawatanPilih | undefined => JAWATAN_PILIH.find(j => j.id === s.jawatanPilih);
+/** the duty tier in force: the chosen appointment, else the one that follows from the rank */
+export function tierUntuk(s: Save): string | null {
+  return jawatanPilihan(s)?.tier ?? tierJawatan(s.path, s.rank);
+}
+
 export function tierJawatan(path: Path, rank: number): string | null {
   if (path === 'pegawai' && rank === 4) return 'komander-kompeni';
   if (path === 'pegawai' && rank === 5) return 'komander-batalion';
@@ -303,6 +326,7 @@ export interface Save {
   owned: string[];
   medals: string[];
   janji?: string[];      // permintaan dan janji yang perlu disusuli (contoh: 'polis-sekatan')
+  jawatanPilih?: string; // jawatan, tred dan unit yang dipilih sendiri (id dalam JAWATAN_PILIH)
   lastEval: number;       // day of last promotion board
   log: { day: number; text: string }[];
   best: Partial<Record<ActId, number>>;

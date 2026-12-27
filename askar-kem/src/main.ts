@@ -24,7 +24,7 @@ import {
   KOR_TDM, REJIMEN, PASUKAN, beretOf, cabangOf, STUDIES, unitOf, dayName, isFriday, addStat, onSaveWrite, VISI, MISI, NILAI, COURSES, RANK_COURSE, POSTINGS, clearSave, fmtClock, fmtTime, loadSave, newSave, nextRank, promoScore, rankOf, scheduleFor, writeSave,
   setGender, honify,
 } from './game/Career';
-import { pangkatPermulaan, makeSquad, elaunPangkat, gelaran, anugerahPangkat, PERANAN, TUGAS_PANGKAT, tierJawatan, setSapaan, lepasiKursus, JAWATAN } from './game/Career';
+import { pangkatPermulaan, makeSquad, elaunPangkat, gelaran, anugerahPangkat, PERANAN, TUGAS_PANGKAT, tierUntuk, jawatanPilihan, JAWATAN_PILIH, setSapaan, lepasiKursus, JAWATAN } from './game/Career';
 import type { Activity, Ctx, Result } from './game/Activity';
 import { hos, tanya } from './ui/Hos';
 import { bukaDirektori } from './ui/Direktori';
@@ -182,9 +182,9 @@ const ctx = (): Ctx => ({
 let jadK = '', jadV: SchedItem[] = [];
 /** today's timetable: depends on the corps, the calendar of the chosen state and approved leave */
 function today(): SchedItem[] {
-  const s = save!, h = H(s), t = tarikh(s.day, h.tahun), c = cutiPada(t.k, h.negeri).find(x => x.am), balik = sedangCuti(s), k = [s.day, s.kor, h.tahun, h.negeri, balik, s.done.length > 40, s.path, s.rank, (s.janji ?? []).join('+')].join();
+  const s = save!, h = H(s), t = tarikh(s.day, h.tahun), c = cutiPada(t.k, h.negeri).find(x => x.am), balik = sedangCuti(s), k = [s.day, s.kor, h.tahun, h.negeri, balik, s.done.length > 40, s.path, s.rank, (s.janji ?? []).join('+'), s.jawatanPilih ?? ''].join();
   if (k !== jadK) { jadK = k; // scenes not written yet are left out of the timetable, so no day can stop on a missing scene
-    jadV = scheduleFor(s.day, s.kor, { cuti: c?.nama, balik, tier: tierJawatan(s.path, s.rank) ?? undefined, path: s.path, jawatan: ['kerani', 'guru', 'jurulatih'].includes(s.posting?.id ?? '') ? s.posting!.id : undefined }).filter(i => i.act !== 'babak' || !!BABAK[i.babak ?? '']);
+    jadV = scheduleFor(s.day, s.kor, { cuti: c?.nama, balik, tier: tierUntuk(s) ?? undefined, path: s.path, jawatan: ['kerani', 'guru', 'jurulatih'].includes(s.posting?.id ?? '') ? s.posting!.id : undefined }).filter(i => i.act !== 'babak' || !!BABAK[i.babak ?? '']);
     // generals no longer drill: only the classes, ceremonies and chaplaincy stay on their timetable
     if (s.path === 'pegawai' && s.rank >= RANKS.pegawai.findIndex(r => r.name === 'Brigedier Jeneral'))
       jadV = jadV.filter(i => i.act ? JENERAL_ACT.has(i.act) : i.id !== 'kerjaam');
@@ -2349,6 +2349,12 @@ function openCareer(): void {
     const why = cur ? `Sedang berkhidmat (tamat Hari ${s.posting!.until})` : s.posting ? 'Sudah ada posting' : s.rank < p.minRank[s.path] ? `Perlu pangkat ${RANKS[s.path][p.minRank[s.path]].name}` : !meets(p.need) ? `Perlu ${reqText(p.need)}` : p.id === 'pbb' && s.imej < 55 ? 'Perlu imej pasukan 55' : null;
     return `<button data-p="${p.id}" ${why ? 'disabled' : ''}><b>${p.name}</b><small>${p.desc} ${p.days} hari · elaun ${rm(p.elaun)}/hari</small><em>${why ?? 'Mohon posting'}</em></button>`;
   }).join('');
+  const jawatanBaru = JAWATAN_PILIH.filter(j => j.minRank[s.path] < 99).map(j => {
+    const cur = s.jawatanPilih === j.id;
+    const why = cur ? 'Jawatan sekarang' : s.posting ? 'Sedang dalam posting' : s.rank < j.minRank[s.path] ? `Perlu pangkat ${RANKS[s.path][Math.min(j.minRank[s.path], RANKS[s.path].length - 1)]?.name ?? 'lebih tinggi'}` : !meets(j.need) ? `Perlu ${reqText(j.need)}` : null;
+    return `<button data-jw="${j.id}" ${why ? 'disabled' : ''}><b>${j.nama}</b><small>${j.desc} Tred: ${j.tred} · ${j.unit}.</small><em>${why ?? 'Mohon jawatan ini'}</em></button>`;
+  }).join('');
+  const jawatanSkrang = jawatanPilihan(s);
   openModal(`<h2>PEJABAT KERJAYA</h2>
     <h3>Laluan kerjaya: ${s.path === 'pegawai' ? 'Pegawai' : 'Lain-lain Pangkat'}</h3><ol class="fine">${ladder}</ol>
     ${s.path === 'llp' ? '<p class="fine">Lain-lain Pangkat yang cemerlang boleh ditauliahkan sebagai pegawai melalui Kursus Pegawai Kadet (Lans Koperal ke atas, kepimpinan 42 dan disiplin 45).</p>' : ''}
@@ -2356,6 +2362,9 @@ function openCareer(): void {
     <h3>Pertukaran kor (sekarang: ${KOR[s.kor].name})</h3>${kors}${pas}
     <h3>Pertukaran rejimen / batalion (Kor ${KOR[s.kor].name})</h3><div class="shop">${rejs}</div>
     <h3>Sambung belajar</h3><div class="shop">${studs}</div>
+    <h3>Jawatan, tred & unit</h3>
+    <p class="fine">${jawatanSkrang ? `Sekarang: <b>${jawatanSkrang.nama}</b> · tred ${jawatanSkrang.tred} · ${jawatanSkrang.unit}. Skop: ${jawatanSkrang.skop.join(' ')}` : 'Belum memilih jawatan. Tugas harian mengikut pangkat anda.'} <i>(Tred dan unit rekaan, belum disahkan.)</i></p>
+    <div class="shop">${jawatanBaru}</div>
     <h3>Posting</h3><div class="shop">${posts}</div>
     <div class="btnrow"><button id="bBack">Kembali</button><button data-close>Tutup</button></div>`, root => {
     (root.querySelector('#bBack') as HTMLElement).onclick = openHQ;
@@ -2379,6 +2388,13 @@ function openCareer(): void {
       openModal(`<h2>Pertukaran rejimen diluluskan</h2><p>Anda kini berkhidmat di <b>${unitOf(s)}</b>. Lapor diri kepada Ketua Kompeni baharu esok pagi.</p><button class="wide" data-close>Terima kasih, tuan!</button>`);
     });
     root.querySelectorAll<HTMLButtonElement>('[data-s]').forEach(b => b.onclick = () => study(b.dataset.s!));
+    root.querySelectorAll<HTMLButtonElement>('[data-jw]').forEach(b => b.onclick = () => {
+      const j = JAWATAN_PILIH.find(x => x.id === b.dataset.jw)!;
+      s.jawatanPilih = j.id; for (const [k, v] of Object.entries(j.gain)) addStat(s, k as Stat, v!);
+      s.log.push({ day: s.day, text: `Dilantik ${j.nama} (${j.tred}, ${j.unit})` });
+      writeSave(s); renderHud(); sfx.stamp();
+      openModal(`<h2>Jawatan diluluskan</h2><p>Anda kini <b>${j.nama}</b> · tred ${j.tred} · ${j.unit}.</p><p class="fine"><b>Skop tugas:</b></p><ul>${j.skop.map(x => `<li>${x}</li>`).join('')}</ul><button class="wide" data-close>Terima kasih, tuan!</button>`);
+    });
     root.querySelectorAll<HTMLButtonElement>('[data-p]').forEach(b => b.onclick = () => {
       const p = POSTINGS.find(x => x.id === b.dataset.p)!;
       s.posting = { id: p.id, until: s.day + p.days }; s.log.push({ day: s.day, text: `Dipos ke ${p.name}` });
