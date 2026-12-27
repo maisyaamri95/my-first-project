@@ -32,6 +32,8 @@ export const OFFICERS: { idx: number; title: string; prank: number | null; femal
 ];
 
 export class Npcs {
+  /** freeze one NPC for a scripted activity (punishment): it stands still until released */
+  freeze(i: number, on: boolean): void { this.hold[i] = on ? 1e9 : 0; }
   list: Soldier[] = [];
   private legs: number[] = [];
   private wait: number[] = [];

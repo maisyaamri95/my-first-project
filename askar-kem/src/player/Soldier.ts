@@ -150,7 +150,7 @@ export class Soldier {
   private arms: Group[] = [];
   private fore: Group[] = [];
   hands: Group[] = [];
-  private torso = new Group();
+  torso = new Group();
   private pelvis = new Group();
   private jv = new Map<Object3D, { x: number; y: number; z: number }>();
   private bobY = 0; private bobV = 0;

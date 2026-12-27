@@ -44,6 +44,7 @@ import { PanglimaAct } from './game/acts/Panglima';
 import { PangkatAct } from './game/acts/Pangkat';
 import { PtPagiAct } from './game/acts/PtPagi';
 import { LatihanAct } from './game/acts/Latihan';
+import { DendaAct } from './game/acts/Denda';
 import { KecergasanAct } from './game/acts/Kecergasan';
 import { GuardAct } from './game/acts/Guard';
 import { PeriksaAct } from './game/acts/Periksa';
@@ -488,14 +489,6 @@ function sceneHormat(it: SchedItem): void {
 }
 
 /** punishment drill: a sloppy turnout on the square is answered with drill */
-function sceneDendaKawad(it: SchedItem): void {
-  sceneTerpilih(it, 'Denda kawad di padang kawad', 'Disiplin', 'Beberapa anggota datang berbaris tidak kemas dan kasut tak digilap. Pegawai kanan di padang meminta anda memutuskan denda.', [
-    ['Suruh berlari keliling padang kawad', 'Sepuluh pusingan padang sambil membawa beg. Cergas tapi keletihan.', st => { st.energy = Math.max(0, st.energy - 10); addStat(st, 'kecergasan', 1); st.imej = Math.min(100, st.imej + 1); }, 'Anggota berlari dengan penuh disiplin. Kecergasan +1, imej +1.'],
-    ['Denda kawad di tempat', 'Kawad berulang di bawah panas sehingga barisan kemas.', st => { addStat(st, 'disiplin', 1); st.energy = Math.max(0, st.energy - 6); }, 'Barisan kemas semula. Disiplin +1.'],
-    ['Maafkan kali ini', 'Beri amaran dan tidak memberi denda.', st => { st.imej = Math.max(0, st.imej - 1); }, 'Anggota berterima kasih. Imej -1, anggota lain mula meremehkan peraturan.'],
-  ]);
-}
-
 /** a visit or joint activity with another agency: fire, traffic, civil defence, hospital (procedures not yet verified) */
 function sceneAgensi(it: SchedItem): void {
   const k = it.id.split('-')[0], K = 'Kerjasama agensi · belum disahkan';
@@ -1070,6 +1063,7 @@ function makeAct(it: SchedItem, late = false): Activity {
   switch (id) {
     case 'larian': { const wd = c.save.day % 7; return wd === 1 ? new KecergasanAct(c) : wd === 2 || wd === 4 ? new PtPagiAct(c, late) : new RunAct(c); }
     case 'kawad': return new DrillAct(c);
+    case 'denda': return new DendaAct(c, world, (i, on) => npcs.freeze(i, on), 3);
     case 'menembak': return new RangeAct(c);
     case 'navigasi': return new NavAct(c);
     case 'kelas': return new ClassAct(c);
@@ -1172,6 +1166,7 @@ function finishAct(r: Result): void {
   renderHud();
   // put the player back near where the activity happened
   const back: Record<ActId, [number, number, number]> = {
+    denda: [35, 50, 0],
     larian: [PLACES.trek.x, PLACES.trek.z + 3, Math.PI], kawad: [31, 60, 0], menembak: [RANGE.x - 2.5, RANGE.line + 4, 0],
     babak: [0, 0, 0], istiadat: [31, 60, 0], pasak: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2],
     navigasi: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2], kelas: [PLACES.pejabat.x, PLACES.pejabat.z - 2.5, Math.PI], kawalan: [3, 112, Math.PI],
@@ -1179,7 +1174,7 @@ function finishAct(r: Result): void {
     panji: [31, 64, 0], para: [TRACK.cx, TRACK.cz, 0], komando: [PLACES.trek.x, PLACES.trek.z + 3, Math.PI],
     halangan: [PLACES.halangan.x, PLACES.halangan.z + 5, Math.PI], agama: [PLACES.masjid.x + 1.5, PLACES.masjid.z, Math.PI / 2], panglima: [34, 60, 0], pangkat: [34, 58, 0], latihan: [62, 89, Math.PI], rondaan: [PLACES.hutan.x + 3, PLACES.hutan.z, Math.PI / 2],
   };
-  const [bx, bz, bh] = it.act === 'babak' ? [player.pos.x, player.pos.z, player.heading] : back[it.act!];
+  const [bx, bz, bh] = it.act === 'babak' || it.act === 'denda' ? [player.pos.x, player.pos.z, player.heading] : back[it.act!];
   player.place(bx, bz, bh); player.pose = 'bebas'; player.marching = false; player.rifle.visible = false; player.root.visible = true; player.setDress(bajuHarian(s)); updateTab();
   camYaw = bh; camera.fov = 58; camera.updateProjectionMatrix();
   mode = 'free'; const lepas = selepasBabak; selepasBabak = null; if (lepas) { lepas(r.score); }
@@ -1286,7 +1281,7 @@ function chore(it: SchedItem): void {
   if (it.id.startsWith('menteri-')) { sceneMenteri(it); return; }
   if (it.id.startsWith('ajar-')) { sceneAjar(it); return; }
   if (it.id.startsWith('ahad-gotong-')) { sceneGotong(it); return; }
-  if (it.id.startsWith('denda-kawad-')) { sceneDendaKawad(it); return; }
+  if (it.id.startsWith('denda-kawad-')) { startAct({ ...it, act: 'denda', dicuba: true, place: 'padang' } as SchedItem); return; }
   if (it.id.startsWith('kawadp-')) { sceneKawadPlatun(it); return; }
   if (it.id.startsWith('mesyk-')) { sceneMesyuarat(it); return; }
   if (it.id.startsWith('taklimat-')) { sceneTaklimat(it); return; }
@@ -2837,6 +2832,7 @@ pasangHaptik();
   openSquad, takeCourse,
   fireEvent: (k: string, arg = 0) => fireEvent({ kind: k as DayEvent['kind'], at: save!.time, arg }), get evt() { return evt; }, chooseAct: (id: string) => { const it = today().find(i => i.act === id); if (it) chooseAct(it); },
   today: () => today().map(i => ({ id: i.id, at: i.at, label: i.label, act: i.act ?? null, chore: !!i.chore })),
+  startDenda: () => startAct({ id: 'denda-kawad-uji', act: 'denda', dicuba: true, place: 'padang', at: save!.time, dur: 5, label: 'Uji denda kawad' } as SchedItem),
   setTime: (m: number) => { save!.time = m; }, closeModal, endDay, newGame: (n: string, p: Path, k: Kor = 'ramd', g: 'L' | 'P' = 'L') => { save = newSave(n, p, 1, k); save.gender = g; startGame(false); },
   setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; },
   vehicles, town, enterVehicle, exitVehicle, get driving() { return driving; }, get mission() { return mission; }, startMission: (id: string) => startMission(MISSIONS.find(m => m.id === id)!), openHQ, openCareer, openOps,
