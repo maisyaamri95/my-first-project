@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferGeometry, CanvasTexture, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace, Texture, TorusGeometry, Vector2, Vector3,
+  BoxGeometry, BufferGeometry, CanvasTexture, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace, Texture, TorusGeometry, Vector2, Vector3,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -84,6 +84,12 @@ const TOPI: Record<string, (g: Group, c: number) => void> = {
   bunga: (g, c) => { for (const [x, y, z] of [[-0.075, -0.045, 0.05], [-0.082, -0.06, 0.02], [-0.07, -0.028, 0.03]]) { put(g, new SphereGeometry(0.018, 10, 8), cat(c, 0.7), x, y, z); put(g, new SphereGeometry(0.007, 6, 5), cat(0xf2d94a), x - 0.012, y, z + 0.01); } },
 };
 /** cone with its base at the origin side, so feathers and folds grow outwards */
+/** soft contact shadow under the boots, so people sit on the ground even in the shade */
+const TAPAK_G = new PlaneGeometry(1.15, 1.0).rotateX(-Math.PI / 2); let tapakM: MeshBasicMaterial | null = null;
+function tapakMat(): MeshBasicMaterial {
+  if (tapakM) return tapakM; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!, g = x.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, 'rgba(0,0,0,.62)'); g.addColorStop(0.45, 'rgba(0,0,0,.3)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  return tapakM = new MeshBasicMaterial({ map: new CanvasTexture(c), transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+}
 class ConeSafe extends CylinderGeometry { constructor(r: number, h: number, n: number) { super(0.001, r, h, n); } }
 // torso gear: origin at the hip joint
 const webGear = (g: Group) => {
@@ -169,7 +175,7 @@ export class Soldier {
   private hatKind = '';
   /** direct joint angles for exercise poses and gestures; null = normal animation. a/za/f = both arms, a2/za2/f2 = the left arm on its own */
   ovr: { a?: number; za?: number; ya?: number; f?: number; hip?: number; knee?: number; torso?: number; a2?: number; za2?: number; ya2?: number; f2?: number; splay?: number; keepLegs?: boolean; head?: number; foot?: number; y?: number; pitch?: number; bend?: number; halus?: boolean } | null = null;
-  private halus: Record<string, number> = {};
+  private halus: Record<string, number> = {}; private tapak: Mesh;
 
   constructor(scene: Scene, private skin = SKINS[1], beret = 0x2f4a24, public radius = 0.32) {
     this.beretM = M({ color: beret, map: feltTex(), normalMap: feltNormal(), normalScale: new Vector2(0.8, 0.8), roughness: 1, side: DoubleSide });
@@ -183,6 +189,7 @@ export class Soldier {
     this.pack = gear('pack', packGear); this.pack.visible = false; this.torso.add(this.gearG, this.pack); this.head.add(this.cap);
     // bullpup 5.56 mm service rifle, slung across the chest
     this.rifle = rifleModel(); this.rifle.position.set(-0.03, 0.27, 0.27); this.rifle.rotation.set(0.62, Math.PI / 2, 0, 'YXZ'); this.torso.add(this.rifle); this.rifle.visible = false;
+    this.tapak = new Mesh(TAPAK_G, tapakMat()); this.tapak.renderOrder = 1; this.root.add(this.tapak);
     this.body.setType('L'); this.setDress('celoreng');
     scene.add(this.root);
   }
@@ -493,6 +500,7 @@ export class Soldier {
       if (o.head !== undefined) this.head.rotation.x = o.head;
       this.wasOvr = true; this.root.rotation.z = 0;
     } else if (this.wasOvr) { this.wasOvr = false; this.root.rotation.x = 0; this.legs[0].rotation.z = this.legs[1].rotation.z = 0; }
+    this.tapak.visible = !(o && ((o.pitch ?? 0) || (o.y ?? 0) > 0.2)) && this.root.position.y < 0.2; this.tapak.position.y = 0.036 - this.root.position.y;
     this.root.getWorldPosition(TMP); this.body.update(dt, TMP.distanceTo(Soldier.eye), Soldier.nearAt);
   }
   private wasOvr = false;

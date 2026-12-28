@@ -105,7 +105,8 @@ export function buildCamp(scene: Scene): Camp {
       .replace('#include <map_fragment>', `#include <map_fragment>
         float mA = gn(vGW * 0.045), mB = gn(vGW * 0.011 + 7.0), mC = gn(vGW * 0.3);
         float k = smoothstep(0.3, 0.75, mA * 0.45 + mB * 0.4 + mC * 0.15);
-        diffuseColor.rgb *= mix(vec3(0.74, 0.86, 0.66), vec3(1.24, 1.16, 0.92), k);`);
+        diffuseColor.rgb *= mix(vec3(0.80, 0.86, 0.70), vec3(1.34, 1.16, 0.90), k);
+        float mD = smoothstep(0.62, 0.86, gn(vGW * 0.09 + 31.0) * 0.6 + gn(vGW * 0.7) * 0.4); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.21, 0.155, 0.09) * (0.7 + 0.6 * gn(vGW * 2.3)), mD * 0.6);`);
   };
   groundM.userData.key = 'tanah'; wet(groundM, 0.2);
   const ground = new Mesh(new PlaneGeometry(3000, 3000), groundM); ground.name = 'tanah';
@@ -752,7 +753,7 @@ export function buildCamp(scene: Scene): Camp {
         o.position.set(x, -0.07, z); o.rotation.set(0, hash(i, j, 5) * 6.28, 0);
         o.scale.set(sc, sc * tall, sc); o.updateMatrix(); im.setMatrixAt(n, o.matrix);
         const dry = hash(i, j, 7);
-        col.setRGB(1.25 + dry * 0.4, 1.3 + dry * 0.25, 0.95 + dry * 0.25 * (dry > 0.8 ? 2 : 0.4));
+        col.setRGB(0.8 + dry * 0.4, 0.78 + dry * 0.22, 0.62 + dry * 0.22 * (dry > 0.8 ? 2 : 0.4));
         im.setColorAt(n, col);
         n++;
       }
@@ -826,11 +827,12 @@ export function buildCamp(scene: Scene): Camp {
     // hour, top, horizon, sun colour, sun intensity, hemi intensity
     [0, C(0x1a2640), C(0x2c3a58), C(0x6a7fb0), 0.3, 0.42],
     [5.5, C(0x24345e), C(0x5c6a88), C(0x7d8fc0), 0.3, 0.45],
-    [6.5, C(0x3a5a8f), C(0xf0a470), C(0xff9a5a), 1.0, 0.45],
+    [6.5, C(0x4a6f98), C(0xf0b27a), C(0xffa868), 1.1, 0.66],
     [8, C(0x4f86c6), C(0xc9dbe6), C(0xfff0d8), 2.4, 0.85],
     [12, C(0x3d78c4), C(0xcfe0ea), C(0xffffff), 2.8, 0.95],
-    [17, C(0x4a7dbd), C(0xd6d8cf), C(0xfff0d0), 2.4, 0.85],
-    [18.8, C(0x2f4a7d), C(0xf08a50), C(0xff8040), 1.1, 0.5],
+    [17, C(0x4a7dbd), C(0xd6d8cf), C(0xffe6bd), 2.3, 0.85],
+    [18, C(0x436c9f), C(0xe6bd8c), C(0xffc07a), 1.8, 0.7],
+    [18.8, C(0x3f638c), C(0xf09a55), C(0xff9048), 1.15, 0.82],
     [19.6, C(0x1c2a52), C(0x4a4670), C(0x7d8fc0), 0.25, 0.42],
     [24, C(0x1a2640), C(0x2c3a58), C(0x6a7fb0), 0.3, 0.42],
   ];
@@ -842,10 +844,10 @@ export function buildCamp(scene: Scene): Camp {
     (u.uTop.value as Color).copy(a[1]).lerp(b[1], f);
     (u.uHor.value as Color).copy(a[2]).lerp(b[2], f);
     (u.uSunCol.value as Color).copy(a[3]).lerp(b[3], f);
-    sun.color.copy(tmpC.copy(a[3]).lerp(b[3], f)).lerp(new Color(0xffffff), 0.3);
+    sun.color.copy(tmpC.copy(a[3]).lerp(b[3], f)).lerp(new Color(0xffe9cc), 0.35);
     const mend = Math.max(0, (cuaca.awan - 0.5) / 0.5), gelap = 1 - 0.55 * mend;
     const siang = a[4] + (b[4] - a[4]) * f, langitI = a[5] + (b[5] - a[5]) * f;
-    sun.intensity = siang * 1.35 * (1 - 0.86 * mend);
+    sun.intensity = siang * 1.75 * (1 - 0.86 * mend);
     hemi.intensity = langitI * 0.75 * (1 - 0.25 * mend) + cuaca.kilat * 2.5;
     // sun path: rises in the east (+x), noon high, sets in the west
     const ang = (hour - 6) / 12.6 * Math.PI;
@@ -859,7 +861,8 @@ export function buildCamp(scene: Scene): Camp {
     scene.environmentIntensity = 0.55 + 0.25 * day;
     u.uStars.value = night;
     (scene.fog as Fog).color.copy(u.uHor.value as Color).lerp(u.uTop.value as Color, 0.25);
-    hemi.color.copy(u.uTop.value as Color).lerp(new Color(0xffffff), 0.6);
+    hemi.color.copy(u.uTop.value as Color).lerp(new Color(0xfff6e8), 0.82);
+    u.uSenja.value = Math.max(0, Math.min(1, 1 - Math.abs(hour - (hour < 12 ? 6.6 : 18.6)) / 1.5));
     lampGlowMat.opacity = night * 0.85;
     if (!kem.kunciLampu) for (const l of pls) l.intensity = night * 40;
     return { night, day };

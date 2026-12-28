@@ -78,7 +78,11 @@ export class Hutan {
     const quads: BufferGeometry[] = [0, Math.PI / 2].map(a => new PlaneGeometry(1, 1).translate(0, 0.5, 0).rotateY(a)); const g = mergeGeometries(quads)!;
     const nrm = g.attributes.normal, pos = g.attributes.position; for (let i = 0; i < nrm.count; i++) { const v = new Vector3(pos.getX(i) * 1.2, 0.35 + pos.getY(i) * 0.7, pos.getZ(i) * 1.2).normalize(); nrm.setXYZ(i, v.x, v.y, v.z); }
     const fm = new MeshStandardMaterial({ map: tekstur('jauh'), alphaTest: 0.4, side: DoubleSide, roughness: 0.9, color: 0xf0f4e4 }); leafy(fm, false, 'jauh');
-    const inner = fm.onBeforeCompile; fm.onBeforeCompile = (sh, r) => { inner.call(fm, sh, r); sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_INSTANCING\n{ float k = floor(instanceMatrix[3].y * -1000.0 + 0.5); vMapUv = vec2((mod(k, 4.0) + uv.x) / 4.0, 1.0 - (floor(k / 4.0) + 1.0 - uv.y) / 2.0); }\n#endif'); };
+    const inner = fm.onBeforeCompile; fm.onBeforeCompile = (sh, r) => { inner.call(fm, sh, r); 
+      // a flat picture has no far side: seen against the sun it must go darker, and its trunk is not white
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float kel = smoothstep(0.02, 0.10, max(diffuseColor.g - diffuseColor.b, 0.0)); diffuseColor.rgb *= mix(vec3(0.42, 0.38, 0.33), vec3(0.86, 0.9, 0.82), kel); }')
+        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n#if NUM_DIR_LIGHTS > 0\nreflectedLight.directDiffuse *= 0.22 + 0.78 * smoothstep(-0.9, 0.5, dot(normalize(vViewPosition), directionalLights[0].direction));\n#endif');
+      sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_INSTANCING\n{ float k = floor(instanceMatrix[3].y * -1000.0 + 0.5); vMapUv = vec2((mod(k, 4.0) + uv.x) / 4.0, 1.0 - (floor(k / 4.0) + 1.0 - uv.y) / 2.0); }\n#endif'); };
     this.far = new InstancedMesh(g, fm, list.length); this.far.frustumCulled = false; this.root.add(this.far);
     const q = new Quaternion(), up = new Vector3(0, 1, 0), hash = (a: number, b: number) => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5; return h - Math.floor(h); };
     this.mats = list.map(t => new Matrix4().compose(new Vector3(t.x, 0, t.z), q.setFromAxisAngle(up, hash(t.x, t.z) * 6.283), new Vector3(t.s, t.s * (0.92 + hash(t.z, t.x) * 0.16), t.s)));

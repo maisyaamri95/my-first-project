@@ -12,6 +12,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { loadModels, muatSet, setSiapKah } from './world/Models';
+import './core/Rupa';
 import { PRESET, bilaMutu, grafik, setMutu, type Mutu } from './core/Grafik';
 import { basah } from './world/Bahan';
 import { buildCamp, PLACES, RANGE, TRACK, surfaceAt } from './world/Camp';
@@ -73,7 +74,7 @@ const canvas = $<HTMLCanvasElement>('gl');
 const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 const input = new Input(canvas);
 const touch = input.touch;
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; let bingkai = 0; bilaMutu(() => { bingkai = 0; });
 renderer.shadowMap.type = PCFShadowMap;
 renderer.toneMapping = ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
@@ -95,13 +96,13 @@ composer.addPass(bloom);
 composer.addPass(new OutputPass());
 /** final grade: a gentle filmic curve, warm light and cool shade, a light vignette, and a warning tint */
 const gred = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uHurt: { value: 0 }, uFade: { value: 0 }, uTepu: { value: 1.12 }, uMalam: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uHurt: { value: 0 }, uFade: { value: 0 }, uTepu: { value: 1.04 }, uMalam: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: `uniform sampler2D tDiffuse; uniform float uHurt, uFade, uTepu, uMalam; varying vec2 vUv;
     void main(){ vec4 c = texture2D(tDiffuse, vUv); vec3 col = c.rgb;
       float l = dot(col, vec3(0.2126,0.7152,0.0722)); col = mix(vec3(l), col, uTepu);
-      col = mix(col, col * col * (3.0 - 2.0 * col), 0.22); col += mix(vec3(-0.004, 0.0, 0.006), vec3(0.016, 0.008, -0.012), smoothstep(0.1, 0.75, l)) * (1.0 - uMalam);
-      vec2 d = vUv - 0.5; float v = dot(d, d); col *= 1.0 - v * 0.42; col = mix(col, vec3(0.55, 0.05, 0.03), uHurt * smoothstep(0.08, 0.5, v)); col *= 1.0 - uFade;
+      col = mix(col, col * col * (3.0 - 2.0 * col), 0.12); 
+      vec2 d = vUv - 0.5; float v = dot(d, d); col *= 1.0 - v * 0.3; col = mix(col, vec3(0.55, 0.05, 0.03), uHurt * smoothstep(0.08, 0.5, v)); col *= 1.0 - uFade;
       gl_FragColor = vec4(col, c.a); }`,
 });
 composer.addPass(gred);
@@ -2625,7 +2626,7 @@ addEventListener('resize', resize);
 resize();
 
 // ---------------------------------------------------------------- loop
-let last = performance.now(), clock = 0, enjinHidup = false; const arahKam = new Vector3(), bayangAsal = camp.sun.shadow.camera.right; let bayangKini = bayangAsal;
+let last = performance.now(), clock = 0, enjinHidup = false; const arahKam = new Vector3(); let bayangKini = camp.sun.shadow.camera.right;
 const markerPos = new Vector3();
 function frame(now: number): void {
   requestAnimationFrame(frame);
@@ -2722,7 +2723,7 @@ function frame(now: number): void {
   const hour = bbk ? bbk.jam : s ? (s.time / 60) % 24 : 7.5;
   dayInfo = camp.setTime(hour); camp.hemi.groundColor.setHex(dn?.pantul ?? 0x4a5a2a); if (dn) { camp.hemi.intensity *= dn.hemi; scene.environmentIntensity *= dn.env; }
   camp.cuaca.update(dt, clock, camera, dayInfo.day);
-  const by = dn?.bayang ?? bayangAsal; if (by !== bayangKini) { bayangKini = by; const k = camp.sun.shadow.camera; k.left = k.bottom = -by; k.right = k.top = by; k.updateProjectionMatrix(); }
+  const by = dn?.bayang ?? grafik.p.kotak; if (by !== bayangKini) { bayangKini = by; const k = camp.sun.shadow.camera; k.left = k.bottom = -by; k.right = k.top = by; k.updateProjectionMatrix(); }
   bloom.strength = 0.16 + dayInfo.night * 0.3; gred.uniforms.uMalam.value = dayInfo.night;
   const inJungle = player.pos.x < -110;
   const fog = scene.fog as import('three').Fog;
@@ -2819,6 +2820,8 @@ function frame(now: number): void {
 
   Soldier.eye.copy(camera.position);
   camp.langit.segar(renderer, scene, dt); lajuAuto(dt);
+  // shadows are the dearest part on a phone; every other frame is enough there
+  if (bingkai++ % grafik.p.selang === 0) renderer.shadowMap.needsUpdate = true;
   if (grafik.p.bloom || grafik.p.ao) composer.render(dt); else renderer.render(scene, camera);
   input.endFrame();
 }

@@ -276,3 +276,10 @@ The camp, units and names are fictional, with no official crests. The UI languag
   - Pejabat Kompeni: "Bantu audit stor / akaun" once a day (kind by `day % 3`, 45 min).
   - Event `audit`: surprise audit, report to the kompeni within 120 s.
 - Officer cadets are commissioned automatically at lights out on day 1 (`endDay`); that night report has a button to attend the ceremony next morning. Debug: `askar.endDay(false)`.
+
+## Grafik Bahagian 1 (28 Dis 2026): rupa lebih realistik
+- `src/core/Rupa.ts` patches three's `tonemapping_pars_fragment` and `fog_fragment` chunks (colour grade, gradual haze, sun glow), so Rendah (no post passes) matches the higher levels. Import it before any material compiles.
+- `Langit`: the sky is tone mapped in Rendah too; `uSenja` (dusk/dawn) and `uPudar` (less blue light from the environment map).
+- `Bahan.wet(m, puddle, lusuh)`: `lusuh` = weathering for asphalt/concrete (bleaching, patches, dust, cracks, stains).
+- `Grafik` presets: `kotak` (shadow area half width) and `selang` (shadows redrawn every n frames). Phones still start on Rendah, now at 1.5 px.
+- `Soldier.tapak`: soft contact shadow. Far tree pictures darken against the sun.
