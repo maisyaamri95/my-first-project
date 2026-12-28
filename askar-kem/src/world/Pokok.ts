@@ -81,7 +81,7 @@ export class Hutan {
     const inner = fm.onBeforeCompile; fm.onBeforeCompile = (sh, r) => { inner.call(fm, sh, r); 
       // a flat picture has no far side: seen against the sun it must go darker, and its trunk is not white
       sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float kel = smoothstep(0.02, 0.10, max(diffuseColor.g - diffuseColor.b, 0.0)); diffuseColor.rgb *= mix(vec3(0.42, 0.38, 0.33), vec3(0.86, 0.9, 0.82), kel); }')
-        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n#if NUM_DIR_LIGHTS > 0\nreflectedLight.directDiffuse *= 0.22 + 0.78 * smoothstep(-0.9, 0.5, dot(normalize(vViewPosition), directionalLights[0].direction));\n#endif');
+        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n#if NUM_DIR_LIGHTS > 0\n{ float kb = smoothstep(-0.9, 0.5, dot(normalize(vViewPosition), directionalLights[0].direction)); reflectedLight.directDiffuse *= 0.12 + 0.88 * kb; reflectedLight.indirectDiffuse *= 0.35 + 0.65 * kb; reflectedLight.directSpecular *= 0.0; reflectedLight.indirectSpecular *= 0.0; }\n#endif');
       sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_INSTANCING\n{ float k = floor(instanceMatrix[3].y * -1000.0 + 0.5); vMapUv = vec2((mod(k, 4.0) + uv.x) / 4.0, 1.0 - (floor(k / 4.0) + 1.0 - uv.y) / 2.0); }\n#endif'); };
     this.far = new InstancedMesh(g, fm, list.length); this.far.frustumCulled = false; this.root.add(this.far);
     const q = new Quaternion(), up = new Vector3(0, 1, 0), hash = (a: number, b: number) => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5; return h - Math.floor(h); };
